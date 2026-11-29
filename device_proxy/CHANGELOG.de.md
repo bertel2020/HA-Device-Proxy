@@ -10,6 +10,12 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Behoben
+
+- **1-Wire-Verbindung, owserver-Karte:** „läuft seit“, „verbunden seit“ (serielle Brücke) und „fehlt seit“ zeigen nicht mehr „seit vor 5 Minuten“, sondern die Dauer, etwa „seit 5 Min“.
+
 ## 1.13.0 - 2026-11-29
 
 ### Neu

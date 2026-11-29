@@ -10,6 +10,12 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
+## Unreleased
+
+### Fixed
+
+- **1-Wire connection, owserver card:** "running since", "connected since" (serial bridge) and "missing since" no longer read "since 5 minutes ago"; they say how long, as "since 5 min".
+
 ## 1.13.0 - 2026-11-29
 
 ### New
