@@ -1555,6 +1555,7 @@
     "owBridgeSilent": "Die App schickt dem LINK-Master über die Brücke Daten, aber es kommt nichts zurück. Am XPort prüfen: serielle Seite 9600 Baud, 8N1, ohne Flusskontrolle; Verbindung reines TCP, kein Telnet oder RFC2217; der Master ist angeschlossen und hat Strom.",
     "owOwnRunning": "läuft seit {t}",
     "owOwnStopped": "läuft nicht",
+    "owOwnWaiting": "wartet auf die serielle Brücke",
     "owOwnRestarts": "{n} Neustarts",
     "owOwnResets": "{n} USB-Resets",
     "owOwnStartError": "owserver lässt sich nicht starten: {e}",

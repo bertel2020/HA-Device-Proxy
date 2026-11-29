@@ -604,8 +604,15 @@ garbage.) Settings at the bridge:
   bridge directly until now (IP-Symcon, for example) read the bus through the app instead: over
   the connection's owserver port or over the **HTTP port (owhttpd)**.
 
-The owserver card shows whether the **serial bridge** is connected and, if not, why. When the
-bus stops answering, the app starts owserver again, as with USB; there is no USB reset here.
+owserver only starts once the bridge is connected, and again each time the bridge comes back.
+Before each start the app sends the master a carriage return, which ends a byte mode or a half
+command left over from another program: owserver's own BREAK for that cannot pass a raw TCP
+bridge.
+
+The owserver card shows whether the **serial bridge** is connected and, if not, why, along with
+the bytes sent to and received from the master. If the app sends but nothing comes back, the card
+says so: then check the bridge's serial settings above and that the master is plugged in. When
+the bus stops answering, the app starts owserver again, as with USB; there is no USB reset here.
 
 ## Maintenance: one computer alone
 

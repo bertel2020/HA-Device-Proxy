@@ -16,10 +16,15 @@
 
 - **1-Wire with a LINK master, owserver card:** the "Serial bridge" row shows the bytes sent to and received from the master. If the app sends but nothing comes back, a note says so and what to check at the XPort (9600 baud 8N1, plain TCP, master connected).
 
+### Changed
+
+- **1-Wire with a LINK master:** owserver only starts once the serial bridge is connected, and again whenever the bridge comes back; until then the owserver card says "waiting for the serial bridge". Before each start the app wakes the master with a carriage return, which stands in for the BREAK a raw TCP bridge cannot pass on.
+
 ### Fixed
 
 - **1-Wire connection, owserver card:** "running since", "connected since" (serial bridge) and "missing since" no longer read "since 5 minutes ago"; they say how long, as "since 5 min".
 - **1-Wire with the app's own owserver (USB adapter, LINK master):** when that owserver is not running, the last error says so, with its last message as the reason (such as no LINK found at the serial bridge), instead of "Connect call failed ('127.0.0.1', 50063)" with an internal port.
+- **1-Wire with a LINK master:** bytes from the master that the serial port of the app's owserver could not take at once were lost; they are now kept until it takes them.
 
 ## 1.13.0 - 2026-11-29
 

@@ -52,7 +52,7 @@ import termios
 import time
 import tty
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -127,6 +127,9 @@ RESET_AFTER = 2  # such restarts without an answer since: the adapter gets a USB
 RESET_PAUSE = 600.0  # at most one automatic USB reset in this many seconds
 USB_BACK = 3.0  # seconds after a USB reset before owserver opens the adapter again
 LOG_KEPT = 20  # owserver's last log lines in the state
+WAKE = b"\r"  # to a LINK master before owserver starts: ends byte mode or a half command
+WAKE_SECONDS = 0.2  # its answer, if any, is dropped after this
+PTY_KEPT = 65536  # bytes from the bridge kept for owserver while it reads none; older go
 WRITES_KEPT = 100  # the last writes (switching an output), allowed or refused
 STATISTICS_SECONDS = 60.0  # between two reads of the owserver's error counters
 INFO_SECONDS = 600.0  # between two reads of the adapter's name and the owserver's version
@@ -331,10 +334,15 @@ class LinkBridge:
     """The serial bridge of a LINK master as a serial device for owserver: a pseudo
     terminal (path) whose bytes go over plain TCP to host:port and back, unchanged. The
     connection is kept while the app runs and made again when it ends; bytes owserver sends
-    meanwhile are dropped, as on a cable that is out."""
+    meanwhile are dropped, as on a cable that is out. owserver only starts once it is there
+    (ready), and on_up says when it is there again after it ended."""
 
-    def __init__(self, host: str, port: int) -> None:
+    def __init__(self, host: str, port: int, on_up: Callable[[], None] | None = None) -> None:
         self.host, self.port = host, port
+        self.on_up = on_up or (lambda: None)  # connected again (not the first time)
+        self._up = asyncio.Event()
+        self._pending = bytearray()  # from the bridge, not yet taken by the pseudo terminal
+        self._writing = False  # waiting for the pseudo terminal to take more
         self.path = ""  # the pseudo terminal owserver opens (/dev/pts/N)
         self.connected = False
         self.since: float | None = None  # connected or not since
@@ -361,6 +369,7 @@ class LinkBridge:
 
     def flush(self) -> None:
         """Before owserver starts: nothing left over from the one before."""
+        self._pending.clear()
         if self._slave >= 0:
             with contextlib.suppress(OSError):
                 termios.tcflush(self._slave, termios.TCIOFLUSH)
@@ -385,24 +394,65 @@ class LinkBridge:
                 self.connects += 1
                 self._writer = writer
                 self._state(True, "")
+                self._up.set()
+                if self.connects > 1:
+                    self.on_up()  # owserver looks for the master again
                 try:
                     while data := await reader.read(4096):
                         self.bytes_from_bridge += len(data)
-                        with contextlib.suppress(BlockingIOError):  # owserver reads none
-                            os.write(self._master, data)
+                        self._to_pty(data)
                     error = "closed by the bridge"
                 except OSError as err:
                     error = _text(err)
                 finally:
+                    self._up.clear()
                     self._writer = None
                     writer.close()
                 self._state(False, error)
                 await asyncio.sleep(OWSERVER_DELAYS[0])
         finally:
             loop.remove_reader(self._master)
+            if self._writing:
+                loop.remove_writer(self._master)
+                self._writing = False
             if self._writer is not None:
                 self._writer.close()
                 self._writer = None
+
+    async def ready(self) -> None:
+        """Before owserver starts: wait for the bridge, wake the master, drop what is left.
+        A raw TCP bridge cannot pass the BREAK owserver sends for that, so a CR stands in."""
+        await self._up.wait()
+        if self._writer is not None:
+            self._writer.write(WAKE)
+            self.bytes_to_bridge += len(WAKE)
+        await asyncio.sleep(WAKE_SECONDS)
+        self.flush()
+
+    def _to_pty(self, data: bytes) -> None:
+        self._pending += data
+        if len(self._pending) > PTY_KEPT:  # owserver reads none: the oldest go
+            del self._pending[: len(self._pending) - PTY_KEPT]
+        self._write_pty()
+
+    def _write_pty(self) -> None:
+        """As much as the pseudo terminal takes; the rest when it takes more."""
+        while self._pending:
+            try:
+                n = os.write(self._master, self._pending)
+            except BlockingIOError:
+                break
+            except OSError:  # closed
+                self._pending.clear()
+                break
+            del self._pending[:n]
+        loop = asyncio.get_running_loop()
+        if self._pending and not self._writing:
+            loop.add_writer(self._master, self._write_pty)
+            self._writing = True
+        elif not self._pending and self._writing:
+            loop.remove_writer(self._master)
+            self._writing = False
 
     def _from_pty(self) -> None:
         try:
@@ -447,11 +497,12 @@ class OwServer:
         binary: str = "",
         cache_s: int = 15,
         adapter: Callable[[], list[str]] | None = None,
-        before_start: Callable[[], None] | None = None,
+        before_start: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.port = port
         self.adapter = adapter or (lambda: ["-u"])  # adapter_args()
-        self.before_start = before_start or (lambda: None)
+        self.before_start = before_start or _nothing  # waited for before each start
+        self.waiting = False  # in before_start
         self.cache_s = cache_s  # --timeout_volatile: a read value answered from the cache
         self.on_exit = on_exit  # (exit code, seconds until the next start)
         self.binary = binary or OWSERVER
@@ -503,10 +554,14 @@ class OwServer:
             await asyncio.shield(self.terminate())
 
     async def _run_once(self) -> int | None:
+        self.waiting = True
+        try:
+            await self.before_start()
+        finally:
+            self.waiting = False
         # a free port for each start: one taken meanwhile by another program would keep
         # owserver from listening on every start again
         self.port = free_port()
-        self.before_start()
         try:
             self._proc = await asyncio.create_subprocess_exec(
                 *self.command(),
@@ -578,6 +633,7 @@ class OwServer:
     def state(self) -> dict[str, Any]:
         return {
             "running": self.running,
+            "waiting": self.waiting,
             "port": self.port,
             "started_at": self.started_at if self.running else None,
             "restarts": self.restarts,
@@ -653,7 +709,8 @@ class OneWireProxy:
         self._own: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None  # ask()
         self._own_lock = asyncio.Lock()
         # link "link": the TCP connection to the master's serial bridge, for owserver
-        self.bridge = LinkBridge(c.host, c.host_port) if c.link == "link" else None
+        self.bridge = LinkBridge(c.host, c.host_port, self._bridge_up) if c.link == "link" else None
+        self._bridge_restart: asyncio.Task[None] | None = None
         bridge = self.bridge
         # link "usb" and "link": the own owserver, the adapters found, the watchdog's counts
         self.owserver = (
@@ -662,7 +719,7 @@ class OneWireProxy:
                 self._owserver_ended,
                 cache_s=c.owserver_cache_s,
                 adapter=lambda: adapter_args(c, bridge.path if bridge else ""),
-                before_start=bridge.flush if bridge else None,
+                before_start=bridge.ready if bridge else None,
             )
             if c.onewire_own
             else None
@@ -725,6 +782,9 @@ class OneWireProxy:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            if self._bridge_restart is not None:
+                self._bridge_restart.cancel()
+                await asyncio.gather(self._bridge_restart, return_exceptions=True)
             if self.bridge is not None:
                 self.bridge.close()
             await self._shutdown()
@@ -769,9 +829,16 @@ class OneWireProxy:
             # what helps is why its owserver is not there
             raise ConnectionError(self._own_missing()) from None
 
+    def _bridge_up(self) -> None:
+        """The serial bridge is back: owserver looks for the LINK master again, woken."""
+        if self.owserver is not None and self.owserver.running:
+            self._bridge_restart = asyncio.get_running_loop().create_task(self.owserver.restart())
+
     def _own_missing(self) -> str:
         """Why the own owserver does not take connections, in a line."""
         assert self.owserver is not None
+        if self.owserver.waiting:
+            return "the own owserver waits for the serial bridge"
         if self.owserver.running:
             return "the own owserver is not listening yet"
         reason = self.owserver.start_error or (self.owserver.log[-1] if self.owserver.log else "")
@@ -1534,6 +1601,10 @@ def _said(name: str, path: str, ret: int, data: bytes) -> str:
         if text.isprintable():
             return f"{name} {path} = {text}"
     return f"{name} {path}"
+
+
+async def _nothing() -> None:
+    return None
 
 
 def _text(err: BaseException) -> str:

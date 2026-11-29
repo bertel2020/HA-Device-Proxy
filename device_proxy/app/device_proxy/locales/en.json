@@ -1555,6 +1555,7 @@
     "owBridgeSilent": "The app sends data to the LINK master through the bridge, but nothing comes back. Check the XPort: serial side 9600 baud, 8N1, no flow control; connection plain TCP, not Telnet or RFC2217; the master is plugged in and powered.",
     "owOwnRunning": "running since {t}",
     "owOwnStopped": "not running",
+    "owOwnWaiting": "waiting for the serial bridge",
     "owOwnRestarts": "{n} restarts",
     "owOwnResets": "{n} USB resets",
     "owOwnStartError": "owserver cannot be started: {e}",

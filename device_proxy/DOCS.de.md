@@ -642,9 +642,16 @@ TCP-Modus reicht das als Datenmüll an den Master weiter.) Einstellungen an der 
   der Brücke gesprochen haben (etwa IP-Symcon), lesen den Bus stattdessen über die App: über den
   owserver-Port der Verbindung oder über den **HTTP-Port (owhttpd)**.
 
-Die owserver-Karte zeigt, ob die **serielle Brücke** verbunden ist, und wenn nicht, warum.
-Antwortet der Bus nicht mehr, startet die App owserver neu wie bei USB; einen USB-Reset gibt es
-hier nicht.
+owserver startet erst, wenn die Brücke verbunden ist, und jedes Mal neu, wenn sie wieder da
+ist. Vor jedem Start schickt die App dem Master ein Carriage Return; das beendet einen Byte-Modus
+oder einen halben Befehl, den ein anderes Programm hinterlassen hat. Das BREAK, das owserver
+selbst dafür sendet, kommt über eine Brücke im reinen TCP-Modus nicht an.
+
+Die owserver-Karte zeigt, ob die **serielle Brücke** verbunden ist, und wenn nicht, warum,
+dazu die an den Master gesendeten und von ihm empfangenen Bytes. Sendet die App, aber es kommt
+nichts zurück, sagt die Karte das: Dann die Einstellungen der Brücke oben prüfen und ob der
+Master steckt. Antwortet der Bus nicht mehr, startet die App owserver neu wie bei USB; einen
+USB-Reset gibt es hier nicht.
 
 ## Wartung: ein Rechner allein
 

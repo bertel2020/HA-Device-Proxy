@@ -563,6 +563,7 @@ async def test_the_own_owserver_on_a_link_master(
         state = proxy.state()
         assert state["source"] == "link" and state["adapters"] == []
         assert state["bridge"]["connected"] and state["bridge"]["connects"] == 1
+        assert b"".join(bridge_port[1]) == onewire.WAKE  # the master woken before owserver
         with pytest.raises(ValueError):
             await proxy.usb_reset()
     finally:
@@ -615,15 +616,93 @@ async def test_a_link_bridge_that_is_not_there(monkeypatch: pytest.MonkeyPatch) 
         bridge.close()
 
 
-async def test_the_watchdog_only_restarts_owserver_for_a_link_master(
+async def test_owserver_waits_for_the_serial_bridge(
     fake_owserver: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(onewire, "OWSERVER_DELAYS", (0.05,))
+    events: list[str] = []
+    proxy, task = await _running(link_bus(onewire.free_port()), events)  # nothing listens
+    try:
+        assert proxy.owserver is not None and proxy.bridge is not None
+        await _until(lambda: proxy.bridge.error != "" and proxy.owserver.waiting)
+        await proxy.probe()
+        assert not fake_owserver.exists() or fake_owserver.read_text() == ""  # not started
+        assert proxy.state()["owserver"]["waiting"]
+        assert proxy.state()["last_error"].startswith("serial bridge 127.0.0.1:")
+    finally:
+        await _stop(task)
+
+
+async def test_owserver_starts_again_when_the_bridge_is_back(fake_owserver: Path) -> None:
+    got: list[bytes] = []
+    connections = 0
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        nonlocal connections
+        connections += 1
+        if connections == 1:  # the bridge drops the first connection
+            got.append(await reader.read(100))
+            await asyncio.sleep(0.3)
+            writer.close()
+            return
+        while data := await reader.read(100):
+            got.append(data)
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    events: list[str] = []
+    proxy, task = await _running(link_bus(server.sockets[0].getsockname()[1]), events)
+    try:
+        assert proxy.owserver is not None and proxy.bridge is not None
+        await _until(lambda: proxy.owserver.starts == 2, 15)  # looks for the master again
+        assert proxy.bridge.connects == 2
+        await _until(lambda: b"".join(got) == onewire.WAKE * 2)  # woken each time
+    finally:
+        await _stop(task)
+        server.close()
+
+
+async def test_the_link_bridge_keeps_what_the_pseudo_terminal_cannot_take_yet() -> None:
+    blob = bytes(range(256)) * 80  # more than a pseudo terminal's buffer
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.write(blob)
+        await writer.drain()
+        await reader.read(100)
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    bridge = onewire.LinkBridge("127.0.0.1", server.sockets[0].getsockname()[1])
+    bridge.open()
+    task = asyncio.create_task(bridge.run())
+    fd = os.open(bridge.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        await _until(lambda: bridge.bytes_from_bridge == len(blob))
+        got = b""
+        for _ in range(500):
+            with contextlib.suppress(BlockingIOError):
+                got += os.read(fd, 65536)
+            if len(got) >= len(blob):
+                break
+            await asyncio.sleep(0.01)
+        assert got == blob
+    finally:
+        os.close(fd)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        bridge.close()
+        server.close()
+
+
+async def test_the_watchdog_only_restarts_owserver_for_a_link_master(
+    fake_owserver: Path, monkeypatch: pytest.MonkeyPatch, bridge_port: tuple[int, list[bytes]]
 ) -> None:
     monkeypatch.setattr(onewire, "PROBE_SECONDS", 3600)  # the test looks itself
     monkeypatch.setattr(onewire, "PROBE_TIMEOUT", 0.3)
     monkeypatch.setenv("FAKE_OWSERVER_MODE", "hang")  # the master behind the bridge is silent
     events: list[str] = []
     resets: list[str] = []
-    proxy, task = await _running(link_bus(onewire.free_port()), events)  # no bridge there
+    proxy, task = await _running(link_bus(bridge_port[0]), events)
     proxy.reset_adapter = resets.append
     try:
         assert proxy.owserver is not None

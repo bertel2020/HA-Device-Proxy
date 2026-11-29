@@ -16,10 +16,15 @@
 
 - **1-Wire mit LINK-Master, owserver-Karte:** Die Zeile „Serielle Brücke“ zeigt die an den Master gesendeten und von ihm empfangenen Bytes. Sendet die App, aber es kommt nichts zurück, sagt ein Hinweis das und was am XPort zu prüfen ist (9600 Baud 8N1, reines TCP, Master angeschlossen).
 
+### Geändert
+
+- **1-Wire mit LINK-Master:** owserver startet erst, wenn die serielle Brücke verbunden ist, und jedes Mal neu, wenn sie wieder da ist; bis dahin zeigt die owserver-Karte „wartet auf die serielle Brücke“. Vor jedem Start weckt die App den Master mit einem Carriage Return, als Ersatz für das BREAK, das eine Brücke im reinen TCP-Modus nicht weitergibt.
+
 ### Behoben
 
 - **1-Wire-Verbindung, owserver-Karte:** „läuft seit“, „verbunden seit“ (serielle Brücke) und „fehlt seit“ zeigen nicht mehr „seit vor 5 Minuten“, sondern die Dauer, etwa „seit 5 Min“.
 - **1-Wire mit eigenem owserver der App (USB-Adapter, LINK-Master):** Läuft dieser owserver nicht, sagt der letzte Fehler genau das, mit seiner letzten Meldung als Grund (etwa: kein LINK an der seriellen Brücke gefunden), statt „Connect call failed ('127.0.0.1', 50063)“ mit einem internen Port.
+- **1-Wire mit LINK-Master:** Bytes vom Master, die die serielle Schnittstelle des owserver nicht sofort annahm, gingen verloren; jetzt werden sie gehalten, bis er sie nimmt.
 
 ## 1.13.0 - 2026-11-29
 
