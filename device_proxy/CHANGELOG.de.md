@@ -12,6 +12,10 @@
 
 ## Unreleased
 
+### Neu
+
+- **1-Wire mit LINK-Master, owserver-Karte:** Die Zeile „Serielle Brücke“ zeigt die an den Master gesendeten und von ihm empfangenen Bytes. Sendet die App, aber es kommt nichts zurück, sagt ein Hinweis das und was am XPort zu prüfen ist (9600 Baud 8N1, reines TCP, Master angeschlossen).
+
 ### Behoben
 
 - **1-Wire-Verbindung, owserver-Karte:** „läuft seit“, „verbunden seit“ (serielle Brücke) und „fehlt seit“ zeigen nicht mehr „seit vor 5 Minuten“, sondern die Dauer, etwa „seit 5 Min“.

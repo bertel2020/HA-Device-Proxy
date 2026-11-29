@@ -4,7 +4,7 @@ import { LitElement, css, html } from "lit";
 import { api } from "./api.js";
 import { fieldError, lang, t } from "./i18n.js";
 import { base, tokens } from "./styles.js";
-import { confirmDialog, fmtAgo, fmtSince, fmtTime, lastErrorNote, proxyTarget, seenButton } from "./ui.js";
+import { confirmDialog, fmtAgo, fmtBytes, fmtSince, fmtTime, lastErrorNote, proxyTarget, seenButton } from "./ui.js";
 
 export const OWSERVER_PORT = 4304;
 export const LINK_PORT = 10001; // a serial bridge's usual port (Lantronix XPort), for a LINK master
@@ -33,7 +33,7 @@ export function oneWireCard(c) {
     <div class="kv" style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px">
       <span class="hint">${t("owSource")}</span><span class="mono" style="overflow-wrap:anywhere">${c.link === "usb" ? usbSource(o) : c.link === "link" ? `LINK · ${proxyTarget(c)}` : proxyTarget(c)}</span>
       ${o.owserver ? html`<span class="hint">${t("owOwn")}</span><span>${o.owserver.running ? t("owOwnRunning", { t: fmtSince(o.owserver.started_at) }) : t("owOwnStopped")}${o.owserver.restarts ? ` · ${t("owOwnRestarts", { n: num(o.owserver.restarts) })}` : ""}${o.watchdog?.resets ? ` · ${t("owOwnResets", { n: num(o.watchdog.resets) })}` : ""}</span>` : ""}
-      ${o.bridge ? html`<span class="hint">${t("owBridge")}</span><span>${o.bridge.connected ? t("owBridgeUp", { t: fmtSince(o.bridge.since) }) : html`<span class="chip warn">${t("owBridgeDown")}</span> ${o.bridge.error}`}</span>` : ""}
+      ${o.bridge ? html`<span class="hint">${t("owBridge")}</span><span>${o.bridge.connected ? t("owBridgeUp", { t: fmtSince(o.bridge.since) }) : html`<span class="chip warn">${t("owBridgeDown")}</span> ${o.bridge.error}`}${o.bridge.connects ? ` · ${t("owBridgeBytes", { s: fmtBytes(o.bridge.bytes_to_bridge), r: fmtBytes(o.bridge.bytes_from_bridge) })}` : ""}</span>` : ""}
       ${o.http ? html`<span class="hint">${t("owHttp")}</span><span>${httpText(o.http)}</span>` : ""}
       ${o.info && (o.info.name || o.info.owserver) ? html`<span class="hint">${t("owAdapter")}</span><span>${adapterText(o.info)}</span>` : ""}
       <span class="hint">${t("owAnswer")}</span><span>${o.answer_ms?.avg != null ? t("owAnswerVal", { a: num(o.answer_ms.avg), l: num(o.answer_ms.last) }) : "–"}</span>
@@ -46,6 +46,7 @@ export function oneWireCard(c) {
     ${trouble || seen.counters_at ? html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:-4px">
       ${trouble ? seenButton(c.id, "counters") : ""}${seen.counters_at ? html`<span class="hint">${t("seenCountersSince", { t: fmtTime(seen.counters_at, true) })}</span>` : ""}</div>` : ""}
     ${o.listen_error ? html`<div class="note bad">${t("mbListenError", { e: o.listen_error })}</div>` : ""}
+    ${o.bridge?.connected && o.bridge.bytes_to_bridge && !o.bridge.bytes_from_bridge ? html`<div class="note bad">${t("owBridgeSilent")}</div>` : ""}
     ${c.link === "usb" && o.owserver && !(o.adapters || []).length ? html`<div class="note bad">${t("owAdapterGone")}</div>` : ""}
     ${o.http?.listen_error ? html`<div class="note bad">${t("mbListenError", { e: o.http.listen_error })}</div>` : ""}
     ${o.http?.owhttpd?.start_error ? html`<div class="note bad">${t("owHttpStartError", { e: o.http.owhttpd.start_error })}</div>` : ""}

@@ -12,6 +12,10 @@
 
 ## Unreleased
 
+### New
+
+- **1-Wire with a LINK master, owserver card:** the "Serial bridge" row shows the bytes sent to and received from the master. If the app sends but nothing comes back, a note says so and what to check at the XPort (9600 baud 8N1, plain TCP, master connected).
+
 ### Fixed
 
 - **1-Wire connection, owserver card:** "running since", "connected since" (serial bridge) and "missing since" no longer read "since 5 minutes ago"; they say how long, as "since 5 min".

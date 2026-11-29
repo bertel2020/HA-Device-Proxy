@@ -1551,6 +1551,8 @@
     "owBridge": "Serielle Brücke",
     "owBridgeUp": "verbunden seit {t}",
     "owBridgeDown": "nicht verbunden",
+    "owBridgeBytes": "gesendet {s} · empfangen {r}",
+    "owBridgeSilent": "Die App schickt dem LINK-Master über die Brücke Daten, aber es kommt nichts zurück. Am XPort prüfen: serielle Seite 9600 Baud, 8N1, ohne Flusskontrolle; Verbindung reines TCP, kein Telnet oder RFC2217; der Master ist angeschlossen und hat Strom.",
     "owOwnRunning": "läuft seit {t}",
     "owOwnStopped": "läuft nicht",
     "owOwnRestarts": "{n} Neustarts",
