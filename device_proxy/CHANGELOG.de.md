@@ -10,6 +10,12 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Neu
+
+- **1-Wire-Verbindung:** eine dritte Quelle, **LINK-Master im Netz**: ein LINK oder Link45 von iButtonLink hinter einer seriellen Brücke wie einem Lantronix XPort (reines TCP, 9600 Baud, 8N1). Die App startet dafür ihren eigenen owserver, ein zusätzlicher Rechner mit owserver ist nicht nötig; die TCP-Verbindung zur Brücke hält die App selbst und gibt owserver eine virtuelle serielle Schnittstelle, die Brücke bekommt die Bytes des Masters also unverändert (der Netzwerk-LINK von owserver selbst spricht Telnet). Die owserver-Karte zeigt, ob die serielle Brücke verbunden ist. Noch nicht mit echter Hardware getestet.
+
 ## 1.12.0 - 2026-11-27
 
 ### Neu

@@ -1,7 +1,9 @@
 """The 1-Wire proxy against a fake owserver."""
 
 import asyncio
+import contextlib
 import errno
+import os
 import struct
 import sys
 from collections.abc import AsyncIterator, Callable
@@ -510,6 +512,140 @@ async def test_the_watchdog_restarts_owserver_then_resets_the_adapter(
         assert (proxy.watchdog.misses, proxy.watchdog.restarts) == (0, 0)
     finally:
         await _stop(task)
+
+
+# a LINK master (Link45) behind a serial bridge, with the app's own owserver (link "link")
+
+
+def link_bus(port: int = 10001) -> Connection:
+    return Connection(
+        "1-Wire", "", 0, kind="onewire", link="link", host="127.0.0.1", host_port=port
+    )
+
+
+@pytest.fixture
+async def bridge_port() -> AsyncIterator[tuple[int, list[bytes]]]:
+    """A serial bridge in raw TCP mode: what it gets goes to the list, "?" is answered."""
+    got: list[bytes] = []
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        while data := await reader.read(100):
+            got.append(data)
+            if b"?" in data:
+                writer.write(b"LINK v1.6\r\n")
+                await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    yield server.sockets[0].getsockname()[1], got
+    server.close()
+
+
+async def test_the_own_owserver_on_a_link_master(
+    fake_owserver: Path, bridge_port: tuple[int, list[bytes]]
+) -> None:
+    events: list[str] = []
+    proxy, task = await _running(link_bus(bridge_port[0]), events)
+    proxy.find_adapters = lambda: pytest.fail("no USB adapter is looked for")  # type: ignore[assignment]
+    try:
+        await _until(lambda: proxy.reachable is True, 10)
+        assert proxy.owserver is not None and proxy.owserver.running
+        assert proxy.bridge is not None and proxy.bridge.path
+        args = fake_owserver.read_text().split()
+        assert f"--link={proxy.bridge.path}" in args and "-u" not in args
+        assert args[args.index("-p") + 1] == f"127.0.0.1:{proxy.owserver.port}"
+        assert "--timeout_volatile=15" in args
+        await proxy.look_after()
+        state = proxy.state()
+        assert state["source"] == "link" and state["adapters"] == []
+        assert state["bridge"]["connected"] and state["bridge"]["connects"] == 1
+        with pytest.raises(ValueError):
+            await proxy.usb_reset()
+    finally:
+        await _stop(task)
+    assert proxy.bridge._master == -1  # the pseudo terminal is closed with the connection
+
+
+async def test_the_link_bridge_passes_bytes_unchanged(bridge_port: tuple[int, list[bytes]]) -> None:
+    port, got = bridge_port
+    bridge = onewire.LinkBridge("127.0.0.1", port)
+    bridge.open()
+    task = asyncio.create_task(bridge.run())
+    fd = os.open(bridge.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)  # as owserver does
+    try:
+        await _until(lambda: bridge.connected)
+        os.write(fd, b"\xff\x00 ?")  # no Telnet: an 0xFF goes as it is
+        await _until(lambda: b"".join(got) == b"\xff\x00 ?")
+        answer = b""
+
+        async def read_answer() -> bool:
+            nonlocal answer
+            with contextlib.suppress(BlockingIOError):
+                answer += os.read(fd, 100)
+            return answer == b"LINK v1.6\r\n"
+
+        for _ in range(100):
+            if await read_answer():
+                break
+            await asyncio.sleep(0.02)
+        assert answer == b"LINK v1.6\r\n"
+        assert (bridge.bytes_to_bridge, bridge.bytes_from_bridge) == (4, 11)
+    finally:
+        os.close(fd)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        bridge.close()
+
+
+async def test_a_link_bridge_that_is_not_there(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(onewire, "OWSERVER_DELAYS", (0.05,))
+    bridge = onewire.LinkBridge("127.0.0.1", onewire.free_port())  # nothing listens
+    bridge.open()
+    task = asyncio.create_task(bridge.run())
+    try:
+        await _until(lambda: bridge.error != "")
+        assert not bridge.connected and bridge.connects == 0
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        bridge.close()
+
+
+async def test_the_watchdog_only_restarts_owserver_for_a_link_master(
+    fake_owserver: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(onewire, "PROBE_SECONDS", 3600)  # the test looks itself
+    monkeypatch.setattr(onewire, "PROBE_TIMEOUT", 0.3)
+    monkeypatch.setenv("FAKE_OWSERVER_MODE", "hang")  # the master behind the bridge is silent
+    events: list[str] = []
+    resets: list[str] = []
+    proxy, task = await _running(link_bus(onewire.free_port()), events)  # no bridge there
+    proxy.reset_adapter = resets.append
+    try:
+        assert proxy.owserver is not None
+        await _until(lambda: proxy.reachable is False, 10)
+        for _round in range(onewire.RESET_AFTER + 2):
+            for _miss in range(onewire.WATCHDOG_MISSES):
+                await proxy.probe()
+                await proxy.look_after()
+            assert events[-1] == "onewire_restarted"
+            await _until(lambda: proxy.owserver.running, 10)
+        assert resets == [] and proxy.watchdog.resets == 0
+    finally:
+        await _stop(task)
+
+
+def test_a_link_bus_needs_the_bridge_address() -> None:
+    c = Connection.from_dict(
+        {"name": "Bus", "port": 4304, "kind": "onewire", "link": "link", "host": "xport"}
+    )
+    assert (c.onewire_own, c.onewire_usb, c.remote, c.upstream) == (True, False, True, "xport:4304")
+    c.validate()
+    with pytest.raises(ValidationError) as err:
+        replace(c, host="").validate()
+    assert "host" in err.value.errors
+    assert onewire.adapter_args(c, "/dev/pts/3") == ["--link=/dev/pts/3"]
+    assert onewire.adapter_args(usb_bus()) == ["-u"]
 
 
 def test_a_usb_bus_needs_no_address_and_only_one_is_allowed() -> None:

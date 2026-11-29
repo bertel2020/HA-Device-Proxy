@@ -803,12 +803,12 @@ export class DetailPage extends Page {
               <span>${t("eoGap")}</span><span>${c.send_gap_ms} ms</span>
               <span>${t("eoReplay")}</span><span>${t("eoReplayConf", { n: c.replay_size, m: Math.round(c.replay_max_age_s / 60) })}${c.replay_persist ? ` · ${t("eoPersisted")}` : ""}</span>
             </div>` : onewire ? html`<div class="kv">
-              <span>${t("owSource")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${c.link === "usb" ? t("owLink_usb") : `owserver · ${proxyTarget(c)}`}</span>
+              <span>${t("owSource")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${c.link === "usb" ? t("owLink_usb") : c.link === "link" ? `${t("owLink_link")} · ${proxyTarget(c)}` : `owserver · ${proxyTarget(c)}`}</span>
               <span>${t("network")}</span><span>Port ${c.port}</span>
               <span>${t("who")}</span><span>${who(c, s)}</span>
               <span>${t("mbWrite")}</span><span>${writeRule(c)}</span>
               ${c.timeout ? html`<span>${t("rowIdle")}</span><span>${c.timeout} s</span>` : ""}
-              ${c.link === "usb" ? html`<span>${t("owCache")}</span><span>${c.owserver_cache_s ? `${c.owserver_cache_s} s` : t("owCacheOff")}</span>` : ""}
+              ${c.link === "usb" || c.link === "link" ? html`<span>${t("owCache")}</span><span>${c.owserver_cache_s ? `${c.owserver_cache_s} s` : t("owCacheOff")}</span>` : ""}
               ${c.http_port ? html`<span>${t("owHttpPort")}</span><span>${c.http_port}${c.write_access !== "all" ? ` · ${t("owHttpRo")}` : ""}</span>` : ""}
             </div>` : modbus ? html`<div class="kv">
               <span>${t("mbKind")}</span><span>${t(`link_${c.link}`)}</span>

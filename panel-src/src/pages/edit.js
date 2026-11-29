@@ -4,7 +4,7 @@ import { Page } from "../app.js";
 import { DEFAULTS as ENOCEAN, HA_ONLY, MODELS, TEMPLATES as EO_TEMPLATES } from "../enocean.js";
 import { fieldError, retriesText, t, tn } from "../i18n.js";
 import { PROFILES } from "../modbus.js";
-import { DEFAULTS as ONEWIRE, OWSERVER_PORT } from "../onewire.js";
+import { DEFAULTS as ONEWIRE, LINK_PORT, OWSERVER_PORT } from "../onewire.js";
 import { deviceName, uniqueName } from "../names.js";
 import { pickDevice, usbKind } from "../usb.js";
 import { confirmDialog, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber } from "../ui.js";
@@ -726,14 +726,16 @@ export class EditPage extends Page {
   /** 1-Wire: the owserver to share, the port for the programs, who may write. */
   _onewireSections() {
     const d = this.draft;
-    const advancedCount = changedCount(d, ["timeout", "trace", ...(d.link === "usb" ? ["owserver_cache_s"] : [])]);
+    const own = d.link === "usb" || d.link === "link"; // the app's own owserver
+    const advancedCount = changedCount(d, ["timeout", "trace", ...(own ? ["owserver_cache_s"] : [])]);
     return html`
       <section class="card" aria-labelledby="t-owsrc">
         <h2 id="t-owsrc">${t("owSource")}</h2>
-        <div class="seg" role="group" aria-labelledby="t-owsrc">${["owserver", "usb"].map((v) => html`<button type="button" aria-pressed=${d.link === v ? "true" : "false"}
-          @click=${() => this._set({ link: v })}>${t(`owLink_${v}`)}</button>`)}</div>
+        <div class="seg" role="group" aria-labelledby="t-owsrc">${["owserver", "usb", "link"].map((v) => html`<button type="button" aria-pressed=${d.link === v ? "true" : "false"}
+          @click=${() => this._set({ link: v, ...this._owPort(v) })}>${t(`owLink_${v}`)}</button>`)}</div>
         <span class="hint">${t(`owLinkSub_${d.link}`)}</span>${this._err("link")}
-        ${d.link === "usb" ? this._owAdapters() : html`<div class="grid2">${this._input("host", t("owHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owHostPort"), { number: true, hint: t("owHostPortHint") })}</div>`}
+        ${d.link === "usb" ? this._owAdapters() : d.link === "link" ? html`<div class="grid2">${this._input("host", t("owLinkHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owLinkHostPort"), { number: true, hint: t("owLinkHostPortHint") })}</div>`
+          : html`<div class="grid2">${this._input("host", t("owHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owHostPort"), { number: true, hint: t("owHostPortHint") })}</div>`}
       </section>
 
       <section class="card" aria-labelledby="t-owproxy">
@@ -765,7 +767,7 @@ export class EditPage extends Page {
         ${this.advanced ? html`
           <div class="rows">
             ${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("owIdleHint") })}
-            ${d.link === "usb" ? this._row("owserver_cache_s", t("rowOwCache"), { unit: "s", on: 15, hint: t("owCacheHint") }) : ""}
+            ${own ? this._row("owserver_cache_s", t("rowOwCache"), { unit: "s", on: 15, hint: t("owCacheHint") }) : ""}
           </div>
           ${this._trace()}` : ""}
       </section>
@@ -774,6 +776,13 @@ export class EditPage extends Page {
         <h2 id="t-app">${t("alerts")}</h2>
         <div class="opts">${this._check("notify_missing")}${this._check("notify_no_client")}</div>
       </section>`;
+  }
+
+  /** The usual port when the source changes: an owserver's 4304, a serial bridge's 10001
+   * (Lantronix XPort); a port typed in by hand stays. */
+  _owPort(link) {
+    const port = this.draft.host_port, usual = { owserver: OWSERVER_PORT, link: LINK_PORT }[link];
+    return usual && [OWSERVER_PORT, LINK_PORT].includes(port) ? { host_port: usual } : {};
   }
 
   /** The 1-Wire USB adapters this host has (no serial port, so not in the device list). */
@@ -791,7 +800,7 @@ export class EditPage extends Page {
       <ol class="flow">
         <li><b>${tn("mbFlowClients", d.max_clients, { n: d.max_clients })}</b><span class="hint">${t("owFlowClients", { p: d.port })}</span></li>
         <li><b>${t("owFlowProxy")}</b><span class="hint">${t(`owFlowWrite_${d.write_access}`)}</span></li>
-        <li><b>owserver</b><span class="hint mono" style="overflow-wrap:anywhere">${d.link === "usb" ? t("owFlowUsb") : `${d.host || "–"}:${d.host_port}`}</span></li>
+        <li><b>owserver</b><span class="hint mono" style="overflow-wrap:anywhere">${d.link === "usb" ? t("owFlowUsb") : d.link === "link" ? t("owFlowLink", { a: `${d.host || "–"}:${d.host_port}` }) : `${d.host || "–"}:${d.host_port}`}</span></li>
       </ol>
       ${this._follows(d) ? html`<div class="note info">${this._follows(d)}</div>` : ""}
       ${this._errorList()}

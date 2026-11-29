@@ -62,9 +62,10 @@ KINDS = ("serial", "modbus", "enocean", "onewire")
 LINKS = {  # how a proxy reaches its device
     "modbus": ("tcp", "rtu", "rtu_tcp", "rtu_listen"),
     "enocean": ("serial", "tcp"),
-    # another owserver in the network, or a USB adapter of this host with the app's own
+    # another owserver in the network, a USB adapter of this host or a serial 1-Wire master
+    # (iButtonLink LINK, Link45) on a serial bridge in the network, both with the app's own
     # owserver (onewire.py)
-    "onewire": ("owserver", "usb"),
+    "onewire": ("owserver", "usb", "link"),
 }
 OWSERVER_PORT = 4304
 SERIAL_LINKS = {"rtu", "rtu_listen", "serial"}  # the links that open a serial device of this host
@@ -299,8 +300,9 @@ class Connection:
     fallback_stable_s: int = 60  # seconds it must run steadily before it takes over again
     # 1-Wire (kind "onewire", onewire.py): link "owserver" at host and host_port; who may
     # write is write_access and write_clients, as for Modbus
-    # link "usb": how long the own owserver answers a read value from its cache (its
-    # --timeout_volatile, 15 s by default; 0: always from the bus)
+    # link "link": the serial bridge of the LINK master at host and host_port
+    # link "usb" and "link": how long the own owserver answers a read value from its cache
+    # (its --timeout_volatile, 15 s by default; 0: always from the bus)
     owserver_cache_s: int = 15
     # a port for programs that read the bus over HTTP, as OWFS's owhttpd (2121); 0: none
     http_port: int = 0
@@ -316,6 +318,11 @@ class Connection:
     def onewire_usb(self) -> bool:
         """A 1-Wire bus on a USB adapter of this host: no serial device, no network address."""
         return self.kind == "onewire" and self.link == "usb"
+
+    @property
+    def onewire_own(self) -> bool:
+        """A 1-Wire bus the app runs its own owserver for: a USB adapter or a LINK master."""
+        return self.kind == "onewire" and self.link in ("usb", "link")
 
     @property
     def remote(self) -> bool:

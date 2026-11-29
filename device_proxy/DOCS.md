@@ -476,6 +476,9 @@ owserver port, so a program only needs the new address.
   [The app's own owserver](#the-apps-own-owserver)). The form says whether it finds the
   adapter; only one connection at a time can use it (a switched-off second one may stay as a
   spare).
+- **LINK master in the network**: an iButtonLink LINK or Link45 (serial) behind a serial
+  bridge such as a Lantronix XPort, with its address and port (often 10001). The app runs its
+  own owserver for it as well (see [A LINK master behind a serial bridge](#a-link-master-behind-a-serial-bridge)).
 
 Every request goes to the owserver unchanged, so the owserver's cache, persistent connections
 and all message types work as before. On the way the app counts requests and errors, measures
@@ -585,6 +588,24 @@ from its cache instead of asking the bus (15 s by default; switched off, every r
 bus). When several
 programs read the same sensors, a value around their poll interval saves bus time; reads of
 `/uncached/` always go to the bus.
+
+### A LINK master behind a serial bridge
+
+With the source **LINK master in the network** the app connects to the serial bridge itself and
+hands its own owserver a virtual serial port; owserver talks to the master over it as if it were
+plugged in. The bridge receives the master's bytes unchanged. (owserver's own network LINK
+would speak Telnet to the bridge, which a bridge in raw TCP mode passes on to the master as
+garbage.) Settings at the bridge:
+
+- raw TCP (TCP server, no Telnet/RFC 2217), the port entered in the connection (XPort: often
+  10001)
+- 9600 baud, 8N1, no flow control, as the LINK expects
+- only one client: the app holds the connection the whole time. Programs that talked to the
+  bridge directly until now (IP-Symcon, for example) read the bus through the app instead: over
+  the connection's owserver port or over the **HTTP port (owhttpd)**.
+
+The owserver card shows whether the **serial bridge** is connected and, if not, why. When the
+bus stops answering, the app starts owserver again, as with USB; there is no USB reset here.
 
 ## Maintenance: one computer alone
 

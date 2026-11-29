@@ -508,6 +508,10 @@ sich mit dem Port der App statt mit dem owserver, mit demselben Protokoll. Vorge
   eigenen owserver (siehe [Der eigene owserver der App](#der-eigene-owserver-der-app)). Das
   Formular sagt, ob es den Adapter findet; ihn kann nur eine Verbindung zugleich nutzen (eine
   abgeschaltete zweite darf als Ersatz bleiben).
+- **LINK-Master im Netz**: ein LINK oder Link45 von iButtonLink (seriell) hinter einer
+  seriellen Brücke wie einem Lantronix XPort, mit deren Adresse und Port (oft 10001). Auch dafür
+  startet die App ihren eigenen owserver (siehe [Ein LINK-Master hinter einer seriellen
+  Brücke](#ein-link-master-hinter-einer-seriellen-brücke)).
 
 Jede Anfrage geht unverändert an den owserver, sein Cache, dauerhafte Verbindungen und alle
 Nachrichtenarten funktionieren also wie bisher. Unterwegs zählt die App Anfragen und Fehler, misst
@@ -623,6 +627,24 @@ Unter **Erweitert** legt **Messwerte zwischenspeichern** fest, wie lange der eig
 Wert aus seinem Zwischenspeicher beantwortet, statt den Bus zu fragen (Standard 15 s;
 ausgeschaltet geht jeder Lesezugriff an den Bus). Lesen mehrere Programme dieselben Sensoren, spart ein Wert um ihre Abfragezeit Buszeit;
 Lesen über `/uncached/` geht immer an den Bus.
+
+### Ein LINK-Master hinter einer seriellen Brücke
+
+Mit der Quelle **LINK-Master im Netz** verbindet sich die App selbst mit der seriellen Brücke und
+gibt ihrem eigenen owserver eine virtuelle serielle Schnittstelle; owserver spricht darüber mit
+dem Master, als steckte er direkt. Die Brücke bekommt die Bytes des Masters unverändert. (Der
+Netzwerk-LINK von owserver selbst spräche Telnet mit der Brücke, und eine Brücke im reinen
+TCP-Modus reicht das als Datenmüll an den Master weiter.) Einstellungen an der Brücke:
+
+- reines TCP (TCP-Server, kein Telnet/RFC 2217), der Port aus der Verbindung (XPort: oft 10001)
+- 9600 Baud, 8N1, ohne Flusskontrolle, wie der LINK es erwartet
+- nur ein Client: die App hält die Verbindung die ganze Zeit. Programme, die bisher direkt mit
+  der Brücke gesprochen haben (etwa IP-Symcon), lesen den Bus stattdessen über die App: über den
+  owserver-Port der Verbindung oder über den **HTTP-Port (owhttpd)**.
+
+Die owserver-Karte zeigt, ob die **serielle Brücke** verbunden ist, und wenn nicht, warum.
+Antwortet der Bus nicht mehr, startet die App owserver neu wie bei USB; einen USB-Reset gibt es
+hier nicht.
 
 ## Wartung: ein Rechner allein
 

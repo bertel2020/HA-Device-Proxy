@@ -1451,7 +1451,7 @@ class Controller:
         if connection_id in self._paused:
             raise ValueError("a tool or a restart is using the connection right now")
         proxy = self.proxies.get(connection_id)
-        if usb and not power and isinstance(proxy, OneWireProxy) and proxy.owserver is not None:
+        if usb and not power and isinstance(proxy, OneWireProxy) and c.onewire_usb:
             # the 1-Wire adapter: only the own owserver lets it go and opens it again; the
             # proxy, its clients and what it knows about the bus stay (onewire_usb_reset)
             try:
