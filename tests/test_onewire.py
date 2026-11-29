@@ -468,6 +468,10 @@ async def test_an_owserver_that_ends_starts_again(
         assert "onewire_owserver_ended" in events
         assert proxy.owserver.last_exit == 1
         assert "Could not open the USB adapter" in proxy.owserver.log[-1]
+        # the reason, not "Connect call failed ('127.0.0.1', <the internal port>)"
+        await _until(lambda: "Could not open the USB adapter" in proxy.state()["last_error"], 10)
+        assert proxy.state()["last_error"].startswith("the own owserver is not running: ")
+        assert "127.0.0.1" not in proxy.state()["last_error"]
         monkeypatch.setenv("FAKE_OWSERVER_MODE", "")  # the adapter is back
         await _until(lambda: proxy.reachable is True, 10)
     finally:

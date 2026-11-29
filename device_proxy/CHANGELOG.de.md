@@ -15,6 +15,7 @@
 ### Behoben
 
 - **1-Wire-Verbindung, owserver-Karte:** „läuft seit“, „verbunden seit“ (serielle Brücke) und „fehlt seit“ zeigen nicht mehr „seit vor 5 Minuten“, sondern die Dauer, etwa „seit 5 Min“.
+- **1-Wire mit eigenem owserver der App (USB-Adapter, LINK-Master):** Läuft dieser owserver nicht, sagt der letzte Fehler genau das, mit seiner letzten Meldung als Grund (etwa: kein LINK an der seriellen Brücke gefunden), statt „Connect call failed ('127.0.0.1', 50063)“ mit einem internen Port.
 
 ## 1.13.0 - 2026-11-29
 

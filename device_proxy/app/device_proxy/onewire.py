@@ -762,6 +762,21 @@ class OneWireProxy:
             return await asyncio.wait_for(asyncio.open_connection(host, port), CONNECT_TIMEOUT)
         except TimeoutError:
             raise ConnectionError("no answer") from None
+        except ConnectionRefusedError:
+            if self.owserver is None:
+                raise
+            # not "Connect call failed ('127.0.0.1', 50063)": the port is the app's own,
+            # what helps is why its owserver is not there
+            raise ConnectionError(self._own_missing()) from None
+
+    def _own_missing(self) -> str:
+        """Why the own owserver does not take connections, in a line."""
+        assert self.owserver is not None
+        if self.owserver.running:
+            return "the own owserver is not listening yet"
+        reason = self.owserver.start_error or (self.owserver.log[-1] if self.owserver.log else "")
+        missing = "the own owserver is not running"
+        return f"{missing}: {reason}" if reason else missing
 
     def _emit(self, events: list[onewire_bus.Event]) -> None:
         for level, kind, values in events:

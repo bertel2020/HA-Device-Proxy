@@ -15,6 +15,7 @@
 ### Fixed
 
 - **1-Wire connection, owserver card:** "running since", "connected since" (serial bridge) and "missing since" no longer read "since 5 minutes ago"; they say how long, as "since 5 min".
+- **1-Wire with the app's own owserver (USB adapter, LINK master):** when that owserver is not running, the last error says so, with its last message as the reason (such as no LINK found at the serial bridge), instead of "Connect call failed ('127.0.0.1', 50063)" with an internal port.
 
 ## 1.13.0 - 2026-11-29
 
