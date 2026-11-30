@@ -646,7 +646,9 @@ TCP-Modus reicht das als Datenmüll an den Master weiter.) Einstellungen an der 
 von iButtonLink (`owserver --link`), **DS2480B** mit dem binären Protokoll eines DS2480B/DS9097U
 (`owserver -d`). Der LINK und Link45 verstehen beides; IP-Symcon spricht sie als DS2480B an.
 Antwortet der Master mit LINK nicht, DS2480B probieren. DS2480B ist auch die Einstellung für
-einen DS2480B oder DS9097U hinter einer seriellen Brücke.
+einen DS2480B oder DS9097U hinter einer seriellen Brücke. Vor dem Start von owserver schickt die
+App dem Master mit DS2480B statt des Carriage Return ein 0xE3; das holt einen DS2480B aus dem
+Datenmodus zurück in den Befehlsmodus.
 
 owserver startet erst, wenn die Brücke verbunden ist, und jedes Mal neu, wenn sie wieder da
 ist. Vor jedem Start schickt die App dem Master ein Carriage Return; das beendet einen Byte-Modus
@@ -656,7 +658,10 @@ selbst dafür sendet, kommt über eine Brücke im reinen TCP-Modus nicht an.
 Die owserver-Karte zeigt, ob die **serielle Brücke** verbunden ist, und wenn nicht, warum,
 dazu die an den Master gesendeten und von ihm empfangenen Bytes. Sendet die App, aber es kommt
 nichts zurück, sagt die Karte das: Dann die Einstellungen der Brücke oben prüfen und ob der
-Master steckt. Antwortet der Bus nicht mehr, startet die App owserver neu wie bei USB; einen
+Master steckt. Kommt jedes Byte unverändert zurück, sagt die Karte, dass die Brücke nur ein Echo
+liefert: Meist hängt der Master in einem Modus, der alles auf den Bus durchreicht, und nur
+einmal stromlos machen holt ihn heraus; sonst steht die serielle Schnittstelle des XPort auf
+RS485 (2-Draht) statt RS232 und hört sich selbst. Antwortet der Bus nicht mehr, startet die App owserver neu wie bei USB; einen
 USB-Reset gibt es hier nicht.
 
 ## Wartung: ein Rechner allein

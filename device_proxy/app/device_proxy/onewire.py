@@ -131,6 +131,10 @@ RESET_PAUSE = 600.0  # at most one automatic USB reset in this many seconds
 USB_BACK = 3.0  # seconds after a USB reset before owserver opens the adapter again
 LOG_KEPT = 20  # owserver's last log lines in the state
 WAKE = b"\r"  # to a LINK master before owserver starts: ends byte mode or a half command
+# to a DS2480B (and a LINK spoken to as one) instead: from data mode back to command mode,
+# where owserver's detection expects it; in command mode it changes nothing
+WAKE_DS2480B = b"\xe3"
+ECHO_BYTES = 16  # all of the first this many bytes back unchanged: the bridge only echoes
 WAKE_SECONDS = 0.2  # its answer, if any, is dropped after this
 PTY_KEPT = 65536  # bytes from the bridge kept for owserver while it reads none; older go
 WRITES_KEPT = 100  # the last writes (switching an output), allowed or refused
@@ -339,11 +343,26 @@ class LinkBridge:
     terminal (path) whose bytes go over plain TCP to host:port and back, unchanged. The
     connection is kept while the app runs and made again when it ends; bytes owserver sends
     meanwhile are dropped, as on a cable that is out. owserver only starts once it is there
-    (ready), and on_up says when it is there again after it ended."""
+    (ready), and on_up says when it is there again after it ended.
 
-    def __init__(self, host: str, port: int, on_up: Callable[[], None] | None = None) -> None:
+    A master that answers sends back other bytes than it gets (its version, the replies to
+    owserver's detection). If every byte comes back unchanged, something only echoes: a
+    master stuck in a mode that puts each byte on the bus (LINK byte mode, DS2480B data
+    mode) or a bridge that hears itself (RS485 two-wire): echo says so."""
+
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        on_up: Callable[[], None] | None = None,
+        wake: bytes = WAKE,
+    ) -> None:
         self.host, self.port = host, port
         self.on_up = on_up or (lambda: None)  # connected again (not the first time)
+        self.wake = wake  # sent to the master before owserver starts (ready)
+        self._sent = bytearray()  # sent on this connection, not yet back (echo)
+        self._echoed = 0  # bytes back unchanged on this connection
+        self._answered = False  # a byte came back that was not sent: the master answers
         self._up = asyncio.Event()
         self._pending = bytearray()  # from the bridge, not yet taken by the pseudo terminal
         self._writing = False  # waiting for the pseudo terminal to take more
@@ -397,6 +416,8 @@ class LinkBridge:
                 keepalive(writer.get_extra_info("socket"))
                 self.connects += 1
                 self._writer = writer
+                self._sent.clear()
+                self._echoed, self._answered = 0, False
                 self._state(True, "")
                 self._up.set()
                 if self.connects > 1:
@@ -404,6 +425,7 @@ class LinkBridge:
                 try:
                     while data := await reader.read(4096):
                         self.bytes_from_bridge += len(data)
+                        self._compare(data)
                         self._to_pty(data)
                     error = "closed by the bridge"
                 except OSError as err:
@@ -425,13 +447,37 @@ class LinkBridge:
 
     async def ready(self) -> None:
         """Before owserver starts: wait for the bridge, wake the master, drop what is left.
-        A raw TCP bridge cannot pass the BREAK owserver sends for that, so a CR stands in."""
+        A raw TCP bridge cannot pass the BREAK owserver sends for that, so wake stands in
+        (a CR for LINK, 0xE3 for DS2480B)."""
         await self._up.wait()
-        if self._writer is not None:
-            self._writer.write(WAKE)
-            self.bytes_to_bridge += len(WAKE)
+        self._send(self.wake)
         await asyncio.sleep(WAKE_SECONDS)
         self.flush()
+
+    @property
+    def echo(self) -> bool:
+        """Everything that came back on this connection was what the app sent."""
+        return self.connected and not self._answered and self._echoed >= ECHO_BYTES
+
+    def _send(self, data: bytes) -> None:
+        if self._writer is None or not data:
+            return
+        self.bytes_to_bridge += len(data)
+        self._writer.write(data)
+        if not self._answered:
+            self._sent += data
+            del self._sent[:-PTY_KEPT]
+
+    def _compare(self, data: bytes) -> None:
+        """Bytes from the bridge against those sent: the same in the same order is an echo."""
+        if self._answered:
+            return
+        if data == self._sent[: len(data)]:
+            del self._sent[: len(data)]
+            self._echoed += len(data)
+        else:
+            self._answered = True
+            self._sent.clear()
 
     def _to_pty(self, data: bytes) -> None:
         self._pending += data
@@ -463,9 +509,7 @@ class LinkBridge:
             data = os.read(self._master, 4096)
         except OSError:  # BlockingIOError: nothing there after all
             return
-        if self._writer is not None and data:
-            self.bytes_to_bridge += len(data)
-            self._writer.write(data)
+        self._send(data)
 
     def _state(self, connected: bool, error: str) -> None:
         if connected != self.connected or self.since is None:
@@ -485,6 +529,7 @@ class LinkBridge:
             "path": self.path,
             "bytes_to_bridge": self.bytes_to_bridge,
             "bytes_from_bridge": self.bytes_from_bridge,
+            "echo": self.echo,
         }
 
 
@@ -713,7 +758,16 @@ class OneWireProxy:
         self._own: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None  # ask()
         self._own_lock = asyncio.Lock()
         # link "link": the TCP connection to the master's serial bridge, for owserver
-        self.bridge = LinkBridge(c.host, c.host_port, self._bridge_up) if c.link == "link" else None
+        self.bridge = (
+            LinkBridge(
+                c.host,
+                c.host_port,
+                self._bridge_up,
+                WAKE_DS2480B if c.link_protocol == "ds2480b" else WAKE,
+            )
+            if c.link == "link"
+            else None
+        )
         self._bridge_restart: asyncio.Task[None] | None = None
         bridge = self.bridge
         # link "usb" and "link": the own owserver, the adapters found, the watchdog's counts

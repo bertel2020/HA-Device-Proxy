@@ -10,6 +10,16 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Neu
+
+- **1-Wire mit LINK-Master, owserver-Karte:** Gibt die Brücke jedes Byte unverändert zurück, sagt ein Hinweis, dass der Master nicht selbst antwortet, und was hilft: ihn einmal stromlos machen oder die serielle Schnittstelle des XPort auf RS232 statt RS485 (2-Draht) stellen.
+
+### Geändert
+
+- **1-Wire mit LINK-Master, Protokoll DS2480B:** Vor dem Start von owserver schickt die App dem Master ein 0xE3 statt eines Carriage Return; das holt einen DS2480B aus dem Datenmodus zurück in den Befehlsmodus, in dem owserver ihn sucht.
+
 ## 1.15.0 - 2026-11-30
 
 ### Neu

@@ -583,8 +583,48 @@ async def test_the_own_owserver_on_a_link_master_as_a_ds2480b(
         args = fake_owserver.read_text().split()
         assert args[args.index("-d") + 1] == proxy.bridge.path
         assert not any(a.startswith("--link") for a in args)
+        # to command mode before owserver looks for the DS2480B, not a CR
+        assert b"".join(bridge_port[1]) == onewire.WAKE_DS2480B
     finally:
         await _stop(task)
+
+
+async def _bridge_hears(answer: bool) -> tuple[onewire.LinkBridge, bool]:
+    """A bridge that sends back what it gets, or answers with a byte of its own first."""
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        while data := await reader.read(100):
+            writer.write((b"!" if answer else b"") + data)
+            await writer.drain()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    bridge = onewire.LinkBridge("127.0.0.1", server.sockets[0].getsockname()[1])
+    bridge.open()
+    task = asyncio.create_task(bridge.run())
+    fd = os.open(bridge.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        await _until(lambda: bridge.connected)
+        for _ in range(4):  # as owserver's detection: a few bytes at a time
+            os.write(fd, b"\xc1\x17\x45\x5b\x0f")
+            await asyncio.sleep(0.05)
+        await _until(lambda: bridge.bytes_from_bridge >= 20)
+        return bridge, bridge.echo  # while it is connected
+    finally:
+        os.close(fd)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        bridge.close()
+        server.close()
+
+
+async def test_the_link_bridge_tells_a_master_that_only_echoes() -> None:
+    bridge, echo = await _bridge_hears(answer=False)
+    assert bridge.bytes_to_bridge == bridge.bytes_from_bridge == 20 and echo
+
+
+async def test_the_link_bridge_tells_a_master_that_answers() -> None:
+    bridge, echo = await _bridge_hears(answer=True)
+    assert bridge.bytes_from_bridge > bridge.bytes_to_bridge and not echo
 
 
 async def test_the_link_bridge_passes_bytes_unchanged(bridge_port: tuple[int, list[bytes]]) -> None:

@@ -49,6 +49,7 @@ export function oneWireCard(c) {
     ${trouble || seen.counters_at ? html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:-4px">
       ${trouble ? seenButton(c.id, "counters") : ""}${seen.counters_at ? html`<span class="hint">${t("seenCountersSince", { t: fmtTime(seen.counters_at, true) })}</span>` : ""}</div>` : ""}
     ${o.listen_error ? html`<div class="note bad">${t("mbListenError", { e: o.listen_error })}</div>` : ""}
+    ${o.bridge?.echo ? html`<div class="note bad">${t("owBridgeEcho")}</div>` : ""}
     ${o.bridge?.connected && o.bridge.bytes_to_bridge && !o.bridge.bytes_from_bridge ? html`<div class="note bad">${t("owBridgeSilent")}${c.link_protocol !== "ds2480b" ? ` ${t("owBridgeTryDs2480b")}` : ""}</div>` : ""}
     ${c.link === "usb" && o.owserver && !(o.adapters || []).length ? html`<div class="note bad">${t("owAdapterGone")}</div>` : ""}
     ${o.http?.listen_error ? html`<div class="note bad">${t("mbListenError", { e: o.http.listen_error })}</div>` : ""}

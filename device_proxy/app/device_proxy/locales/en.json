@@ -1559,6 +1559,7 @@
     "owBridgeDown": "not connected",
     "owBridgeBytes": "sent {s} · received {r}",
     "owBridgeSilent": "The app sends data to the LINK master through the bridge, but nothing comes back. Check the XPort: serial side 9600 baud, 8N1, no flow control; connection plain TCP, not Telnet or RFC2217; the master is plugged in and powered.",
+    "owBridgeEcho": "The bridge sends back every byte unchanged: the master does not answer itself. Usually it is stuck in a mode that passes everything on to the 1-Wire bus; a BREAK would get it out, which cannot pass plain TCP. Unplug the master's power once, then restart the connection. If that does not help: the XPort's serial interface must be set to RS232, not RS485 (two-wire), or it hears itself.",
     "owBridgeTryDs2480b": "If it still does not answer, choose DS2480B under \"Protocol to the master\" in the connection's settings.",
     "owOwnRunning": "running since {t}",
     "owOwnStopped": "not running",

@@ -608,7 +608,9 @@ garbage.) Settings at the bridge:
 commands (`owserver --link`), **DS2480B** the binary protocol of a DS2480B/DS9097U
 (`owserver -d`). The LINK and Link45 understand both; IP-Symcon talks to them as a DS2480B. If
 the master does not answer with LINK, try DS2480B. DS2480B is also the setting for a DS2480B
-or DS9097U behind a serial bridge.
+or DS9097U behind a serial bridge. Before owserver starts, the app sends the master a 0xE3 with
+DS2480B instead of the carriage return, which brings a DS2480B back from data mode to command
+mode.
 
 owserver only starts once the bridge is connected, and again each time the bridge comes back.
 Before each start the app sends the master a carriage return, which ends a byte mode or a half
@@ -617,7 +619,11 @@ bridge.
 
 The owserver card shows whether the **serial bridge** is connected and, if not, why, along with
 the bytes sent to and received from the master. If the app sends but nothing comes back, the card
-says so: then check the bridge's serial settings above and that the master is plugged in. When
+says so: then check the bridge's serial settings above and that the master is plugged in. If
+every byte comes back unchanged, the card says that the bridge only echoes: the master is
+usually stuck in a mode that passes everything on to the bus, and only taking its power away
+once gets it out; otherwise the XPort's serial interface is set to RS485 (two-wire) instead of
+RS232 and hears itself. When
 the bus stops answering, the app starts owserver again, as with USB; there is no USB reset here.
 
 ## Maintenance: one computer alone
