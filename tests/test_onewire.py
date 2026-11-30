@@ -521,9 +521,11 @@ async def test_the_watchdog_restarts_owserver_then_resets_the_adapter(
 # a LINK master (Link45) behind a serial bridge, with the app's own owserver (link "link")
 
 
-def link_bus(port: int = 10001) -> Connection:
-    return Connection(
-        "1-Wire", "", 0, kind="onewire", link="link", host="127.0.0.1", host_port=port
+def link_bus(port: int = 10001, protocol: str = "link") -> Connection:
+    return (
+        Connection("1-Wire", "", 0, kind="onewire", link="link", host="127.0.0.1", host_port=port)
+        if protocol == "link"
+        else replace(link_bus(port), link_protocol=protocol)
     )
 
 
@@ -569,6 +571,20 @@ async def test_the_own_owserver_on_a_link_master(
     finally:
         await _stop(task)
     assert proxy.bridge._master == -1  # the pseudo terminal is closed with the connection
+
+
+async def test_the_own_owserver_on_a_link_master_as_a_ds2480b(
+    fake_owserver: Path, bridge_port: tuple[int, list[bytes]]
+) -> None:
+    proxy, task = await _running(link_bus(bridge_port[0], "ds2480b"), [])
+    try:
+        await _until(lambda: proxy.reachable is True, 10)
+        assert proxy.bridge is not None
+        args = fake_owserver.read_text().split()
+        assert args[args.index("-d") + 1] == proxy.bridge.path
+        assert not any(a.startswith("--link") for a in args)
+    finally:
+        await _stop(task)
 
 
 async def test_the_link_bridge_passes_bytes_unchanged(bridge_port: tuple[int, list[bytes]]) -> None:
@@ -729,6 +745,17 @@ def test_a_link_bus_needs_the_bridge_address() -> None:
     assert "host" in err.value.errors
     assert onewire.adapter_args(c, "/dev/pts/3") == ["--link=/dev/pts/3"]
     assert onewire.adapter_args(usb_bus()) == ["-u"]
+
+
+def test_a_link_master_can_be_spoken_to_as_a_ds2480b() -> None:
+    values = {"name": "Bus", "port": 4304, "kind": "onewire", "link": "link", "host": "xport"}
+    assert Connection.from_dict(values).link_protocol == "link"  # saved before the field
+    c = Connection.from_dict(values | {"link_protocol": "ds2480b"})
+    assert onewire.adapter_args(c, "/dev/pts/3") == ["-d", "/dev/pts/3"]
+    assert Connection.from_dict(c.to_dict()).link_protocol == "ds2480b"
+    with pytest.raises(ValidationError) as err:
+        replace(c, link_protocol="ascii").validate()
+    assert "link_protocol" in err.value.errors
 
 
 def test_a_usb_bus_needs_no_address_and_only_one_is_allowed() -> None:

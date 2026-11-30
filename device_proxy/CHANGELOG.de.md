@@ -10,6 +10,12 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Neu
+
+- **1-Wire mit LINK-Master:** Auswahl **Protokoll zum Master**: LINK (die ASCII-Befehle von iButtonLink, wie bisher) oder DS2480B, das binäre Protokoll, das der LINK und Link45 ebenfalls verstehen und mit dem IP-Symcon sie anspricht. Damit geht auch ein DS2480B oder DS9097U hinter einer seriellen Brücke. Bleibt der Master stumm, schlägt die owserver-Karte DS2480B vor.
+
 ## 1.14.0 - 2026-11-29
 
 ### Neu

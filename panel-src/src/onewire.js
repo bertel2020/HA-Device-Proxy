@@ -12,8 +12,11 @@ export const LINK_PORT = 10001; // a serial bridge's usual port (Lantronix XPort
 export const DEFAULTS = {
   kind: "onewire", template: "onewire", link: "owserver", device: "", host: "", host_port: OWSERVER_PORT, max_clients: 10, mode: "raw",
   keep_open: false, stuck_disconnect: false, silence_minutes: 0, silence_restart: "", power_switch: "",
-  write_access: "all", write_clients: "", owserver_cache_s: 15, http_port: 0,
+  write_access: "all", write_clients: "", owserver_cache_s: 15, link_protocol: "link", http_port: 0,
 };
+
+// what the own owserver speaks to the serial master: LINK or DS2480B
+export const linkName = (c) => c.link_protocol === "ds2480b" ? "DS2480B" : "LINK";
 
 const num = (n) => (n ?? 0).toLocaleString(lang);
 
@@ -31,7 +34,7 @@ export function oneWireCard(c) {
   return html`<section class="card" aria-labelledby="t-ow">
     <div class="row"><h2 id="t-ow">owserver</h2><span class="chip ${reach[1]}"><span class="dot"></span>${t(reach[0])}</span></div>
     <div class="kv" style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px">
-      <span class="hint">${t("owSource")}</span><span class="mono" style="overflow-wrap:anywhere">${c.link === "usb" ? usbSource(o) : c.link === "link" ? `LINK · ${proxyTarget(c)}` : proxyTarget(c)}</span>
+      <span class="hint">${t("owSource")}</span><span class="mono" style="overflow-wrap:anywhere">${c.link === "usb" ? usbSource(o) : c.link === "link" ? `${linkName(c)} · ${proxyTarget(c)}` : proxyTarget(c)}</span>
       ${o.owserver ? html`<span class="hint">${t("owOwn")}</span><span>${o.owserver.running ? t("owOwnRunning", { t: fmtSince(o.owserver.started_at) }) : o.owserver.waiting ? t("owOwnWaiting") : t("owOwnStopped")}${o.owserver.restarts ? ` · ${t("owOwnRestarts", { n: num(o.owserver.restarts) })}` : ""}${o.watchdog?.resets ? ` · ${t("owOwnResets", { n: num(o.watchdog.resets) })}` : ""}</span>` : ""}
       ${o.bridge ? html`<span class="hint">${t("owBridge")}</span><span>${o.bridge.connected ? t("owBridgeUp", { t: fmtSince(o.bridge.since) }) : html`<span class="chip warn">${t("owBridgeDown")}</span> ${o.bridge.error}`}${o.bridge.connects ? ` · ${t("owBridgeBytes", { s: fmtBytes(o.bridge.bytes_to_bridge), r: fmtBytes(o.bridge.bytes_from_bridge) })}` : ""}</span>` : ""}
       ${o.http ? html`<span class="hint">${t("owHttp")}</span><span>${httpText(o.http)}</span>` : ""}
@@ -46,7 +49,7 @@ export function oneWireCard(c) {
     ${trouble || seen.counters_at ? html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:-4px">
       ${trouble ? seenButton(c.id, "counters") : ""}${seen.counters_at ? html`<span class="hint">${t("seenCountersSince", { t: fmtTime(seen.counters_at, true) })}</span>` : ""}</div>` : ""}
     ${o.listen_error ? html`<div class="note bad">${t("mbListenError", { e: o.listen_error })}</div>` : ""}
-    ${o.bridge?.connected && o.bridge.bytes_to_bridge && !o.bridge.bytes_from_bridge ? html`<div class="note bad">${t("owBridgeSilent")}</div>` : ""}
+    ${o.bridge?.connected && o.bridge.bytes_to_bridge && !o.bridge.bytes_from_bridge ? html`<div class="note bad">${t("owBridgeSilent")}${c.link_protocol !== "ds2480b" ? ` ${t("owBridgeTryDs2480b")}` : ""}</div>` : ""}
     ${c.link === "usb" && o.owserver && !(o.adapters || []).length ? html`<div class="note bad">${t("owAdapterGone")}</div>` : ""}
     ${o.http?.listen_error ? html`<div class="note bad">${t("mbListenError", { e: o.http.listen_error })}</div>` : ""}
     ${o.http?.owhttpd?.start_error ? html`<div class="note bad">${t("owHttpStartError", { e: o.http.owhttpd.start_error })}</div>` : ""}

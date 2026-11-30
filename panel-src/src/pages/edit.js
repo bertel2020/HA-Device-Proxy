@@ -19,7 +19,7 @@ const DEFAULTS = {
   write_access: "all", write_clients: "", write_registers: "", write_rules: "", listen_max_age_s: 60, cache_ms: 0, register_entities: "", entity_seconds: 30, unit_map: "", unit_routes: "", device_connections: 1, probe_seconds: 0, probe_unit: 1, probe_function: 3, probe_address: 0,
   esp_protocol: "esp2", model: "", send_gap_ms: 10, replay_size: 1000, replay_max_age_s: 900, replay_persist: false,
   fallback: "", fallback_trigger: "probe", fallback_return: "auto", fallback_listen: false, fallback_probe_s: 10, fallback_misses: 3, fallback_stable_s: 60,
-  owserver_cache_s: 15, http_port: 0,
+  owserver_cache_s: 15, link_protocol: "link", http_port: 0,
 };
 // new Modbus connections: only Home Assistant (127.0.0.1) and the other apps may write,
 // as the app does for one that names nobody (MODBUS_WRITE_CLIENTS in model.py)
@@ -734,7 +734,11 @@ export class EditPage extends Page {
         <div class="seg" role="group" aria-labelledby="t-owsrc">${["owserver", "usb", "link"].map((v) => html`<button type="button" aria-pressed=${d.link === v ? "true" : "false"}
           @click=${() => this._set({ link: v, ...this._owPort(v) })}>${t(`owLink_${v}`)}</button>`)}</div>
         <span class="hint">${t(`owLinkSub_${d.link}`)}</span>${this._err("link")}
-        ${d.link === "usb" ? this._owAdapters() : d.link === "link" ? html`<div class="grid2">${this._input("host", t("owLinkHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owLinkHostPort"), { number: true, hint: t("owLinkHostPortHint") })}</div>`
+        ${d.link === "usb" ? this._owAdapters() : d.link === "link" ? html`<div class="grid2">${this._input("host", t("owLinkHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owLinkHostPort"), { number: true, hint: t("owLinkHostPortHint") })}</div>
+          <span class="hint" id="t-owproto">${t("owProto")}</span>
+          <div class="seg" role="group" aria-labelledby="t-owproto">${["link", "ds2480b"].map((v) => html`<button type="button" aria-pressed=${(d.link_protocol || "link") === v ? "true" : "false"}
+            @click=${() => this._set({ link_protocol: v })}>${t(`owProto_${v}`)}</button>`)}</div>
+          <span class="hint">${t(`owProtoSub_${d.link_protocol || "link"}`)}</span>${this._err("link_protocol")}`
           : html`<div class="grid2">${this._input("host", t("owHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owHostPort"), { number: true, hint: t("owHostPortHint") })}</div>`}
       </section>
 
@@ -800,7 +804,7 @@ export class EditPage extends Page {
       <ol class="flow">
         <li><b>${tn("mbFlowClients", d.max_clients, { n: d.max_clients })}</b><span class="hint">${t("owFlowClients", { p: d.port })}</span></li>
         <li><b>${t("owFlowProxy")}</b><span class="hint">${t(`owFlowWrite_${d.write_access}`)}</span></li>
-        <li><b>owserver</b><span class="hint mono" style="overflow-wrap:anywhere">${d.link === "usb" ? t("owFlowUsb") : d.link === "link" ? t("owFlowLink", { a: `${d.host || "–"}:${d.host_port}` }) : `${d.host || "–"}:${d.host_port}`}</span></li>
+        <li><b>owserver</b><span class="hint mono" style="overflow-wrap:anywhere">${d.link === "usb" ? t("owFlowUsb") : d.link === "link" ? t(d.link_protocol === "ds2480b" ? "owFlowDs2480b" : "owFlowLink", { a: `${d.host || "–"}:${d.host_port}` }) : `${d.host || "–"}:${d.host_port}`}</span></li>
       </ol>
       ${this._follows(d) ? html`<div class="note info">${this._follows(d)}</div>` : ""}
       ${this._errorList()}

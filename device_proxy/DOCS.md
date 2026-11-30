@@ -604,6 +604,12 @@ garbage.) Settings at the bridge:
   bridge directly until now (IP-Symcon, for example) read the bus through the app instead: over
   the connection's owserver port or over the **HTTP port (owhttpd)**.
 
+**Protocol to the master** decides how owserver talks to it: **LINK** uses iButtonLink's ASCII
+commands (`owserver --link`), **DS2480B** the binary protocol of a DS2480B/DS9097U
+(`owserver -d`). The LINK and Link45 understand both; IP-Symcon talks to them as a DS2480B. If
+the master does not answer with LINK, try DS2480B. DS2480B is also the setting for a DS2480B
+or DS9097U behind a serial bridge.
+
 owserver only starts once the bridge is connected, and again each time the bridge comes back.
 Before each start the app sends the master a carriage return, which ends a byte mode or a half
 command left over from another program: owserver's own BREAK for that cannot pass a raw TCP

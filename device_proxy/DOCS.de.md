@@ -642,6 +642,12 @@ TCP-Modus reicht das als Datenmüll an den Master weiter.) Einstellungen an der 
   der Brücke gesprochen haben (etwa IP-Symcon), lesen den Bus stattdessen über die App: über den
   owserver-Port der Verbindung oder über den **HTTP-Port (owhttpd)**.
 
+**Protokoll zum Master** legt fest, wie owserver mit ihm spricht: **LINK** mit den ASCII-Befehlen
+von iButtonLink (`owserver --link`), **DS2480B** mit dem binären Protokoll eines DS2480B/DS9097U
+(`owserver -d`). Der LINK und Link45 verstehen beides; IP-Symcon spricht sie als DS2480B an.
+Antwortet der Master mit LINK nicht, DS2480B probieren. DS2480B ist auch die Einstellung für
+einen DS2480B oder DS9097U hinter einer seriellen Brücke.
+
 owserver startet erst, wenn die Brücke verbunden ist, und jedes Mal neu, wenn sie wieder da
 ist. Vor jedem Start schickt die App dem Master ein Carriage Return; das beendet einen Byte-Modus
 oder einen halben Befehl, den ein anderes Programm hinterlassen hat. Das BREAK, das owserver

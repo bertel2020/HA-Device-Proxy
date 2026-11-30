@@ -35,7 +35,10 @@ owserver's own --link=host:port speaks Telnet (RFC 2217) to the bridge, and a br
 TCP mode (as most XPorts are set up, and as IP-Symcon talks to them) hands its IAC bytes on
 to the master. So the app keeps the TCP connection itself (LinkBridge) and gives owserver a
 pseudo terminal instead: --link=/dev/pts/N, a serial LINK to owserver, every byte passed
-unchanged. There is no USB reset: the watchdog only starts owserver again.
+unchanged. There is no USB reset: the watchdog only starts owserver again. With
+link_protocol "ds2480b" owserver speaks the binary DS2480B protocol to the master instead
+(-d /dev/pts/N): the LINKs understand it too, and a DS2480B or DS9097U on a serial bridge
+speaks nothing else.
 """
 
 from __future__ import annotations
@@ -324,9 +327,10 @@ def free_port() -> int:
 
 def adapter_args(c: Connection, tty_path: str = "") -> list[str]:
     """owserver's arguments for the connection's bus master: -u the first USB adapter,
-    --link the LINK master on the pseudo terminal of its LinkBridge."""
+    --link the LINK master on the pseudo terminal of its LinkBridge, -d the same master
+    spoken to as a DS2480B."""
     if c.link == "link":
-        return [f"--link={tty_path}"]
+        return ["-d", tty_path] if c.link_protocol == "ds2480b" else [f"--link={tty_path}"]
     return ["-u"]
 
 

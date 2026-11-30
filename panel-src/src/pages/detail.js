@@ -2,7 +2,7 @@ import { css, html, svg } from "lit";
 import { api, saveConnection, toConnection, url, useMovedDevice } from "../api.js";
 import { Page } from "../app.js";
 import { issues, issuesCard, mainOf, meterCards, statusCard } from "../enocean.js";
-import { clientsTable as owClients, oneWireCard, writesCard as owWrites } from "../onewire.js";
+import { clientsTable as owClients, linkName, oneWireCard, writesCard as owWrites } from "../onewire.js";
 import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, rows as decodeRows, sensorYaml, swapsFor, timingTips, width } from "../modbus.js";
 import { clientName, eventText, has, lang, retriesText, t, tn } from "../i18n.js";
 import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtSerial, fmtTime, icon, jumpTo, lastErrorNote, lines16, proxyTarget, seenButton, toggle, wholeNumber } from "../ui.js";
@@ -803,7 +803,7 @@ export class DetailPage extends Page {
               <span>${t("eoGap")}</span><span>${c.send_gap_ms} ms</span>
               <span>${t("eoReplay")}</span><span>${t("eoReplayConf", { n: c.replay_size, m: Math.round(c.replay_max_age_s / 60) })}${c.replay_persist ? ` · ${t("eoPersisted")}` : ""}</span>
             </div>` : onewire ? html`<div class="kv">
-              <span>${t("owSource")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${c.link === "usb" ? t("owLink_usb") : c.link === "link" ? `${t("owLink_link")} · ${proxyTarget(c)}` : `owserver · ${proxyTarget(c)}`}</span>
+              <span>${t("owSource")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${c.link === "usb" ? t("owLink_usb") : c.link === "link" ? `${t("owLink_link")} · ${linkName(c)} · ${proxyTarget(c)}` : `owserver · ${proxyTarget(c)}`}</span>
               <span>${t("network")}</span><span>Port ${c.port}</span>
               <span>${t("who")}</span><span>${who(c, s)}</span>
               <span>${t("mbWrite")}</span><span>${writeRule(c)}</span>

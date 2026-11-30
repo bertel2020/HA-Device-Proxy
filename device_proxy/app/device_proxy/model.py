@@ -67,6 +67,10 @@ LINKS = {  # how a proxy reaches its device
     # owserver (onewire.py)
     "onewire": ("owserver", "usb", "link"),
 }
+# what owserver speaks to the serial 1-Wire master (link "link"): iButtonLink's ASCII LINK
+# protocol (--link), or the binary DS2480B protocol (-d) that the LINKs also understand, as
+# a DS2480B or DS9097U on a serial bridge (IP-Symcon talks to a Link45 that way)
+LINK_PROTOCOLS = ("link", "ds2480b")
 OWSERVER_PORT = 4304
 SERIAL_LINKS = {"rtu", "rtu_listen", "serial"}  # the links that open a serial device of this host
 ESP_PROTOCOLS = ("esp2", "esp3")
@@ -300,10 +304,12 @@ class Connection:
     fallback_stable_s: int = 60  # seconds it must run steadily before it takes over again
     # 1-Wire (kind "onewire", onewire.py): link "owserver" at host and host_port; who may
     # write is write_access and write_clients, as for Modbus
-    # link "link": the serial bridge of the LINK master at host and host_port
+    # link "link": the serial bridge of the LINK master at host and host_port, spoken to
+    # in link_protocol (LINK_PROTOCOLS)
     # link "usb" and "link": how long the own owserver answers a read value from its cache
     # (its --timeout_volatile, 15 s by default; 0: always from the bus)
     owserver_cache_s: int = 15
+    link_protocol: str = "link"
     # a port for programs that read the bus over HTTP, as OWFS's owhttpd (2121); 0: none
     http_port: int = 0
 
@@ -487,6 +493,8 @@ class Connection:
             self._validate_enocean(e)
         elif self.kind == "onewire":
             self._validate_writers(e)
+            if self.link_protocol not in LINK_PROTOCOLS:
+                e["link_protocol"] = f"one of {', '.join(LINK_PROTOCOLS)}"
             if not 0 <= self.owserver_cache_s <= 3600:
                 e["owserver_cache_s"] = "0 to 3600 seconds"
             if not 0 <= self.http_port <= 65535:
