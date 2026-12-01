@@ -192,7 +192,9 @@ async def test_no_broker_is_no_warning(tmp_path: Path, monkeypatch: pytest.Monke
         tmp_path / "s.yaml",
         trace=TraceHub(tmp_path / "t", tmp_path / "shm"),
     )
-    await controller.mqtt.run(asyncio.Event())
+    stop = asyncio.Event()
+    stop.set()  # it would ask the Supervisor again, a minute later
+    await controller.mqtt.run(stop)
     assert [(e.level, e.kind) for e in controller.events.history()] == [("info", "mqtt_no_broker")]
 
 

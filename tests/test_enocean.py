@@ -1274,6 +1274,8 @@ async def test_clients_get_tcp_keepalive(setup: Setup) -> None:
     assert client.writer is not None
     sock = client.writer.get_extra_info("socket")
     assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)
+    if hasattr(socket, "TCP_USER_TIMEOUT"):  # Linux: also while telegrams wait for its ACK
+        assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT) == 90_000
     writer.close()
 
 

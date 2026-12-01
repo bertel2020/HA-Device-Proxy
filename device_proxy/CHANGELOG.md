@@ -10,6 +10,17 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
+## Unreleased
+
+### Fixed
+
+- **MQTT switch of a connection:** switching a connection on from Home Assistant is now checked like in the panel. A switch that the panel would refuse (e.g. a second 1-Wire bus on the same USB adapter) is no longer saved; the events say why, and the switch in HA stays as it was. Before, such a configuration could cost a connection at the next start.
+- **MQTT without a broker at start:** if Home Assistant names no broker yet when the app starts (Mosquitto installed later, Supervisor slow while booting), the app now asks again every minute and the entities come without a restart of the app.
+- **Maintenance (one host alone) of a serial connection:**
+  - When its time is up while the maintenance host is still connected, the maintenance now waits for it to leave (up to 60 minutes more), so a firmware update that takes longer is no longer cut off midway.
+  - With **Keep device open**, the app's own client and other programs on the host (127.0.0.1) were still let in during a maintenance. Now only the maintenance host may connect; the device is kept open again afterwards.
+- **Network connections (EnOcean gateways and clients, 1-Wire LINK bridges, Modbus TCP):** a peer that went away without a word is now noticed after about 90 s also while data is waiting for it. Before, it could take about 15 minutes, e.g. before an EnOcean gateway switched to its fallback or a vanished client freed its place.
+
 ## 1.16.0 - 2026-11-30
 
 ### New

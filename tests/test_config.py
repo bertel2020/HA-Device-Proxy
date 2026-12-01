@@ -232,6 +232,75 @@ async def test_maintenance_limits_a_serial_connection_to_one_host(tmp_path: Path
     assert "192.168.1.35" not in (tmp_path / "s.yaml").read_text()
 
 
+async def test_maintenance_waits_for_its_host_to_leave(tmp_path: Path) -> None:
+    """ser2net cuts the clients of a connection whose remaddr changes: a firmware update that
+    takes longer than planned is not cut off midway (for EXCLUSIVE_GRACE at most)."""
+    import time
+
+    from device_proxy import controller as controller_module
+    from device_proxy.admin import Client, PortStatus
+    from device_proxy.controller import Controller
+    from device_proxy.db import Database
+    from device_proxy.events import EventLog
+    from device_proxy.store import Store
+    from device_proxy.trace import TraceHub
+
+    db = Database(tmp_path / "h.db")
+    store = Store(db, tmp_path / "c.json")
+    stick = Connection("a", "/dev/null", 3335, id="0000000a")
+    config = AppConfig(connections=(stick,))
+    store.save(AppConfig(), config, "test")
+    controller = Controller(
+        store, EventLog(db), tmp_path / "s.yaml", trace=TraceHub(tmp_path / "t", tmp_path / "shm")
+    )
+    controller.config = config
+    await controller.set_exclusive("0000000a", "192.168.1.35", 30)
+    port = PortStatus(stick.alias, True, "/dev/null", [Client("192.168.1.35:50114")])
+    controller.status = {stick.alias: port}
+    controller.exclusive["0000000a"] = ("192.168.1.35", time.time() - 1)  # its time is up
+    await controller._proxy_tick()
+    assert "remaddr: 192.168.1.35/32,0" in (tmp_path / "s.yaml").read_text()  # still at work
+    grace = controller_module.EXCLUSIVE_GRACE * 60
+    controller.exclusive["0000000a"] = ("192.168.1.35", time.time() - grace - 1)
+    await controller._proxy_tick()
+    assert "0000000a" not in controller.exclusive  # not for ever
+    await controller.set_exclusive("0000000a", "192.168.1.35", 30)
+    port.clients = [Client("192.168.1.36:50114")]  # another host: the maintenance one left
+    controller.exclusive["0000000a"] = ("192.168.1.35", time.time() - 1)
+    await controller._proxy_tick()
+    assert "192.168.1.35" not in (tmp_path / "s.yaml").read_text()
+
+
+async def test_maintenance_of_a_device_kept_open_lets_no_one_else_in(tmp_path: Path) -> None:
+    """Kept open, ser2net lets the app's own client in (127.0.0.1): not during a maintenance,
+    when HA or another program on the host would connect through it into the update."""
+    from device_proxy.controller import Controller
+    from device_proxy.db import Database
+    from device_proxy.events import EventLog
+    from device_proxy.store import Store
+    from device_proxy.trace import TraceHub
+
+    db = Database(tmp_path / "h.db")
+    store = Store(db, tmp_path / "c.json")
+    stick = Connection("a", "/dev/null", 3335, id="0000000a", keep_open=True, remaddr="10.0.0.0/8")
+    config = AppConfig(connections=(stick,))
+    store.save(AppConfig(), config, "test")
+    controller = Controller(
+        store, EventLog(db), tmp_path / "s.yaml", trace=TraceHub(tmp_path / "t", tmp_path / "shm")
+    )
+    controller.config = config
+    assert controller._wanted_keepers() == {"0000000a"}
+    await controller.set_exclusive("0000000a", "192.168.1.35", 30)
+    written = (tmp_path / "s.yaml").read_text()
+    assert "remaddr: 192.168.1.35/32,0\n" in written and "127.0.0.1" not in written
+    assert controller._wanted_keepers() == set()
+    await controller.end_exclusive("0000000a")
+    assert "127.0.0.1/32,0" in (tmp_path / "s.yaml").read_text()
+    assert controller._wanted_keepers() == {"0000000a"}
+    for task in controller._keepers.values():
+        task.cancel()
+
+
 def test_a_new_modbus_connection_lets_only_home_assistant_and_the_apps_write(
     tmp_path: Path,
 ) -> None:

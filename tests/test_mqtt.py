@@ -399,3 +399,62 @@ def test_every_entity_gets_the_prefix(tmp_path: Path) -> None:
     for topic, config in configs.items():
         domain = topic.split("/")[1]
         assert config["default_entity_id"].startswith(f"{domain}.device_proxy_")
+
+
+async def test_the_switch_does_not_save_a_configuration_the_panel_would_refuse(
+    tmp_path: Path,
+) -> None:
+    """Two 1-Wire buses on the one USB adapter, one switched off as a spare: switching it on
+    from Home Assistant is refused, and nothing is saved that the next start would drop."""
+    from dataclasses import replace
+
+    controller = _controller(tmp_path)
+    usb = Connection("Bus A", "", 4304, kind="onewire", link="usb", id="0000000b")
+    spare = replace(usb, name="Bus B", port=4305, id="0000000c", enabled=False)
+    controller.config = replace(controller.config, connections=(usb, spare))
+    controller.config.validate()
+    applied: list[AppConfig] = []
+
+    async def apply(new: object, source: str) -> None:
+        assert callable(new)
+        applied.append(new(controller.config))  # raises as Controller.apply passes it on
+
+    controller.apply = apply  # type: ignore[method-assign,assignment]
+    bridge = ha_mqtt.HaBridge(controller)
+    published: list[bool] = []
+
+    async def publish_states(**_: object) -> None:
+        published.append(True)
+
+    bridge.publish_states = publish_states  # type: ignore[method-assign,assignment]
+    await bridge._message("device_proxy/0000000c/enabled/set", b"ON")
+    assert applied == [] and published == [True]
+    (failed,) = controller.events.history(kinds=["switch_failed"])
+    assert failed.connection == "0000000c" and "USB adapter" in failed.params["error"]
+    await bridge._message("device_proxy/0000000b/enabled/set", b"OFF")  # allowed
+    assert [c.connection("0000000b").enabled for c in applied] == [False]  # type: ignore[union-attr]
+
+
+async def test_mqtt_waits_for_a_broker_that_comes_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mosquitto installed after the app, or the Supervisor slow while booting: the entities
+    come once there is a broker, without a restart of the app."""
+    controller = _controller(tmp_path)
+    stop = asyncio.Event()
+    asked: list[int] = []
+
+    def broker() -> Broker | None:
+        asked.append(1)
+        if len(asked) < 3:
+            return None
+        stop.set()  # found: the client starts and sees the stop at once
+        return Broker("127.0.0.1", 1)
+
+    monkeypatch.setattr(ha_mqtt, "supervisor_broker", broker)
+    monkeypatch.setattr(ha_mqtt, "BROKER_RETRY", 0.01)
+    async with asyncio.timeout(5):
+        await controller.mqtt.run(stop)
+    assert len(asked) == 3 and controller.mqtt.broker == Broker("127.0.0.1", 1)
+    told = controller.events.history(kinds=["mqtt_no_broker"])
+    assert len(told) == 1  # said once, not every minute

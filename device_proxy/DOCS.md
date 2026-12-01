@@ -634,7 +634,9 @@ the vendor's service program, PCT14 or a firmware update over RFC2217. All other
 Home Assistant too, are disconnected and refused meanwhile; a bar on the page says how long it
 lasts and ends it early. When the time is up, and at the latest when the app restarts, every
 allowed client may connect again. For ser2net's connections the clients reconnect once at the
-start and once at the end.
+start and once at the end; if the maintenance computer is still connected when the time is up,
+the maintenance waits for it to leave (up to an hour more), so a longer firmware update is not
+cut off. With **Keep device open**, the device is not kept open during a maintenance.
 
 ## Restart and USB reset
 

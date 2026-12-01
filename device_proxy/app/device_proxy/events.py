@@ -88,13 +88,16 @@ MESSAGES = {
     "config_salvaged": "The configuration could not be used, {dropped} part(s) left out",
     "history_damaged": "The history was damaged and started anew, the old file: {file}",
     "button_failed": 'Button "{button}" in Home Assistant did nothing: {error}',
+    "switch_failed": "Switching from Home Assistant refused: {error}",
     "history_unavailable": (
         "The history file cannot be used ({error}): kept in memory until the next start"
     ),
     "blocked_unreadable": "The blocked clients could not be read: no client is blocked now",
     "mqtt_connected": "MQTT connected to {broker}",
     "mqtt_lost": "MQTT not connected to {broker}: {error}",
-    "mqtt_no_broker": "MQTT is on, but Home Assistant names no broker: the entities are off",
+    "mqtt_no_broker": (
+        "MQTT is on, but Home Assistant names no broker: the entities are off until it does"
+    ),
     "ser2net_start_failed": "ser2net cannot be started: {error}, trying again in {delay} s",
     "proxy_failed": "Connection stopped by an internal error: {error}, starting again in {delay} s",
     "proxy_restarted": "Connection started again after an internal error",

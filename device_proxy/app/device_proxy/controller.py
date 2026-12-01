@@ -121,6 +121,7 @@ ANALYZE_SECONDS = 30  # of trace the meter check looks at
 JOBS_KEPT = 20  # finished tool runs kept for the web interface
 IDENTIFY_MAX = 16  # units the scan asks who they are
 EXCLUSIVE_MAX = 240  # minutes one host may have a connection to itself
+EXCLUSIVE_GRACE = 60  # minutes a maintenance waits past its end while its host is connected
 USB_BACK = 10  # seconds a reset USB adapter may take to come back
 AUTO_RESTART_MAX = 3  # restarts in a row without data, then the app only warns
 POWER_OFF = 5  # seconds a power cycle keeps the device off
@@ -877,9 +878,13 @@ class Controller:
             self.stop_capture()
 
     async def _proxy_tick(self) -> None:
-        for connection_id, (_, until) in list(self.exclusive.items()):
-            if time.time() >= until or self.config.connection(connection_id) is None:
-                await self.end_exclusive(connection_id, "expired")
+        for connection_id, (host, until) in list(self.exclusive.items()):
+            c = self.config.connection(connection_id)
+            if c is not None and time.time() < until:
+                continue
+            if c is not None and self._still_at_work(c, host, until):
+                continue  # e.g. a firmware update that takes longer: not cut off midway
+            await self.end_exclusive(connection_id, "expired")
         now = time.monotonic()
         for proxy in self.proxies.values():
             s = proxy.stats
@@ -1681,8 +1686,20 @@ class Controller:
             c = config.connection(connection_id)
             if c is not None and c.kind == "serial":
                 net = f"{host}/128" if ":" in host else f"{host}/32"
-                config = config.with_connection(replace(c, remaddr=net))
+                # not kept open meanwhile: the app's own client (127.0.0.1) is a host too
+                config = config.with_connection(replace(c, remaddr=net, keep_open=False))
         return config
+
+    def _still_at_work(self, c: Connection, host: str, until: float) -> bool:
+        """ser2net disconnects the clients of a connection whose remaddr changes, the host of
+        the maintenance too: so the maintenance waits for it to leave (EXCLUSIVE_GRACE at
+        most). The app's own proxies keep it connected when the maintenance ends."""
+        if c.kind != "serial" or time.time() >= until + EXCLUSIVE_GRACE * 60:
+            return False
+        port = self.status.get(c.alias)
+        return port is not None and any(
+            plain_host(host_of(cl.address)) == host for cl in port.clients
+        )
 
     def _exclusive_info(self, connection_id: str) -> dict[str, object] | None:
         if connection_id not in self.exclusive:
@@ -1734,6 +1751,7 @@ class Controller:
             if host:
                 proxy.disconnect_clients(keep=host)
             return
+        self._reconcile_keepers()  # none during the maintenance of a serial connection
         await self._apply_ser2net()
 
     async def _apply_ser2net(self) -> None:
@@ -2213,7 +2231,14 @@ class Controller:
     # keeping devices open
 
     def _wanted_keepers(self) -> set[str]:
-        return {c.id for c in self.active if c.enabled and c.keep_open and c.id not in self._paused}
+        return {
+            c.id
+            for c in self.active
+            if c.enabled
+            and c.keep_open
+            and c.id not in self._paused
+            and not (c.kind == "serial" and c.id in self.exclusive)  # one host alone
+        }
 
     async def _let_go(self, removed: set[str]) -> None:
         """Before ser2net reads its file again, the clients of the connections that go away

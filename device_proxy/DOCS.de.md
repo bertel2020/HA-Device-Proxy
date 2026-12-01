@@ -672,7 +672,10 @@ z. B. für das Service-Programm des Herstellers, PCT14 oder ein Firmware-Update 
 anderen Clients, auch Home Assistant, werden währenddessen getrennt und abgewiesen; ein Balken
 auf der Seite sagt, wie lange es noch dauert, und beendet es vorzeitig. Ist die Zeit um, und
 spätestens bei einem Neustart der App, darf sich jeder erlaubte Client wieder verbinden. Bei den
-Verbindungen von ser2net verbinden sich die Clients einmal am Anfang und einmal am Ende neu.
+Verbindungen von ser2net verbinden sich die Clients einmal am Anfang und einmal am Ende neu; ist
+der Wartungs-Rechner beim Ablauf noch verbunden, wartet die Wartung, bis er geht (höchstens eine
+Stunde länger), damit ein längeres Firmware-Update nicht abbricht. Mit **Gerät offen halten**
+wird das Gerät während einer Wartung nicht offen gehalten.
 
 ## Neu starten und USB-Reset
 

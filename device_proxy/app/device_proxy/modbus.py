@@ -81,18 +81,23 @@ SHARED_WINDOW = 1.0  # seconds: the same read by another client this soon, a cac
 BUFFER_MAX = 1 << 16  # bytes from the device kept unread at most
 CLOSE_TIMEOUT = 2.0  # s to wait for a closed connection to the device
 KEEPALIVE = (("TCP_KEEPIDLE", 60), ("TCP_KEEPINTVL", 10), ("TCP_KEEPCNT", 3))
+# Linux sends no keepalive probes while sent data waits for its ACK (a client that is sent
+# telegrams, an own request to a gateway): then this limits it, not the ~15 min retransmits
+USER_TIMEOUT_MS = 90_000
 BODY_TIMEOUT = 10.0  # s for the rest of a request once its header came
 
 
 def keepalive(sock: socket.socket | None) -> None:
-    """Notice a peer that went away without a word (power off, Wi-Fi gone) after about 90 s
-    of silence."""
+    """Notice a peer that went away without a word (power off, Wi-Fi gone) after about 90 s,
+    whether the line was silent or data was waiting for the peer."""
     if sock is None:
         return
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
     for name, value in KEEPALIVE:
         if hasattr(socket, name):  # Linux; macOS names the first one differently
             sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
+    if hasattr(socket, "TCP_USER_TIMEOUT"):  # Linux
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT, USER_TIMEOUT_MS)
 
 
 FUNCTIONS = {

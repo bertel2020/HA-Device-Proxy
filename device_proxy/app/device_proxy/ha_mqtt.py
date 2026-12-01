@@ -28,7 +28,7 @@ from . import i18n
 from .events import Event
 from .kinds import PROXIED
 from .meter import ENTITIES, entity_values
-from .model import AppConfig
+from .model import AppConfig, ValidationError
 from .mqtt import Broker, MqttClient, supervisor_broker
 
 if TYPE_CHECKING:
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 NAMES = i18n.section("entities")
+BROKER_RETRY = 60.0  # s between asking the Supervisor for a broker while it names none
 
 
 def _slug(text: str) -> str:
@@ -178,11 +179,19 @@ class HaBridge:
                 settings.mqtt_tls,
             )
         else:
-            self.broker = await asyncio.to_thread(supervisor_broker)
-        if self.broker is None:
-            _LOGGER.info("MQTT: no broker in Home Assistant, entities are off")
-            self.c.events.emit("info", "mqtt_no_broker")  # MQTT is on by default
-            return
+            # none yet: Mosquitto installed later, or the Supervisor slow while booting
+            told = False
+            while (broker := await asyncio.to_thread(supervisor_broker)) is None:
+                if not told:
+                    _LOGGER.info("MQTT: no broker in Home Assistant, entities are off for now")
+                    self.c.events.emit("info", "mqtt_no_broker")  # MQTT is on by default
+                    told = True
+                try:
+                    await asyncio.wait_for(stop.wait(), BROKER_RETRY)
+                    return
+                except TimeoutError:
+                    pass
+            self.broker = broker
         publisher = asyncio.create_task(self._publish_loop(stop))
         try:
             await self.client.run(self.broker, stop)
@@ -506,11 +515,21 @@ class HaBridge:
 
         def build(config: AppConfig) -> AppConfig:
             latest = config.connection(connection_id)
-            return (
-                config
-                if latest is None
-                else config.with_connection(replace(latest, enabled=enabled))
-            )
+            if latest is None:
+                return config
+            new = config.with_connection(replace(latest, enabled=enabled))
+            new.validate()  # as from the panel: e.g. two connections on one USB adapter
+            return new
 
-        await self.c.apply(build, "mqtt")
+        try:
+            await self.c.apply(build, "mqtt")
+        except ValidationError as err:
+            _LOGGER.warning("MQTT: %s not switched: %s", current.name, err)
+            self.c.events.emit(  # in the events, where whoever switched it looks
+                "warning",
+                "switch_failed",
+                connection=current.id,
+                name=current.name,
+                error=str(err),
+            )
         await self.publish_states()
