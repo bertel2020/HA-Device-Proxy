@@ -1723,7 +1723,10 @@ class Controller:
         if connection_id not in self.exclusive:
             return None
         host, until = self.exclusive[connection_id]
-        return {"host": host, "until": until}
+        c = self.config.connection(connection_id)
+        # ser2net's: past its time it waits for the host to leave, until "latest" at most
+        latest = until + EXCLUSIVE_GRACE * 60 if c is not None and c.kind == "serial" else until
+        return {"host": host, "until": until, "latest": latest}
 
     async def set_exclusive(self, connection_id: str, host: str, minutes: int) -> None:
         """Only this host may use the connection for a while, e.g. a service tool or a

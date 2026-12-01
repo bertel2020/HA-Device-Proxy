@@ -310,8 +310,12 @@ export class DetailPage extends Page {
     const x = c.exclusive;
     if (!x) return "";
     const left = Math.max(1, Math.round((x.until * 1000 - Date.now()) / 60000));
+    // past its time, still connected: ending now would cut it off (ser2net), so it waits
+    const text = Date.now() >= x.until * 1000 && x.latest > x.until
+      ? t("maintWaiting", { h: x.host, t: fmtTime(x.latest) })
+      : t("maintActive", { h: x.host, m: left });
     return html`<div class="note warn" role="status" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <span style="flex:1;min-width:0">${t("maintActive", { h: x.host, m: left })}</span>
+      <span style="flex:1;min-width:0">${text}</span>
       <button class="btn btn-s" @click=${() => this._endExclusive(c)}>${t("maintEnd")}</button></div>`;
   }
 

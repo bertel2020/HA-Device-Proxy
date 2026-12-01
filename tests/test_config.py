@@ -282,6 +282,8 @@ async def test_maintenance_waits_for_its_host_to_leave(tmp_path: Path) -> None:
     controller.exclusive["0000000a"] = ("192.168.1.35", time.time() - 1)  # its time is up
     await controller._proxy_tick()
     assert "remaddr: 192.168.1.35/32,0" in (tmp_path / "s.yaml").read_text()  # still at work
+    shown = controller.snapshot()["connections"][0]["exclusive"]  # type: ignore[index]
+    assert shown["latest"] == shown["until"] + controller_module.EXCLUSIVE_GRACE * 60  # the panel
     grace = controller_module.EXCLUSIVE_GRACE * 60
     controller.exclusive["0000000a"] = ("192.168.1.35", time.time() - grace - 1)
     await controller._proxy_tick()

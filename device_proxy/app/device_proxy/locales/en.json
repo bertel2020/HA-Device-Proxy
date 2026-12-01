@@ -85,6 +85,7 @@
     "maintEnd": "End",
     "maintAsk": "Disconnect all clients of “{n}” and allow only {h} for {m} minutes?",
     "maintActive": "Maintenance: only {h} may connect, about {m} minutes left.",
+    "maintWaiting": "Maintenance: the time is up, but {h} is still connected. It ends as soon as {h} disconnects, at {t} at the latest, so e.g. a firmware update is not cut off midway.",
     "exReason_by_hand": "by hand",
     "exReason_expired": "time is up",
     "disconnectClients": "Disconnect clients",

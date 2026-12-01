@@ -85,6 +85,7 @@
     "maintEnd": "Beenden",
     "maintAsk": "Alle Clients von „{n}“ trennen und {m} Minuten nur {h} zulassen?",
     "maintActive": "Wartung: nur {h} darf sich verbinden, noch etwa {m} Minuten.",
+    "maintWaiting": "Wartung: Die Zeit ist um, aber {h} ist noch verbunden. Sie endet, sobald {h} sich trennt, spätestens um {t}, damit z. B. ein Firmware-Update nicht mittendrin abbricht.",
     "exReason_by_hand": "von Hand",
     "exReason_expired": "Zeit abgelaufen",
     "disconnectClients": "Clients trennen",
