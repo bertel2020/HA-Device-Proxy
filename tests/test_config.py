@@ -156,6 +156,28 @@ def test_an_invalid_config_without_a_valid_version_keeps_what_is_valid(tmp_path:
     assert store.load() == config  # and written back: the next start finds it
 
 
+def test_a_config_of_a_newer_version_keeps_what_this_version_knows(tmp_path: Path) -> None:
+    """The app went back a version: the newer file is set aside, and the start neither fails
+    nor comes up empty; what this version knows of it is kept."""
+    from device_proxy.model import SCHEMA
+    from device_proxy.store import Store
+
+    good = Connection("a", "/dev/null", 3335, id="0000000a")
+    data = AppConfig(Settings(mqtt_interval=30), (good,)).to_dict()
+    data["schema"] = SCHEMA + 1
+    data["settings"]["a_setting_of_the_future"] = True
+    data["connections"][0]["a_field_of_the_future"] = 1
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    store = Store(None, path)
+    config = store.load()
+    assert [c.name for c in config.connections] == ["a"]
+    assert config.settings.mqtt_interval == 30
+    (aside,) = tmp_path.glob("c.invalid-*")  # the newer file, for going forward again
+    assert json.loads(aside.read_text(encoding="utf-8"))["schema"] == SCHEMA + 1
+    assert store.load() == config  # written back in this version's schema
+
+
 def test_listen_apps_limits_clients_to_home_assistant_and_the_apps() -> None:
     from device_proxy.model import client_allowed
 

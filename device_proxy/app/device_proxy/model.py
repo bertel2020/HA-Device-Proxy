@@ -869,8 +869,13 @@ class AppConfig:
         Returns the configuration and what was left out, for the log."""
         if not isinstance(data, dict):
             return cls(), ["the whole configuration (not an object)"]
-        data = migrate(data)
         dropped: list[str] = []
+        try:
+            data = migrate(data)
+        except ValidationError:
+            # a newer version's configuration (the app went back a version; the file itself
+            # is set aside): what this version knows of it, rather than a start that fails
+            dropped.append(f"what schema {data.get('schema')!r} has beyond {SCHEMA}")
         raw = data.get("settings", {})
         raw = dict(raw) if isinstance(raw, dict) else {}
         while True:
