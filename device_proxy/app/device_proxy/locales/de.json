@@ -1936,6 +1936,7 @@
     "^on_conflict is an object$": "„on_conflict“ ist ein Objekt",
     "^a settings object is needed$": "Einstellungen fehlen",
     "^network error$": "keine Verbindung zur App",
+    "^invalid answer \\(HTTP (\\d+)\\)$": "unlesbare Antwort der App (HTTP $1)",
     "^the fallback is not ready: (.+)$": "der Ersatz ist nicht einsatzbereit: $1",
     "^the gateway has no fallback$": "das Gateway hat keinen Ersatz",
     "^main or fallback$": "Haupt oder Ersatz",
