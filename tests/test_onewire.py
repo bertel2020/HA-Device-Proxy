@@ -461,6 +461,14 @@ async def test_an_owserver_that_ends_starts_again(
 ) -> None:
     monkeypatch.setenv("FAKE_OWSERVER_MODE", "fail")
     monkeypatch.setattr(onewire, "PROBE_SECONDS", 0.2)
+    # The reason is in last_error only from a probe while no owserver runs: while one
+    # starts, it is "not listening yet". A pause between the starts longer than the time
+    # between two probes catches one in every pause, however long the fake takes to fail
+    # (with 0.1 s and a slow runner, the probes could keep landing in the starts).
+    monkeypatch.setattr(onewire, "OWSERVER_DELAYS", (0.5,))
+    # owserver starting again by itself, not the watchdog: its restarts come without a
+    # pause and would leave no time without an owserver at all
+    monkeypatch.setattr(onewire, "WATCHDOG_MISSES", 1_000_000)
     events: list[str] = []
     proxy, task = await _running(usb_bus(), events)
     try:
