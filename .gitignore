@@ -5,3 +5,6 @@ __pycache__/
 .ruff_cache/
 .claude/
 CHANGELOG.internal.md
+# code reviews: local only
+review*.md
+REVIEW-*.md
