@@ -10,7 +10,7 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
-## Unreleased
+## 1.16.1 - 2026-12-01
 
 ### Behoben
 
