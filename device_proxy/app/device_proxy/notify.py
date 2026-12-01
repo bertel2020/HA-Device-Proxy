@@ -147,10 +147,13 @@ class Notifier:
                 continue
             if not problem.shown:
                 problem.shown = await self._show(problem, service)
+                if not problem.shown:
+                    problem.retry_at = now + RETRY_AFTER
             elif problem.shown_text != (title, message):  # the same id: updates the notification
-                problem.shown = await self._create(problem)
-            if not problem.shown:
-                problem.retry_at = now + RETRY_AFTER
+                if not await self._create(problem):
+                    # the old text is still in Home Assistant: still shown, so it is dismissed
+                    # when the problem ends before the next try
+                    problem.retry_at = now + RETRY_AFTER
         for key in list(self.problems):
             if key in current:
                 continue

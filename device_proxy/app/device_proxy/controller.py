@@ -104,6 +104,7 @@ REFUSED_REASONS = {
 STUCK_BYTES = 4096  # a client with this much waiting ...
 STUCK_SECONDS = 30  # ... for this long does not read
 KEEP_OPEN_RETRY = 5  # seconds
+INTERNAL_LINGER = 10.0  # s an own client's address stays known after it closed
 PROXY_RESTART = 30  # seconds before a proxy that ended by an error starts again
 TRACE_POLL = 0.5  # seconds between reads of the traces
 NOTIFY_POLL = 5  # seconds between checks for notifications
@@ -762,8 +763,8 @@ class Controller:
             proxy.use_hardware(c)
             proxy.serves = self._serves(c)
         for connection_id, c in wanted.items():
-            if connection_id in self.proxies:
-                continue
+            if connection_id in self.proxies or connection_id in self._paused:
+                continue  # paused: a restart of it starts it again when its adapter is back
             build = PROXIED[c.kind].build
             proxy = build(c, listen, self._proxy_event(connection_id), self._proxy_trace(c))
             proxy.only = (
@@ -903,6 +904,7 @@ class Controller:
 
     def check_devices(self) -> None:
         prints = dict(self.prints)
+        back: set[str] = set()
         for c in self.with_device:
             if not c.enabled:
                 self.present.pop(c.id, None)
@@ -916,6 +918,7 @@ class Controller:
             if present == before:
                 continue
             if present:
+                back.add(c.id)
                 kind = "device_back" if before is False else "device"
                 self.events.emit(
                     "info",
@@ -930,6 +933,8 @@ class Controller:
                     "warning", "device_missing", connection=c.id, name=c.name, device=c.device
                 )
         self._save_prints(prints)
+        if back:
+            self._apply_latency(back)
 
     def _save_prints(self, prints: dict[str, dict[str, str]]) -> None:
         prints = {k: v for k, v in prints.items() if self.config.connection(k)}
@@ -955,8 +960,12 @@ class Controller:
         self.check_devices()
         self.events.flush_bursts()
 
-    def _apply_latency(self) -> None:
+    def _apply_latency(self, only: set[str] | None = None) -> None:
+        """The FTDI latency of 1 ms; again for `only` these connections when their adapter came
+        back (plugged in again, a USB reset): the kernel starts it at 16 ms."""
         for c in self.with_device:
+            if only is not None and c.id not in only:
+                continue
             if not (c.enabled and c.low_latency):
                 self.latency.pop(c.id, None)
                 continue
@@ -1428,10 +1437,13 @@ class Controller:
         if proxy is not None:
             count = proxy.disconnect_clients()
         elif c.kind == "serial" and not self.uses_custom:
-            ports = await self.admin.showport(c.alias)
-            count = sum(len(p.clients) for p in ports)
-            if count:
-                await self.admin.disconnect(c.alias)
+            try:
+                ports = await self.admin.showport(c.alias)
+                count = sum(len(p.clients) for p in ports)
+                if count:
+                    await self.admin.disconnect(c.alias)
+            except AdminError as err:  # ser2net (re)starting: a 409 for the panel, not a 500
+                raise ValueError(f"ser2net: {err}") from None
         else:
             raise ValueError("the connection is not active")
         self.events.emit(
@@ -1526,27 +1538,31 @@ class Controller:
     async def _restart_proxy(
         self, c: Connection, usb: bool, result: dict[str, object], power: bool = False
     ) -> None:
-        """The app's proxy stops (closing the device and the clients) and starts again."""
-        async with self._lock:
-            proxy = self.proxies.get(c.id)
-            task = self._proxy_tasks.pop(c.id, None)
-            if proxy is None or task is None:
-                raise ValueError("the connection is not active")
-            self._paused.add(c.id)
-            try:
+        """The app's proxy stops (closing the device and the clients) and starts again.
+        The configuration is not locked while the adapter is reset or the power cycled (up
+        to a minute): saving meanwhile starts no proxy for it, it is paused."""
+        try:
+            async with self._lock:
+                proxy = self.proxies.get(c.id)
+                task = self._proxy_tasks.pop(c.id, None)
+                if proxy is None or task is None:
+                    raise ValueError("the connection is not active")
+                self._paused.add(c.id)
                 if isinstance(proxy, EnOceanProxy):
                     self._capture_ends(proxy)
                 self._proxy_failed.pop(c.id, None)
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)  # frees device and port
                 del self.proxies[c.id]
-                if usb:
-                    await self._reset_usb(c, result)
-                if power:
-                    await self._power_cycle(c, result)
-            finally:
-                self._paused.discard(c.id)
-                await self._reconcile_proxies()
+            if usb:
+                await self._reset_usb(c, result)
+            if power:
+                await self._power_cycle(c, result)
+        finally:
+            if c.id in self._paused:
+                async with self._lock:
+                    self._paused.discard(c.id)
+                    await self._reconcile_proxies()
 
     async def _reset_usb(self, c: Connection, result: dict[str, object]) -> None:
         """USB reset of the connection's adapter; waits until its device is back."""
@@ -1574,6 +1590,7 @@ class Controller:
         while not os.path.exists(c.device) and time.monotonic() < deadline:
             await asyncio.sleep(0.5)
         self.devices = await asyncio.to_thread(scan)
+        self._apply_latency({c.id})  # back faster than the device check notices it gone
 
     async def _power_cycle(self, c: Connection, result: dict[str, object]) -> None:
         """The connection's switch in Home Assistant off, a few seconds, on again; then waits
@@ -1607,6 +1624,7 @@ class Controller:
             while not os.path.exists(c.device) and time.monotonic() < deadline:
                 await asyncio.sleep(0.5)
             self.devices = await asyncio.to_thread(scan)
+            self._apply_latency({c.id})
 
     def _power_failed(self, c: Connection, result: dict[str, object], err: Exception) -> None:
         result["power_error"] = str(err)
@@ -1985,6 +2003,9 @@ class Controller:
             raise ValueError("no such connection")
         if c.kind != "serial" or not c.uses_device:
             raise ValueError("only for a serial device of this host")
+        if connection_id in self._paused:  # both would switch the port off and on again
+            raise ValueError("a tool or a restart is using the connection right now")
+        self._paused.add(c.id)  # now, not once the job runs: a restart in between waits
         job_id = self._new_job(connection_id, "detect", 0)
         self._spawn(job_id, self._detect(job_id, c))
         return job_id
@@ -2281,6 +2302,8 @@ class Controller:
         failed = False
         activity = self.activity.setdefault(connection_id, Activity())
         while not self._stop.is_set():
+            # ser2net (re)starting, at the app's start too: no attempt, so no keep_open_failed
+            await self.admin.connected.wait()
             c = self.config.connection(connection_id)
             if c is None:
                 return
@@ -2323,7 +2346,10 @@ class Controller:
             finally:
                 activity.kept_open = False
                 writer.close()
-                self.internal.discard(address)
+                # ser2net tells of the disconnect after this: still the app's own client then
+                asyncio.get_running_loop().call_later(
+                    INTERNAL_LINGER, self.internal.discard, address
+                )
             await asyncio.sleep(KEEP_OPEN_RETRY)
 
     # housekeeping

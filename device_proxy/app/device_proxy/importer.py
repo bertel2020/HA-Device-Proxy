@@ -25,6 +25,7 @@ from .model import (
     EXTRA_OPTIONS,
     FILE_REFERENCE,
     MANAGED_OPTIONS,
+    NAME_MAX,
     OPTION_KEY,
     RESERVED_PORTS,
     AppConfig,
@@ -522,7 +523,9 @@ def merge(
         names = {x.name.casefold() for x in connections}
         name, number = c.name, 2
         while name.casefold() in names:
-            name, number = f"{c.name} ({number})", number + 1
+            suffix = f" ({number})"
+            # a name has 64 characters at most: longer, the next start would drop it
+            name, number = f"{c.name[: NAME_MAX - len(suffix)].rstrip()}{suffix}", number + 1
         connections.append(replace(c, name=name))
     config = AppConfig(base.settings, tuple(connections)).with_known_fallbacks()
     config.validate()

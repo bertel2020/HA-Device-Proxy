@@ -305,8 +305,9 @@ export class EditPage extends Page {
 
   async _save(e) {
     e.preventDefault();
-    if (!(await this._confirmFallback())) return;
+    if (this.saving) return;  // a double click or a repeated Enter: one request, not two
     this.saving = true;
+    if (!(await this._confirmFallback())) { this.saving = false; return; }
     this.touched = new Set(Object.keys(DEFAULTS));
     try {
       const result = await saveConnection(this.draft);

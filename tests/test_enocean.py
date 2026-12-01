@@ -1332,3 +1332,53 @@ async def test_the_timeout_counts_telegrams_to_the_client(setup: Setup) -> None:
     assert len(proxy.clients) == 1  # 2 s without a byte from the client: still there
     await _until(lambda: not proxy.clients, 3)  # quiet both ways: closed
     writer.close()
+
+
+async def test_gateways_are_announced_again_when_the_supervisor_did_not_take_them(
+    setup: Setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Supervisor slow at boot: the integration finds the gateways a little later, not
+    only after the next change of the configuration."""
+    from device_proxy import enocean_ha
+    from device_proxy.controller import Controller
+    from device_proxy.db import Database
+    from device_proxy.events import EventLog
+    from device_proxy.model import AppConfig
+    from device_proxy.store import Store
+    from device_proxy.trace import TraceHub
+
+    db = Database(tmp_path / "h.db")
+    controller = Controller(
+        Store(db, tmp_path / "c.json"),
+        EventLog(db),
+        tmp_path / "s.yaml",
+        trace=TraceHub(tmp_path / "t", tmp_path / "shm"),
+    )
+    c = replace(setup.proxy.c, id="0000000e", port=setup.proxy.port)
+    controller.config = AppConfig(replace(AppConfig().settings, enocean_status_port=0), (c,))
+    up = [False]
+    sent: list[str] = []
+
+    def supervisor(path: str, payload: Any = None, method: str = "") -> Any:
+        if not up[0]:
+            raise OSError("timed out")
+        sent.append(path)
+        if path == "/addons/self/info":
+            return {"data": {"hostname": "abc-device-proxy"}}
+        return {"data": {"uuid": "u1"}}
+
+    monkeypatch.setattr(enocean_ha, "_supervisor", supervisor)
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "t")
+    ha = controller.enocean_ha
+    try:
+        await ha.update()
+        up[0] = True
+        await ha.retry()
+        assert sent == []  # not at once: after STATUS_RETRY
+        monkeypatch.setattr(enocean_ha, "STATUS_RETRY", 0)
+        await ha.retry()
+        assert sent == ["/addons/self/info", "/discovery"]
+        await ha.retry()
+        assert len(sent) == 2  # announced: not again
+    finally:
+        await ha.stop()

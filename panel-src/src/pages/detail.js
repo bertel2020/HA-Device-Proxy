@@ -112,19 +112,26 @@ export class DetailPage extends Page {
   _jobPoll(job, set) {
     const id = this.connectionId;
     let misses = 0;  // polls in a row that failed: one lost answer does not end the run
+    let asking = false;  // a slow answer: the next poll waits, an older "running" never follows "done"
+    let ended = false;
+    const end = () => { ended = true; clearInterval(timer); this._jobs.delete(timer); };
     const timer = setInterval(async () => {
+      if (asking || ended) return;
+      asking = true;
       try {
         const result = await api(`api/jobs/${job}`);
+        if (ended) return;
         if (this.connectionId !== id) { this._stopJobs(); return; }
         misses = 0;
         set(result);
-        if (result.state !== "running") { clearInterval(timer); this._jobs.delete(timer); }
+        if (result.state !== "running") end();
       } catch (err) {
+        if (ended) return;
         if (this.connectionId !== id) { this._stopJobs(); return; }
         if (err.status !== 404 && ++misses < 5) return;  // 404: the app started anew, the run is gone
-        clearInterval(timer); this._jobs.delete(timer);
+        end();
         set({ state: "failed", error: err.message, done: 0, total: 0, results: [] });
-      }
+      } finally { asking = false; }
     }, 1000);
     (this._jobs ||= new Set()).add(timer);
   }
@@ -213,7 +220,12 @@ export class DetailPage extends Page {
   }
 
   async _checkMeter() {
-    try { this.meter = await api(`api/tools/${this.connectionId}/meter`); this.meterAt = Date.now() / 1000; } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
+    const id = this.connectionId;  // the answer belongs to it, not to one shown meanwhile
+    try {
+      const meter = await api(`api/tools/${id}/meter`);
+      if (id !== this.connectionId) return;
+      this.meter = meter; this.meterAt = Date.now() / 1000;
+    } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
 
   async _detect() {
@@ -384,8 +396,10 @@ export class DetailPage extends Page {
   }
 
   async _mbRead() {
+    const id = this.connectionId, form = { ...this.mbForm };  // "add as entity" must not land in another one
     try {
-      this.mbResult = { ...(await api(`api/tools/${this.connectionId}/modbus/read`, { method: "POST", body: this.mbForm })), form: { ...this.mbForm } };
+      const result = await api(`api/tools/${id}/modbus/read`, { method: "POST", body: form });
+      if (id === this.connectionId) this.mbResult = { ...result, form };
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
 
@@ -395,8 +409,10 @@ export class DetailPage extends Page {
     if (!values.length || values.some((v) => !Number.isInteger(v))) { this.toast(`${t("error")}: ${t("mbValues")}`); return; }
     const shown = values.length > 6 ? `${values.slice(0, 6).join(", ")} …` : values.join(", ");
     if (!(await confirmDialog(this, t("mbWriteAsk", { n: c.name, u: f.unit, f: String(f.function).padStart(2, "0"), a: f.address, v: shown }), t("mbWriteBtn")))) return;
+    const id = this.connectionId;
     try {
-      this.wrResult = { ...(await api(`api/tools/${this.connectionId}/modbus/write`, { method: "POST", body: { unit: f.unit, function: f.function, address: f.address, values } })), form: { ...f }, values };
+      const result = await api(`api/tools/${id}/modbus/write`, { method: "POST", body: { unit: f.unit, function: f.function, address: f.address, values } });
+      if (id === this.connectionId) this.wrResult = { ...result, form: { ...f }, values };
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
 
@@ -409,11 +425,14 @@ export class DetailPage extends Page {
   }
 
   async _access() {
+    const id = this.connectionId;
+    let result;
     try {
-      this.acResult = await api(`api/tools/${this.connectionId}/modbus/access`, { method: "POST", body: this.acForm });
+      result = await api(`api/tools/${id}/modbus/access`, { method: "POST", body: this.acForm });
     } catch (err) {
-      this.acResult = { error: err.message };
+      result = { error: err.message };
     }
+    if (id === this.connectionId) this.acResult = result;
   }
 
   /** The answer of the access check in words: who decides and what the client gets. */

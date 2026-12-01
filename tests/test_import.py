@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 from device_proxy import custom
@@ -365,3 +366,25 @@ def test_a_file_in_latin_1_or_nested_without_end_does_not_stop_the_app(tmp_path:
     assert read_file(old).startswith("# Zähler")
     with pytest.raises(ReadError):
         parse("a: " + "[" * 100000)
+
+
+def test_a_name_made_unique_stays_within_64_characters() -> None:
+    """ "Name (2)" for a name taken: never longer than a name may be, or the next start
+    would drop the connection."""
+    from device_proxy.importer import ImportResult
+
+    long = "x" * 62
+    existing = Connection(long, "/dev/ttyACM0", 3333, id="0000000a")
+    item = read(V1).items[0]
+    assert item.connection is not None
+    item.connection = replace(item.connection, name=long, device="/dev/ttyACM9")
+    merged = merge(
+        AppConfig(connections=(existing,)),
+        ImportResult(1, [item]),
+        replace_all=False,
+        take={item.alias},
+        on_conflict={item.alias: "new_port"},
+    )
+    name = merged.connections[1].name
+    assert len(name) <= 64 and name.endswith(" (2)")
+    merged.connections[1].validate()

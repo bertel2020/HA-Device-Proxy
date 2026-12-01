@@ -22,6 +22,7 @@ from .onewire_bus import parse_names as parse_onewire_names
 _LOGGER = logging.getLogger(__name__)
 
 SCHEMA = 1
+NAME_MAX = 64  # characters of a connection's name
 # ser2net's admin interface: a socket inside the container only, so no other program on the
 # host (the app runs in the host network) can reach it; it has no authentication
 ADMIN_SOCKET = "/run/ser2net-admin.sock"
@@ -404,8 +405,8 @@ class Connection:
 
     def validate(self) -> None:
         e: dict[str, str] = {}
-        if not self.name.strip() or len(self.name) > 64:
-            e["name"] = "1 to 64 characters"
+        if not self.name.strip() or len(self.name) > NAME_MAX:
+            e["name"] = f"1 to {NAME_MAX} characters"
         if not re.fullmatch(r"[0-9a-f]{8}", self.id):
             e["id"] = "is not an id of this app"
         if self.kind not in KINDS:

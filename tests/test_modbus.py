@@ -1249,3 +1249,38 @@ def test_reads_a_cache_would_answer_are_counted(monkeypatch: pytest.MonkeyPatch)
     now[0] += modbus.SHARED_WINDOW + 0.1
     proxy._note_shared(1, read, ha)  # too late for a cache of a second
     assert proxy.state()["shared"] == 1
+
+
+async def test_a_broadcast_is_no_answer_of_the_device() -> None:
+    """Unit 0 on RTU: nobody answers, so it says nothing about the device. A dead device on
+    a bus where a client sends broadcasts (e.g. to set the time) stays down, without a
+    modbus_back after every broadcast."""
+    device = await _device(True, ignore={0, 1})
+    c = Connection(
+        "Bus",
+        "",
+        0,
+        kind="modbus",
+        link="rtu_tcp",
+        host="127.0.0.1",
+        bind="127.0.0.1",
+        host_port=device.sockets[0].getsockname()[1],
+        request_timeout_ms=100,
+        retries=0,
+    )
+    events: list[str] = []
+    proxy = ModbusProxy(c, "lan", lambda level, kind, **p: events.append(kind), lambda ch: None)
+    task = asyncio.create_task(proxy.run())
+    while proxy._server is None:
+        await asyncio.sleep(0.01)
+    client = ClientInfo("192.168.1.5:5000", 0.0)
+    for _ in range(modbus.DOWN_AFTER):
+        await proxy.request(1, bytes([3, 0, 10, 0, 1]), client)
+    assert proxy.reachable is False and events == ["modbus_down"]
+    answered = proxy.stats.answered
+    assert await proxy.request(0, bytes([6, 0, 1, 0, 5]), client) is None
+    assert proxy.reachable is False and events == ["modbus_down"]
+    assert proxy.stats.answered == answered
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    device.close()

@@ -27,8 +27,14 @@ export async function api(path, { method = "GET", body, timeout } = {}) {
     throw new ApiError(0, { error: "network error" });  // the app is not reachable (restarting)
   }
   const type = response.headers.get("content-type") || "";
-  const data = type.includes("json") ? await response.json() : await response.text();
-  if (!response.ok) throw new ApiError(response.status, typeof data === "object" ? data : { error: data });
+  const text = await response.text();
+  let data = text;
+  if (type.includes("json")) {
+    // e.g. an error page of the ingress proxy with a JSON type: an ApiError all the same,
+    // whose data every caller can read
+    try { data = JSON.parse(text); } catch { throw new ApiError(response.status, { error: `invalid answer (HTTP ${response.status})` }); }
+  }
+  if (!response.ok) throw new ApiError(response.status, data && typeof data === "object" ? data : { error: String(data) });
   return data;
 }
 

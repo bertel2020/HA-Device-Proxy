@@ -20,6 +20,20 @@
   - When its time is up while the maintenance host is still connected, the maintenance now waits for it to leave (up to 60 minutes more), so a firmware update that takes longer is no longer cut off midway.
   - With **Keep device open**, the app's own client and other programs on the host (127.0.0.1) were still let in during a maintenance. Now only the maintenance host may connect; the device is kept open again afterwards.
 - **Network connections (EnOcean gateways and clients, 1-Wire LINK bridges, Modbus TCP):** a peer that went away without a word is now noticed after about 90 s also while data is waiting for it. Before, it could take about 15 minutes, e.g. before an EnOcean gateway switched to its fallback or a vanished client freed its place.
+- **USB adapters with low latency (FTDI, 1 ms):** after the adapter was plugged in again or reset (by hand or automatically), the setting is applied again; before, it stayed at 16 ms until the next save or restart while the panel still said it was set.
+- **Import with "next free port":** a connection whose name was made unique ("Name (2)") could get more than 64 characters and was then dropped at the next start. The name is now shortened to fit.
+- **Notifications in Home Assistant:** a notification whose text could not be updated (e.g. while Home Assistant restarted) now still goes away when the problem ends.
+- **Keep device open:** the app's own client no longer writes "Client disconnected: 127.0.0.1:…" into the events when it closes, nor "Could not keep the device open" at every start of the app.
+- **Disconnect clients:** while ser2net is (re)starting, the panel now says so instead of a server error.
+- **Restart with USB reset or power cycle of a Modbus, EnOcean or 1-Wire connection:** saving in the panel or switching from Home Assistant no longer waits until the adapter is back (up to a minute).
+- **Baud rate detection:** cannot start while the connection is being restarted, and the other way round; before, the one done first switched the port on while the other still had the device.
+- **EnOcean discovery:** if the Supervisor did not take the announcement of the gateways at start, it is tried again every half minute instead of only at the next save.
+- **Modbus RTU, broadcast (unit 0):** a broadcast from a client no longer counts as an answer of the device. A dead device on the bus stays "not reachable" instead of flapping between down and back after every broadcast.
+- **Panel:**
+  - Modbus tools (read, write, access check, meter check): an answer that arrives after switching to another connection is no longer shown there, and "Add as entity" can no longer add a register to the wrong connection.
+  - Baud rate detection and scan no longer stay at "running" when an answer was slow.
+  - Saving a connection with a double click no longer sends it twice (with an error toast although it was saved).
+  - Import: an unreadable answer of the app now shows an error instead of nothing.
 
 ## 1.16.0 - 2026-11-30
 

@@ -1,6 +1,7 @@
 """Restarting a connection (also with a USB reset of its adapter) by hand, from Home
 Assistant and automatically after the minutes without data."""
 
+import asyncio
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -470,3 +471,114 @@ async def test_power_cycle_button_only_with_a_switch(tmp_path: Path) -> None:
     controller.restart_connection = restart  # type: ignore[method-assign]
     await controller.press("0000000a", "power_cycle")
     assert calls == [True]
+
+
+def test_low_latency_is_set_again_when_the_adapter_comes_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Plugged in again (or reset), an FTDI adapter starts at 16 ms: the 1 ms comes back."""
+    device = tmp_path / "ttyUSB0"
+    c = Connection("Stick", str(device), 3333, id="0000000a", low_latency=True)
+    other = Connection("Other", str(tmp_path / "ttyUSB1"), 3334, id="0000000b", low_latency=True)
+    controller = _controller(tmp_path, c, other)
+    set_for: list[str] = []
+    monkeypatch.setattr(
+        controller_module, "set_low_latency", lambda path: set_for.append(path) or "set"
+    )
+    controller.check_devices()  # both missing
+    assert set_for == []
+    device.write_bytes(b"")
+    controller.check_devices()
+    assert set_for == [str(device)] and controller.latency[c.id] == "set"  # only the one back
+    controller.check_devices()
+    assert set_for == [str(device)]  # present all along: not again
+
+
+async def test_disconnecting_without_ser2net_is_a_conflict_not_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from device_proxy.admin import AdminError
+
+    c = Connection("Stick", "/dev/ttyUSB0", 3333, id="0000000a")
+    controller = _controller(tmp_path, c)
+
+    class Gone:
+        async def showport(self, alias: str | None = None) -> list[PortStatus]:
+            raise AdminError("ser2net's admin port is not connected")
+
+    monkeypatch.setattr(controller, "admin", Gone())
+    with pytest.raises(ValueError, match="ser2net: ser2net's admin port"):
+        await controller.disconnect_clients(c.id, "ui")  # the panel: 409
+
+
+async def test_baud_detection_waits_for_a_restart_and_the_other_way_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both switch the port off and on: the one done first would switch it on while the
+    other still has the device."""
+    c = Connection("Meter", "/dev/ttyUSB0", 3333, id="0000000a")
+    controller = _controller(tmp_path, c)
+    controller._paused.add(c.id)  # a restart runs
+    with pytest.raises(ValueError, match="right now"):
+        controller.start_detect(c.id)
+    controller._paused.clear()
+    admin = _Admin()
+    monkeypatch.setattr(controller, "admin", admin)
+    monkeypatch.setattr(controller_module, "detect", lambda device, progress: [])
+    job_id = controller.start_detect(c.id)
+    with pytest.raises(ValueError, match="right now"):  # before the job has even begun
+        await controller.restart_connection(c.id, "ui")
+    while controller.jobs[job_id]["state"] == "running":
+        await asyncio.sleep(0.01)
+    assert c.id not in controller._paused
+
+
+async def test_a_usb_reset_of_a_proxy_does_not_hold_up_saving(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resetting the adapter and waiting for it takes up to a minute: saving meanwhile does
+    not wait for it, and starts no proxy for the connection being reset."""
+    c = Connection(
+        "Inverter",
+        "",
+        0,
+        id="0000000a",
+        kind="modbus",
+        host="127.0.0.1",
+        host_port=1,
+        bind="127.0.0.1",
+    )
+    controller = _controller(tmp_path, c)
+    await controller._reconcile_proxies()
+    assert c.id in controller.proxies
+    resetting, done = asyncio.Event(), asyncio.Event()
+
+    async def reset(c: Connection, result: dict[str, object]) -> None:
+        resetting.set()
+        await done.wait()
+
+    monkeypatch.setattr(controller, "_reset_usb", reset)
+    restart = asyncio.create_task(controller._restart_proxy(c, True, {}))
+    await resetting.wait()
+    assert not controller._lock.locked()
+    async with controller._lock:  # what saving does
+        await controller._reconcile_proxies()
+    assert c.id not in controller.proxies  # paused: not started behind the reset's back
+    done.set()
+    await restart
+    assert c.id in controller.proxies and c.id not in controller._paused
+    for task in controller._proxy_tasks.values():
+        task.cancel()
+    await asyncio.gather(*controller._proxy_tasks.values(), return_exceptions=True)
+
+
+async def test_the_own_keep_open_client_waits_for_ser2net(tmp_path: Path) -> None:
+    """At the app's start the keepers begin before ser2net listens: no keep_open_failed."""
+    c = Connection("Stick", "/dev/ttyUSB0", 1, id="0000000a", keep_open=True)
+    controller = _controller(tmp_path, c)
+    controller._reconcile_keepers()
+    await asyncio.sleep(0.1)  # port 1: refused at once, if it tried
+    assert "keep_open_failed" not in [k for k, _ in _kinds(controller)]
+    for task in controller._keepers.values():
+        task.cancel()
+    await asyncio.gather(*controller._keepers.values(), return_exceptions=True)

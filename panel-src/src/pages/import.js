@@ -88,7 +88,7 @@ export class ImportDialog extends Page {
       this.take = new Set(this.preview.items.filter((i) => i.connection && !Object.keys(i.conflicts).length).map((i) => i.alias));
       this.choice = Object.fromEntries(this.preview.items.filter((i) => Object.keys(i.conflicts).length).map((i) => [i.alias, "skip"]));
     } catch (err) {
-      this.error = err.data.note ? noteText(err.data.note) : err.message;
+      this.error = err.data?.note ? noteText(err.data.note) : err.message;
     }
   }
 
@@ -103,7 +103,7 @@ export class ImportDialog extends Page {
       this.done = result;
       this.refresh();
     } catch (err) {
-      this.toast(`${t("error")}: ${err.data.note ? noteText(err.data.note) : err.message}`);
+      this.toast(`${t("error")}: ${err.data?.note ? noteText(err.data.note) : err.message}`);
     } finally {
       this.busy = false;
     }

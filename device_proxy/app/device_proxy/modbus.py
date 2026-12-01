@@ -1332,6 +1332,8 @@ class ModbusProxy:
                     client.busy += path.last_request - started
                 if error and not tool:
                     self._error(error)
+            if answer is None:  # a broadcast: no device answers it, so it tells nothing of one
+                return None
             elapsed = loop.time() - started
             if not tool:
                 stats.last_answer = time.time()

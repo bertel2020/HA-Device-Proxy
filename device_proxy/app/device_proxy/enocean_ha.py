@@ -145,6 +145,7 @@ class EnOceanHa:
         self._uuid: str | None = None  # of the discovery message
         self._hostname: str | None = None
         self._failed_at = 0.0  # when the status port could not be opened
+        self._announce_failed_at: float | None = None  # the Supervisor did not take it then
 
     async def update(self) -> None:
         """After the start and every change of the configuration."""
@@ -183,10 +184,18 @@ class EnOceanHa:
             await self._listen(port, report=True)
 
     async def retry(self) -> None:
-        """Open the status port again that was taken (e.g. by the old EnOcean Proxy app)."""
+        """Open the status port again that was taken (e.g. by the old EnOcean Proxy app), and
+        announce the gateways again that the Supervisor did not take (e.g. slow at boot)."""
         if self._server is None and self.port is not None:
             if time.monotonic() - self._failed_at >= STATUS_RETRY:
                 await self._listen(self.port, report=False)
+        failed_at = self._announce_failed_at
+        if failed_at is not None and time.monotonic() - failed_at >= STATUS_RETRY:
+            items = gateways(self.c.config)
+            if self.c.config.settings.enocean_discovery and items:
+                await self._announce(items)
+            else:
+                self._announce_failed_at = None
 
     async def _listen(self, port: int, *, report: bool) -> None:
         try:
@@ -284,17 +293,24 @@ class EnOceanHa:
                 self._hostname, self.c.config.settings.enocean_status_port, items
             )
             if config == self._announced:
+                self._announce_failed_at = None
                 return
             answer = await asyncio.to_thread(
                 _supervisor, "/discovery", {"service": SERVICE, "config": config}
             )
             self._uuid = (answer or {}).get("data", {}).get("uuid") or self._uuid
             self._announced = config
+            self._announce_failed_at = None
             _LOGGER.info("Announced %d EnOcean gateway(s) to Home Assistant", len(items))
         except (OSError, KeyError, TypeError, ValueError) as err:
-            _LOGGER.warning("Could not announce the EnOcean gateways to Home Assistant: %s", err)
+            if self._announce_failed_at is None:  # once, not every half minute
+                _LOGGER.warning(
+                    "Could not announce the EnOcean gateways to Home Assistant: %s", err
+                )
+            self._announce_failed_at = time.monotonic()
 
     async def _withdraw(self) -> None:
+        self._announce_failed_at = None  # nothing to announce any more
         if self._uuid is None or "SUPERVISOR_TOKEN" not in os.environ:
             self._announced = None
             return

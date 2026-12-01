@@ -20,6 +20,20 @@
   - Läuft die Zeit ab, während der Wartungs-Host noch verbunden ist, wartet die Wartung jetzt, bis er geht (höchstens 60 Minuten länger). Ein Firmware-Update, das länger dauert, wird nicht mehr mittendrin getrennt.
   - Mit **Gerät offen halten** kamen während einer Wartung der eigene Client der App und andere Programme auf dem Host (127.0.0.1) weiter herein. Jetzt darf nur der Wartungs-Host verbinden; danach wird das Gerät wieder offen gehalten.
 - **Netzwerkverbindungen (EnOcean-Gateways und -Clients, 1-Wire-LINK-Brücken, Modbus TCP):** Eine Gegenstelle, die ohne Abmeldung verschwindet, fällt jetzt nach etwa 90 s auf, auch wenn gerade Daten an sie warten. Bisher konnte das rund 15 Minuten dauern, z. B. bis ein EnOcean-Gateway auf seine Reserve umschaltete oder ein verschwundener Client seinen Platz freigab.
+- **USB-Adapter mit niedriger Latenz (FTDI, 1 ms):** Nach dem Wieder-Einstecken oder einem USB-Reset (von Hand oder automatisch) wird die Einstellung wieder gesetzt; bisher blieb sie bis zum nächsten Speichern oder Neustart bei 16 ms, obwohl das Panel „gesetzt“ zeigte.
+- **Import mit „nächster freier Port“:** Eine Verbindung, deren Name eindeutig gemacht wurde („Name (2)“), konnte mehr als 64 Zeichen bekommen und fiel dann beim nächsten Start weg. Der Name wird jetzt passend gekürzt.
+- **Benachrichtigungen in Home Assistant:** Eine Benachrichtigung, deren Text sich nicht aktualisieren ließ (z. B. während Home Assistant neu startete), verschwindet jetzt trotzdem, wenn das Problem endet.
+- **Gerät offen halten:** Der eigene Client der App schreibt beim Schließen kein „Client getrennt: 127.0.0.1:…“ mehr in die Ereignisse und bei jedem Start der App kein „Gerät konnte nicht offen gehalten werden“.
+- **Clients trennen:** Während ser2net (neu) startet, sagt das Panel das jetzt, statt einen Serverfehler zu melden.
+- **Neustart mit USB-Reset oder Aus-/Einschalten einer Modbus-, EnOcean- oder 1-Wire-Verbindung:** Speichern im Panel und Schalten aus Home Assistant warten nicht mehr, bis der Adapter zurück ist (bis zu einer Minute).
+- **Baudraten-Erkennung:** startet nicht während eines Neustarts der Verbindung und umgekehrt; bisher schaltete der zuerst fertige den Port ein, während der andere das Gerät noch hielt.
+- **EnOcean-Discovery:** Hat der Supervisor die Ankündigung der Gateways beim Start nicht angenommen, wird sie jetzt jede halbe Minute wiederholt statt erst beim nächsten Speichern.
+- **Modbus RTU, Broadcast (Unit 0):** Ein Broadcast eines Clients zählt nicht mehr als Antwort des Geräts. Ein totes Gerät am Bus bleibt „nicht erreichbar“, statt nach jedem Broadcast zwischen weg und wieder da zu springen.
+- **Panel:**
+  - Modbus-Werkzeuge (Lesen, Schreiben, Zugriffsprüfung, Zählerprüfung): Eine Antwort, die nach dem Wechsel zu einer anderen Verbindung eintrifft, erscheint dort nicht mehr, und „Als Entität hinzufügen“ kann kein Register mehr in die falsche Verbindung schreiben.
+  - Baudraten-Erkennung und Scan bleiben nicht mehr auf „läuft“ hängen, wenn eine Antwort langsam war.
+  - Speichern einer Verbindung per Doppelklick schickt sie nicht mehr zweimal (mit Fehlermeldung, obwohl gespeichert wurde).
+  - Import: Eine unlesbare Antwort der App zeigt jetzt einen Fehler statt gar nichts.
 
 ## 1.16.0 - 2026-11-30
 

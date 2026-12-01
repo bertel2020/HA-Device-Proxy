@@ -365,3 +365,33 @@ def test_diagnostics_of_a_onewire_bus_keep_the_bus_and_hide_who() -> None:
     assert ow["devices"][0]["bad"] == 2 and ow["writes"][0]["path"] == "/3A.112233445566/PIO.A"
     (missing,) = json.loads(archive.read("events.json"))
     assert missing["message"] == "1-Wire device missing: 28.A1B2C3D4E5F6"
+
+
+def test_a_notification_whose_update_failed_is_still_dismissed() -> None:
+    """The text changes while Home Assistant restarts (the update fails), then the problem
+    ends: the old text is still in Home Assistant and goes away."""
+    sent: list[str] = []
+    now = [1000.0]
+    notifier = Notifier(clock=lambda: now[0])
+    notifier.available = True
+    ok = [True]
+
+    async def fake(path: str, data: dict[str, Any]) -> bool:
+        sent.append(path)
+        return ok[0]
+
+    notifier._send = fake  # type: ignore[method-assign]
+
+    async def run() -> None:
+        now[0] += 90
+        kwargs: dict[str, Any] = {"grace": 0, "dismiss": True, "service": ""}
+        await notifier.update({"k": ("T", "3 devices missing")}, **kwargs)
+        assert sent == ["services/persistent_notification/create"]
+        ok[0] = False
+        await notifier.update({"k": ("T", "4 devices missing")}, **kwargs)
+        assert len(sent) == 2  # the update failed
+        ok[0] = True
+        await notifier.update({}, **kwargs)
+        assert sent[-1] == "services/persistent_notification/dismiss"
+
+    asyncio.run(run())
