@@ -777,6 +777,12 @@ Details einer Verbindung geht das über den Stift beim Client. Der Name steht ne
 Client-Listen und in den Ereignissen. Dieser Host heißt von selbst Home Assistant, Adressen aus dem
 Supervisor-Netz App; ein eigener Name geht vor.
 
+Ein Name kann auch nur auf einer Verbindung gelten, etwa wenn mehrere Integrationen von Home
+Assistant von derselben Adresse kommen: Der Stift auf der Seite einer Verbindung bietet **Nur auf
+dieser Verbindung**, und ein geöffneter Client unter **Einstellungen → Clients** listet solche
+Namen zum Ändern oder Entfernen. Ein solcher Name geht dem für alle Verbindungen vor; leer gilt
+wieder dieser.
+
 Darunter steht der Verlauf des Rechners: eine Zeitleiste je Verbindung über 7 Tage oder 24 Stunden
 und die letzten Verbindungen mit Dauer und Datenmenge. Kurze Besuche kurz hintereinander, etwa von
 einem pollenden Client oder bei Abbrüchen, sind zu einer Zeile zusammengefasst und gelb markiert.

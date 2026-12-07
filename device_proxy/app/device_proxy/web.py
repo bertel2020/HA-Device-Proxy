@@ -24,7 +24,15 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import diagnostics, ha_registry
-from .clients import parse_names, plain_host, with_name
+from .clients import (
+    named_hosts,
+    parse_connection_names,
+    parse_names,
+    plain_host,
+    with_connection_name,
+    with_name,
+    without_host,
+)
 from .config import block, export
 from .controller import Controller, CustomError
 from .enocean_tools import senders_csv
@@ -913,10 +921,15 @@ class WebServer:
         return ok()
 
     async def client_name(self, request: Request) -> Response:
+        """A host's name for all connections, or with "connection" (its id) for that one only:
+        Home Assistant's integrations all come from the same address."""
         data = request.json()
         host, name = (data.get("host"), data.get("name")) if isinstance(data, dict) else (0, 0)
         if not isinstance(host, str) or not isinstance(name, str):
             raise HttpError(400, "an IP address and a name are needed")
+        connection = data.get("connection") if isinstance(data, dict) else None
+        if connection is not None and not isinstance(connection, str):
+            raise HttpError(400, "a connection id is needed")
         host = plain_host(host.strip())
         try:
             ipaddress.ip_address(host)
@@ -924,11 +937,20 @@ class WebServer:
             raise HttpError(400, "an IP address is needed") from None
 
         def build(config: AppConfig) -> AppConfig:
+            ids = {c.id for c in config.connections}
+            if connection is not None and connection not in ids:
+                raise HttpError(404, "no such connection")
             try:
-                names = with_name(config.settings.client_names, host, name)
+                if connection is None:
+                    key, names = "client_names", with_name(config.settings.client_names, host, name)
+                else:
+                    key = "connection_client_names"
+                    names = with_connection_name(
+                        config.settings.connection_client_names, connection, host, name, ids
+                    )
             except ValueError as err:
                 raise HttpError(400, str(err)) from None
-            values = {**config.settings.to_dict(), "client_names": names}
+            values = {**config.settings.to_dict(), key: names}
             return replace(config, settings=Settings.from_dict(values))
 
         return await self._save(build)
@@ -941,14 +963,24 @@ class WebServer:
         host = plain_host(host.strip())
         known = self.c.known_clients.forget(host)
         self.c.sessions.forget(host)
-        if host not in parse_names(self.c.config.settings.client_names):
+        settings = self.c.config.settings
+        named = named_hosts(
+            parse_names(settings.client_names),
+            parse_connection_names(settings.connection_client_names),
+        )
+        if host not in named:
             if not known:
                 raise HttpError(404, "no such client")
             return ok()
 
         def build(config: AppConfig) -> AppConfig:
-            names = with_name(config.settings.client_names, host, "")
-            values = {**config.settings.to_dict(), "client_names": names}
+            values = {
+                **config.settings.to_dict(),
+                "client_names": with_name(config.settings.client_names, host, ""),
+                "connection_client_names": without_host(
+                    config.settings.connection_client_names, host
+                ),
+            }
             return replace(config, settings=Settings.from_dict(values))
 
         return await self._save(build)

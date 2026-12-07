@@ -419,6 +419,53 @@ async def test_the_stop_does_not_wait_for_an_open_panel(tmp_path: Path) -> None:
     writer.close()
 
 
+async def test_client_names_on_one_connection(tmp_path: Path) -> None:
+    """Home Assistant's integrations all come from the same address: a name on one connection
+    goes before the one for all, and the other connections keep theirs."""
+    db = Database(tmp_path / "history.db")
+    controller = Controller(
+        Store(db, tmp_path / "config.json"),
+        EventLog(db),
+        tmp_path / "ser2net.yaml",
+        custom_file=tmp_path / "own.yaml",
+        trace=TraceHub(tmp_path / "trace", tmp_path / "shm"),
+    )
+    web = WebServer(controller, port=0, hosts=("127.0.0.1",), peers=None)
+    await web.start()
+    assert web._server is not None
+    port = web._server.sockets[0].getsockname()[1]
+    for name, number, device in (("Battery", 3335, "/dev/null"), ("Meter", 3336, "/dev/zero")):
+        status, _ = await request(
+            port,
+            "POST",
+            "api/connections",
+            {"connection": {"name": name, "device": device, "port": number}},
+        )
+        assert status == 200
+    battery, meter = (c.id for c in controller.config.connections)
+    path = "api/clients/name"
+    assert (await request(port, "POST", path, {"host": "192.168.1.20", "name": "Box"}))[0] == 200
+    body = {"host": "192.168.1.20", "name": "Viper", "connection": battery}
+    assert (await request(port, "POST", path, body))[0] == 200
+    settings = controller.config.settings
+    assert settings.client_names == "192.168.1.20 Box"
+    assert settings.connection_client_names == f"{battery} 192.168.1.20 Viper"
+    row = next(r for r in controller.snapshot()["known_clients"] if r["host"] == "192.168.1.20")  # type: ignore[union-attr]
+    assert row["name"] == "Box"
+    assert row["connections"] == [{"id": battery, "name": "Battery", "client_name": "Viper"}]
+    body = {"host": "192.168.1.20", "name": "x", "connection": "nope"}
+    assert (await request(port, "POST", path, body))[0] == 404
+    body = {"host": "192.168.1.20", "name": "x", "connection": 5}
+    assert (await request(port, "POST", path, body))[0] == 400
+    assert meter not in controller.config.settings.connection_client_names
+    # removed from the list: no name is left anywhere
+    status, _ = await request(port, "POST", "api/clients/forget", {"host": "192.168.1.20"})
+    assert status == 200
+    assert controller.config.settings.client_names == ""
+    assert controller.config.settings.connection_client_names == ""
+    await web.stop()
+
+
 def test_the_panel_knows_the_settings_defaults() -> None:
     """The settings page marks a value that differs from the default (SETTING_DEFAULTS in
     panel-src/src/pages/settings.js); those must be Settings' own."""

@@ -272,7 +272,7 @@ export class DetailPage extends Page {
     // taking turns, a request waits for at most one request of each of the others
     const busy = worst.wait_avg_ms > asking.length * answer;
     return html`<p class="hint" style="margin:8px 0 0;${busy ? "color:var(--warn)" : ""}">${busy
-      ? t("mbSharingBusy", { n: clientName(worst.address) || worst.address, w: worst.wait_avg_ms, a: answer })
+      ? t("mbSharingBusy", { n: clientName(worst.address, c.id) || worst.address, w: worst.wait_avg_ms, a: answer })
       : t("mbSharingOk", { w: worst.wait_avg_ms })}</p>`;
   }
 
@@ -284,7 +284,7 @@ export class DetailPage extends Page {
     return foldCard("device_proxy.mbwrites", "t-writes", t("mbWrites"), t("mbWritesSub", { n: writes.length }), html`
       <div class="scroll"><table><thead><tr><th>${t("timeTh")}</th><th>${t("clientTh")}</th><th>Unit</th><th>FC</th><th>${t("mbAddress")}</th><th>${t("mbValues")}</th><th></th></tr></thead>
         <tbody>${writes.map((w) => html`<tr><td style="white-space:nowrap">${fmtTime(w.ts, false, true)}</td>
-          <td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${w.client}${clientName(w.client) ? html` <b style="font-family:inherit;font-weight:500">${clientName(w.client)}</b>` : ""}</td>
+          <td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${w.client}${clientName(w.client, c.id) ? html` <b style="font-family:inherit;font-weight:500">${clientName(w.client, c.id)}</b>` : ""}</td>
           <td>${w.unit}</td><td>${String(w.function).padStart(2, "0")}</td><td class="mono">${w.address ?? "–"}${w.count > 1 ? ` ×${w.count}` : ""}</td>
           <td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${w.values.join(", ") || "–"}</td><td><span class="chip ${cls[w.result]}">${t(`wr_${w.result}`)}</span></td></tr>`)}</tbody></table></div>
       ${c.write_registers ? html`<p class="hint" style="margin:0">${t("mbWriteRegistersNow", { r: c.write_registers })}</p>` : ""}`);
@@ -302,7 +302,7 @@ export class DetailPage extends Page {
           <td data-l="Unit">${e.unit}</td><td data-l="FC">${String(e.function).padStart(2, "0")}</td><td data-l=${t("mbAddress")} class="mono">${e.address ?? "–"}${e.count > 1 ? `–${e.address + e.count - 1}` : ""}</td>
           <td data-l=${t("mbExcTimes")} style="text-align:right">${e.times.toLocaleString(lang)}</td>
           <td data-l=${t("timeTh")} style="white-space:nowrap">${fmtTime(e.ts, false, true)}${e.times > 1 ? html` <span class="hint">${t("mbExcFirst", { t: fmtTime(e.first, false, true) })}</span>` : ""}</td>
-          <td data-l=${t("clientTh")} class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${e.client}${clientName(e.client) ? html` <b style="font-family:inherit;font-weight:500">${clientName(e.client)}</b>` : ""}</td></tr>`)}</tbody></table></div>
+          <td data-l=${t("clientTh")} class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${e.client}${clientName(e.client, c.id) ? html` <b style="font-family:inherit;font-weight:500">${clientName(e.client, c.id)}</b>` : ""}</td></tr>`)}</tbody></table></div>
       <p class="hint" style="margin:0">${t("mbExcLogHint")}</p>`, false, "mbexceptions");
   }
 
@@ -326,7 +326,7 @@ export class DetailPage extends Page {
     const hosts = [...new Set(c.clients.map((cl) => cl.address.replace(/^\[?(.*?)\]?:\d+$/, "$1")))];
     return foldCard("device_proxy.maint", "t-maint", t("maint"), t("maintSub"), html`
       <p class="hint" style="margin:0">${t("maintText")}</p>
-      ${hosts.length ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">${hosts.map((h) => html`<button class="chip ${f.host === h ? "info" : ""}" style="cursor:pointer;border:none" @click=${() => { this.maint = { ...f, host: h }; }}>${h}${clientName(`${h}:0`) ? ` · ${clientName(`${h}:0`)}` : ""}</button>`)}</div>` : ""}
+      ${hosts.length ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">${hosts.map((h) => html`<button class="chip ${f.host === h ? "info" : ""}" style="cursor:pointer;border:none" @click=${() => { this.maint = { ...f, host: h }; }}>${h}${clientName(`${h}:0`, c.id) ? ` · ${clientName(`${h}:0`, c.id)}` : ""}</button>`)}</div>` : ""}
       <div class="grid4" style="grid-template-columns:2fr 1fr auto;align-items:end">
         <label class="fld"><span class="lbl">${t("maintHost")}</span><input class="inp mono" placeholder="192.168.1.35" .value=${f.host} @input=${(e) => { this.maint = { ...f, host: e.target.value.trim() }; }}></label>
         <label class="fld"><span class="lbl">${t("maintMinutes")}</span><select class="inp" @change=${(e) => { this.maint = { ...f, minutes: Number(e.target.value) }; }}>
@@ -871,21 +871,21 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
               ${c.clients.length ? html`<button class="btn btn-g" style="min-height:32px" @click=${() => this._disconnect(c)}>${t("disconnectClients")}</button>` : ""}</span></div>
             ${c.clients.length && modbus ? html`<div class="scroll"><table class="cards wide"><thead><tr>
               <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("mbRequests")}</th><th title=${t("mbTipShare")}>${t("mbShare")}</th><th style="text-align:right" title=${t("mbTipAnswer")}>${t("mbAnswer")}</th><th style="text-align:right" title=${t("mbTipWait")}>${t("mbWait")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right" title=${t("mbTipBlocked")}>${t("mbBlocked")}</th></tr></thead>
-              <tbody>${c.clients.map((cl) => html`<tr><td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${cl.address}${clientLabel(this, cl.address)}</td><td data-l=${t("sinceTh")}>${cl.since ? fmtTime(cl.since) : "–"}</td>
+              <tbody>${c.clients.map((cl) => html`<tr><td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${cl.address}${clientLabel(this, cl.address, c.id)}</td><td data-l=${t("sinceTh")}>${cl.since ? fmtTime(cl.since) : "–"}</td>
                 <td data-l=${t("mbRequests")} style="text-align:right;white-space:nowrap">${cl.requests}${cl.cached ? html` <span class="hint">· ${t("mbCachedShort", { n: cl.cached })}</span>` : ""}</td>
                 <td data-l=${t("mbShare")}>${this._share(c, cl)}</td>
                 <td data-l=${t("mbAnswer")} style="text-align:right;white-space:nowrap">${cl.time_avg_ms ? `${cl.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbWait")} style="text-align:right;white-space:nowrap">${cl.requests > cl.cached ? `${cl.wait_avg_ms} ms` : "–"}</td>
                 <td data-l=${t("mbFailed")} style="text-align:right;${cl.failed > (cl.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${cl.failed}</td><td data-l=${t("mbBlocked")} style="text-align:right">${cl.blocked}</td></tr>`)}</tbody></table></div>${this._sharing(c)}`
-            : c.clients.length && onewire ? owClients(c, (address) => clientLabel(this, address))
+            : c.clients.length && onewire ? owClients(c, (address) => clientLabel(this, address, c.id))
             : c.clients.length && enocean ? html`<div class="scroll"><table class="cards"><thead><tr>
               <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th>${t("eoReplay")}</th><th style="text-align:right">${t("toClient")}</th><th style="text-align:right">${t("fromClient")}</th></tr></thead>
-              <tbody>${c.clients.map((cl) => html`<tr><td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${cl.address}${clientLabel(this, cl.address)}</td><td data-l=${t("sinceTh")}>${cl.since ? fmtTime(cl.since) : "–"}</td>
+              <tbody>${c.clients.map((cl) => html`<tr><td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${cl.address}${clientLabel(this, cl.address, c.id)}</td><td data-l=${t("sinceTh")}>${cl.since ? fmtTime(cl.since) : "–"}</td>
                 <td data-l=${t("eoReplay")}>${cl.replay ? html`<span class="chip info">${t("eoReplayChip")}</span>` : "–"}</td>
                 <td data-l=${t("toClient")} style="text-align:right">${fmtBytes(cl.bytes_to_client)}</td><td data-l=${t("fromClient")} style="text-align:right">${fmtBytes(cl.bytes_from_client)}</td></tr>`)}</tbody></table></div>`
             : c.clients.length ? html`<div class="scroll"><table class="cards"><thead><tr>
               <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("toClient")}</th><th style="text-align:right">${t("fromClient")}</th><th style="text-align:right">${t("queued")}</th></tr></thead>
               <tbody>${c.clients.map((cl) => html`<tr>
-                <td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${cl.address}${clientLabel(this, cl.address)} ${cl.stuck ? html`<span class="chip bad">${t("stuck", { a: "" })}</span>` : ""}</td>
+                <td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${cl.address}${clientLabel(this, cl.address, c.id)} ${cl.stuck ? html`<span class="chip bad">${t("stuck", { a: "" })}</span>` : ""}</td>
                 <td data-l=${t("sinceTh")}>${cl.since ? fmtTime(cl.since) : "–"}</td><td data-l=${t("toClient")} style="text-align:right">${fmtBytes(cl.bytes_to_client)}</td>
                 <td data-l=${t("fromClient")} style="text-align:right">${fmtBytes(cl.bytes_from_client)}</td><td data-l=${t("queued")} style="text-align:right">${fmtBytes(cl.queued)}</td></tr>`)}</tbody></table></div>`
               : html`<p class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("noClients")}</p>`}
@@ -947,7 +947,7 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
       ${pair(stateCard, conf)}
       <dp-ow-devices .connection=${c} .settings=${s.settings}></dp-ow-devices>
       ${clientsCard}
-      ${owWrites(c, s.settings, (address) => clientLabel(this, address))}
+      ${owWrites(c, s.settings, (address) => clientLabel(this, address, c.id))}
       ${this._live(c.kind)}
       ${this._addresses(c)}
       ${this._restart(c)}

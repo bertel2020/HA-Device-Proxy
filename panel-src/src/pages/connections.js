@@ -240,7 +240,7 @@ export class ConnectionsPage extends Page {
         <div class="tile ${stateClass === "ok" ? quiet ? "warn" : c.last_data ? "ok" : "" : ""}"><span class="label">${t("tileLast")}</span><b class="when">${c.last_data ? fmtAgo(c.last_data) : t("never")}</b></div>
       </div>
       ${c.clients.length ? html`<div class="clients">
-        ${c.clients.slice(0, CLIENTS_SHOWN).map((cl) => html`<div class="client"><span><span class="mono" style="font-size: calc(13px * var(--fs, 1))">${cl.address}</span>${clientName(cl.address) ? html` <b style="font-family:inherit;font-weight:500">${clientName(cl.address)}</b>` : ""}</span>
+        ${c.clients.slice(0, CLIENTS_SHOWN).map((cl) => html`<div class="client"><span><span class="mono" style="font-size: calc(13px * var(--fs, 1))">${cl.address}</span>${clientName(cl.address, c.id) ? html` <b style="font-family:inherit;font-weight:500">${clientName(cl.address, c.id)}</b>` : ""}</span>
           <span class="hint">${cl.since ? t("since", { t: fmtSince(cl.since) }) : ""}</span></div>`)}
         ${c.clients.length > CLIENTS_SHOWN ? html`<a class="hint" href="#/connection/${c.id}">${t("moreClients", { n: c.clients.length - CLIENTS_SHOWN })}</a>` : ""}
       </div>` : off ? html`<div class="why">${t("disabledText")}</div>`

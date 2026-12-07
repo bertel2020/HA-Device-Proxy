@@ -37,7 +37,16 @@ from typing import Any
 from . import custom, esp, health, i18n, model, onewire, onewire_bus, testcase
 from .addresses import addresses, host_lan
 from .admin import AdminClient, AdminError, PortStatus
-from .clients import KnownClients, host_of, is_local, local_kind, parse_names, plain_host
+from .clients import (
+    KnownClients,
+    host_of,
+    is_local,
+    local_kind,
+    named_hosts,
+    parse_connection_names,
+    parse_names,
+    plain_host,
+)
 from .config import blocks, changed, readable_alias, remaddr_without, render
 from .db import Database
 from .detect import detect
@@ -78,6 +87,7 @@ from .modbus import (
 from .model import (
     AppConfig,
     Connection,
+    Settings,
     ValidationError,
     new_id,
     own_address,
@@ -398,7 +408,7 @@ class Controller:
             # saved: whatever fails now, the proxies and entities still follow the new
             # configuration, and the history has the change
             try:
-                self.known_clients.named(parse_names(new.settings.client_names))
+                self.known_clients.named(self._named_hosts(new.settings))
                 try:
                     self.write_config()
                 except OSError as err:
@@ -642,11 +652,18 @@ class Controller:
         return host in known.known or host in known.new or is_local(host, self.lan_ip)
 
     def _client_seen(self, connection_id: str | None, name: str, address: str) -> None:
-        names = parse_names(self.config.settings.client_names)
+        names = self._named_hosts(self.config.settings)
         if self.known_clients.seen(address, name, names, self.lan_ip):
             self.events.emit(
                 "warning", "client_new", connection=connection_id, name=name, address=address
             )
+
+    @staticmethod
+    def _named_hosts(settings: Settings) -> set[str]:
+        return named_hosts(
+            parse_names(settings.client_names),
+            parse_connection_names(settings.connection_client_names),
+        )
 
     def acknowledge_client(self, host: str) -> bool:
         return self.known_clients.acknowledge(host)
@@ -2044,16 +2061,22 @@ class Controller:
     # the state for the web interface
 
     def _client_rows(
-        self, connections: list[dict[str, Any]], names: dict[str, str]
+        self,
+        connections: list[dict[str, Any]],
+        names: dict[str, str],
+        connection_names: dict[str, dict[str, str]],
     ) -> list[dict[str, object]]:
-        """The known hosts for the settings; Home Assistant and the apps only while connected."""
+        """The known hosts for the settings; Home Assistant and the apps only while connected.
+        "connections": those a host has a name of its own on (it is given on the connection's
+        page), with that name."""
         live: dict[str, str] = {}
         for c in connections:
             for client in c["clients"]:
                 live.setdefault(plain_host(host_of(str(client["address"]))), str(c["name"]))
         known = self.known_clients
         rows: list[tuple[tuple[bool, int, int], dict[str, object]]] = []
-        for host in {*known.known, *names, *live} - known.blocked.keys() - known.new.keys():
+        hosts = {*known.known, *named_hosts(names, connection_names), *live}
+        for host in hosts - known.blocked.keys() - known.new.keys():
             auto = local_kind(host, self.lan_ip)
             if auto and host not in live:
                 continue
@@ -2065,6 +2088,11 @@ class Controller:
             row = {
                 "host": host,
                 "name": names.get(host, ""),
+                "connections": [
+                    {"id": c["id"], "name": c["name"], "client_name": own}
+                    for c in connections
+                    if (own := connection_names.get(c["id"], {}).get(host))
+                ],
                 "auto": auto,
                 "connected": host in live,
                 "connection": live.get(host) or last.get("connection", ""),
@@ -2136,7 +2164,9 @@ class Controller:
             "lan_net": self.lan_net,
             "new_clients": [{"host": h, **entry} for h, entry in self.known_clients.new.items()],
             "new_clients_full": self.known_clients.new_full,
-            "known_clients": self._client_rows(connections, client_names),
+            "known_clients": self._client_rows(
+                connections, client_names, parse_connection_names(settings.connection_client_names)
+            ),
             "blocked_clients": [
                 {
                     "host": h,

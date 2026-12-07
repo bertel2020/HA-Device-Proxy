@@ -14,9 +14,13 @@ from device_proxy.clients import (
     host_of,
     is_local,
     local_kind,
+    named_hosts,
+    parse_connection_names,
     parse_names,
     plain_host,
+    with_connection_name,
     with_name,
+    without_host,
 )
 from device_proxy.config import block, remaddr, remaddr_without
 from device_proxy.model import Connection, client_allowed
@@ -229,3 +233,33 @@ def test_forget(tmp_path: Path) -> None:
     assert "192.168.1.20" not in known.last
     assert known.seen("192.168.1.20:2", "Zähler", {})  # new again
     assert KnownClients(path).known == {}
+
+
+def test_names_on_one_connection() -> None:
+    text = with_connection_name("", "a1b2c3d4", "127.0.0.1", "  Viper  RNMC ")
+    text = with_connection_name(text, "e5f6a7b8", "127.0.0.1", "Power meter")
+    text = with_connection_name(text, "a1b2c3d4", "192.168.1.20", "evcc")
+    assert parse_connection_names(text) == {
+        "a1b2c3d4": {"127.0.0.1": "Viper RNMC", "192.168.1.20": "evcc"},
+        "e5f6a7b8": {"127.0.0.1": "Power meter"},
+    }
+    emptied = with_connection_name(text, "e5f6a7b8", "127.0.0.1", "")
+    assert parse_connection_names(emptied) == {
+        "a1b2c3d4": {"127.0.0.1": "Viper RNMC", "192.168.1.20": "evcc"}
+    }
+    # the names of a connection that is gone are dropped
+    kept = with_connection_name(text, "a1b2c3d4", "::1", "HA", keep={"a1b2c3d4"})
+    assert set(parse_connection_names(kept)) == {"a1b2c3d4"}
+    assert parse_connection_names(without_host(text, "127.0.0.1")) == {
+        "a1b2c3d4": {"192.168.1.20": "evcc"}
+    }
+    assert named_hosts({"10.0.0.1": "x"}, parse_connection_names(text)) == {
+        "10.0.0.1",
+        "127.0.0.1",
+        "192.168.1.20",
+    }
+    for wrong in ("a1b2c3d4 127.0.0.1", "a1b2c3d4 evcc 127.0.0.1", "a/b 127.0.0.1 x"):
+        with pytest.raises(ValueError):
+            parse_connection_names(wrong)
+    with pytest.raises(ValueError):
+        with_connection_name("", "a1b2c3d4", "127.0.0.1", "a # b")

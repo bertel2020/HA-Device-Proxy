@@ -14,7 +14,7 @@ import socket
 from dataclasses import asdict, dataclass, field, fields, replace
 from typing import Any
 
-from .clients import parse_names
+from .clients import parse_connection_names, parse_names
 from .i18n import LANGUAGES
 from .modbus_entities import parse_entities
 from .onewire_bus import parse_names as parse_onewire_names
@@ -713,6 +713,9 @@ class Settings:
     # names for client addresses ("192.168.1.20 evcc" per line), and a notification when a
     # host connects that was never seen before
     client_names: str = ""
+    # names on one connection only ("a1b2c3d4 127.0.0.1 evcc" per line: connection id,
+    # address, name), before those of client_names
+    connection_client_names: str = ""
     notify_new_clients: bool = True
     # names for EnOcean sender IDs ("FE-E9-12-34 Kitchen switch" per line), for all gateways
     sender_names: str = ""
@@ -793,6 +796,10 @@ class Settings:
             parse_names(settings.client_names)
         except ValueError as err:
             e["client_names"] = str(err)
+        try:
+            parse_connection_names(settings.connection_client_names)
+        except ValueError as err:
+            e["connection_client_names"] = str(err)
         try:
             parse_sender_names(settings.sender_names)
         except ValueError as err:

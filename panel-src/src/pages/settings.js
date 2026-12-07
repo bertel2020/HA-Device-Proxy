@@ -287,10 +287,10 @@ export class SettingsPage extends Page {
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
 
-  /** A name field: saved when it is left. */
-  async _nameClient(host, field, before) {
+  /** A name field: saved when it is left; with a connection, the name on that one only. */
+  async _nameClient(host, field, before, connection = undefined) {
     try {
-      await api("api/clients/name", { method: "POST", body: { host, name: field.value } });
+      await api("api/clients/name", { method: "POST", body: { host, name: field.value, ...(connection ? { connection } : {}) } });
       this.toast(t("saved"));
       this.refresh();
     } catch (err) {
@@ -301,6 +301,14 @@ export class SettingsPage extends Page {
 
   _nameField(host, name, placeholder) {
     return html`<label class="fld"><span class="lbl">${t("clientNamePlaceholder")}</span><input class="inp" data-name=${host} maxlength="40" .value=${name} placeholder=${placeholder} aria-label=${t("clientNameFor", { h: host })} @change=${(e) => this._nameClient(host, e.target, name)} @keydown=${(e) => { if (e.key === "Enter") e.target.blur(); }}></label>`;
+  }
+
+  /** A name on one connection only, before the one for all; empty: the one for all applies. */
+  _connectionNameFields(r, placeholder) {
+    if (!r.connections?.length) return "";
+    return html`<div style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px"><span class="hint" style="flex-basis:100%">${t("clientNamesHereHint")}</span>
+      ${r.connections.map((c) => html`<label class="fld"><span class="lbl">${t("clientNameOn", { c: c.name })}</span><input class="inp" maxlength="40" .value=${c.client_name} placeholder=${placeholder}
+        aria-label=${t("clientNameOnFor", { h: r.host, c: c.name })} @change=${(e) => this._nameClient(r.host, e.target, c.client_name, c.id)} @keydown=${(e) => { if (e.key === "Enter") e.target.blur(); }}></label>`)}</div>`;
   }
 
   _checkIds = async () => {
@@ -389,6 +397,7 @@ export class SettingsPage extends Page {
         <span class="cl-chev ${open ? "open" : ""}">${icon("chevron", 18)}</span></button>
       ${open ? html`<div class="cl-more">
         ${this._nameField(r.host, r.name, auto || t("clientNamePlaceholder"))}
+        ${this._connectionNameFields(r, r.name || auto || t("clientNamePlaceholder"))}
         ${r.auto ? html`<span class="hint" style="align-self:center">${t("clientAutoHint")}</span>` : html`<span class="cl-acts">
           <button class="btn btn-d" @click=${() => this._blockClient(r.host)}>${t("newClientBlock")}</button>
           ${r.connected ? "" : html`<button class="btn btn-g" @click=${() => this._forgetClient(r.host)}>${t("clientForget")}</button>`}</span>`}

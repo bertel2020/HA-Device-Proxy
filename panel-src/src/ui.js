@@ -1,7 +1,7 @@
 // Small helpers shared by the pages: formats, icons, the switch, copying, confirming.
 import { html, nothing, svg } from "lit";
 import { api } from "./api.js";
-import { autoClientName, clientHost, clientName, lang, ownClientName, t } from "./i18n.js";
+import { autoClientName, clientHost, clientName, connectionClientName, lang, ownClientName, t } from "./i18n.js";
 
 export const logo = (size = 36) => html`<svg width=${size} height=${size} viewBox="0 0 128 128" aria-hidden="true" style="flex:none">
   <rect width="128" height="128" rx="28" fill="#0A6AA8"></rect>
@@ -382,10 +382,10 @@ export function trapTab(e, box) {
 }
 
 /** Asks for a text in the page: the text, or false when cancelled. */
-export function textDialog(host, message, confirmLabel, text, hintText = "") {
+export function textDialog(host, message, confirmLabel, text, hintText = "", choice = undefined) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dp-confirm");
-    Object.assign(dialog, { message, confirmLabel, text, hintText });
+    Object.assign(dialog, { message, confirmLabel, text, hintText, choice });
     dialog.addEventListener("done", (e) => { dialog.remove(); resolve(e.detail); });
     (host.shadowRoot || document.body).appendChild(dialog);
   });
@@ -393,16 +393,25 @@ export function textDialog(host, message, confirmLabel, text, hintText = "") {
 
 /** A confirm dialog in the page (window.confirm is blocked in some frames). */
 /** The name of a client in a list and the pencil that changes it. */
-export function clientLabel(page, address) {
-  const name = clientName(address);
+export function clientLabel(page, address, connection = "") {
+  const name = clientName(address, connection);
   const rename = async (e) => {
     e.preventDefault();
     e.stopPropagation();
     const host = clientHost(address);
-    const text = await textDialog(page, t("clientRename", { h: host }), t("save"), ownClientName(address), autoClientName(address));
-    if (text === false) return;
+    const own = connectionClientName(address, connection), all = ownClientName(address);
+    // on a connection: its own name or the one for all (Home Assistant's integrations share an address)
+    const choice = connection ? { label: t("clientNameHere"), checked: !!own, texts: [all, own] } : undefined;
+    const answer = await textDialog(page, t("clientRename", { h: host }), t("save"), connection ? (own || all) : all, autoClientName(address), choice);
+    if (answer === false) return;
+    const save = (body) => api("api/clients/name", { method: "POST", body: { host, ...body } });
     try {
-      await api("api/clients/name", { method: "POST", body: { host, name: text } });
+      if (!choice) await save({ name: answer });
+      else if (answer.checked) await save({ name: answer.text, connection });
+      else {
+        await save({ name: answer.text });
+        if (own) await save({ name: "", connection }); // the name for all applies here again
+      }
       page.refresh();
     } catch (err) { page.toast(`${t("error")}: ${err.message}`); }
   };

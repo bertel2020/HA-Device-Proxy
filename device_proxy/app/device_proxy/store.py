@@ -19,9 +19,11 @@ PATH = Path("/data/config.json")
 KEEP_VERSIONS = 25
 SECRET_SETTINGS = {"mqtt_user", "mqtt_password"}  # the history names them, never the value
 # their text names people and rooms: the history says that they changed, not to what
-PRIVATE_SETTINGS = frozenset({"client_names", "sender_names", "onewire_names"})
+PRIVATE_SETTINGS = frozenset(
+    {"client_names", "connection_client_names", "sender_names", "onewire_names"}
+)
 # changes that touch no connection: no version in the history, no "last change" to go back from
-QUIET_SETTINGS = frozenset({"client_names", "notify_new_clients"})
+QUIET_SETTINGS = frozenset({"client_names", "connection_client_names", "notify_new_clients"})
 # how the panel shows things: no change at all for the history and the events, kept on a restore
 VIEW_SETTINGS = frozenset({"kind_order"})
 PASSWORD_KEPT = "••••••••"  # the browser gets this for a set password; sent back: unchanged

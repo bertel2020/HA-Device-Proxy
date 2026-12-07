@@ -734,6 +734,11 @@ pencil next to a client does the same. The name shows next to the address in the
 in the events. This host is called Home Assistant by itself, addresses in the Supervisor network
 App; a name of your own goes first.
 
+A name can also hold on one connection only, for example when several integrations of Home
+Assistant come from the same address: the pencil on a connection's page offers **Only on this
+connection**, and an opened client in **Settings → Clients** lists such names to change or
+remove them. Such a name goes before the one for all connections; left empty, that one applies again.
+
 Below it is the computer's history: a timeline per connection over 7 days or 24 hours and the recent
 connections with duration and data. Short visits close together, from a polling client or when the
 connection keeps dropping, are summed up in one row and marked yellow. Refused attempts (red) exist

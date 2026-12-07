@@ -88,13 +88,22 @@ export function eventText(event) {
 }
 
 // the names given to client addresses (Settings → Clients): "192.168.1.20 evcc" per line
+// and those on one connection only: "a1b2c3d4 127.0.0.1 evcc" per line, before the others
 let clientNames = new Map();
+let connectionNames = new Map();
 let ownClient = "";
 
-export function setClientNames(text = "", own = "") {
+const nameLines = (text = "") => text.split("\n").map((l) => l.split("#")[0].trim()).filter(Boolean)
+  .map((l) => { const i = l.indexOf(" "); return i < 0 ? ["", ""] : [l.slice(0, i), l.slice(i + 1).trim()]; }).filter(([h, n]) => h && n);
+
+export function setClientNames(text = "", own = "", perConnection = "") {
   ownClient = own || "";
-  clientNames = new Map(text.split("\n").map((l) => l.split("#")[0].trim()).filter(Boolean)
-    .map((l) => { const i = l.indexOf(" "); return [l.slice(0, i), l.slice(i + 1).trim()]; }).filter(([h, n]) => h && n));
+  clientNames = new Map(nameLines(text));
+  connectionNames = new Map();
+  for (const [connection, rest] of nameLines(perConnection)) {
+    const [[host, name] = []] = nameLines(rest);
+    if (host) connectionNames.set(`${connection} ${host}`, name);
+  }
 }
 
 /** The host of a client "192.168.1.20:50114" or "[fe80::1]:50114". */
@@ -109,17 +118,22 @@ export function autoClientName(address = "") {
   return /^172\.30\.3[23]\./.test(host) || host.startsWith("fd0c:ac1e:2100:") ? "App" : "";
 }
 
-/** The name given to a client, "" when it has none of its own. */
-export const ownClientName = (address = "") => clientNames.get(clientHost(address)) || "";
+/** The name given to a client on this connection only, "" when it has none there. */
+export const connectionClientName = (address = "", connection = "") =>
+  (connection && connectionNames.get(`${connection} ${clientHost(address)}`)) || "";
 
-/** The name of a client "192.168.1.20:50114" or "[fe80::1]:50114", "" when it has none. */
-export function clientName(address = "") {
-  return ownClientName(address) || autoClientName(address);
+/** The name given to a client (on this connection, else for all), "" when it has none of its own. */
+export const ownClientName = (address = "", connection = "") =>
+  connectionClientName(address, connection) || clientNames.get(clientHost(address)) || "";
+
+/** The name of a client "192.168.1.20:50114" or "[fe80::1]:50114" (on a connection, its id), "" when it has none. */
+export function clientName(address = "", connection = "") {
+  return ownClientName(address, connection) || autoClientName(address);
 }
 
 function rawEventText(event) {
   const p = event.params || {};
-  return [p.address, p.host, p.only, p.peer].reduce((text, who) => named(text, who), templatedText(event));
+  return [p.address, p.host, p.only, p.peer].reduce((text, who) => named(text, who, event.connection), templatedText(event));
 }
 
 function templatedText(event) {
@@ -144,9 +158,9 @@ function templatedText(event) {
   return fill(template, params);
 }
 
-function named(text, address) {
+function named(text, address, connection) {
   if (typeof address !== "string") return text; // a tool's write has a register number here
-  const name = clientName(address);
+  const name = clientName(address, connection || "");
   return name && address ? text.replace(address, `${address} (${name})`) : text;
 }
 

@@ -238,7 +238,7 @@ export class DeviceProxyApp extends LitElement {
         this._loadHistory();
       }
       this._boot = state.boot;
-      setClientNames(state.settings.client_names, state.lan_ip);
+      setClientNames(state.settings.client_names, state.lan_ip, state.settings.connection_client_names);
       this.state = state;
       if (events.length) {
         this._seq = events[events.length - 1].seq;
@@ -329,7 +329,9 @@ export class Page extends LitElement {
 }
 
 export class DeviceProxyConfirm extends LitElement {
-  static properties = { message: {}, confirmLabel: {}, text: {}, hintText: {} };
+  // choice: a check box below the field, { label, checked, texts: [unchecked, checked] }: the
+  // field shows the text that belongs to it, the answer is { text, checked }
+  static properties = { message: {}, confirmLabel: {}, text: {}, hintText: {}, choice: { attribute: false } };
 
   static styles = [tokens, base, css`
     .back { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
@@ -342,6 +344,18 @@ export class DeviceProxyConfirm extends LitElement {
     (this.renderRoot.querySelector("input") || this.renderRoot.querySelector(".btn-g")).focus();
   }
 
+  _answer() {
+    const text = this.renderRoot.querySelector("input.inp").value;
+    return this.choice ? { text, checked: this.choice.checked } : text;
+  }
+
+  _choose(checked) {
+    const field = this.renderRoot.querySelector("input.inp");
+    // what was typed stays; an unchanged field follows the box
+    if (field.value === this.choice.texts[this.choice.checked ? 1 : 0]) field.value = this.choice.texts[checked ? 1 : 0];
+    this.choice = { ...this.choice, checked };
+  }
+
   _done(value) {
     this._before?.focus?.();
     this.dispatchEvent(new CustomEvent("done", { detail: value }));
@@ -352,9 +366,10 @@ export class DeviceProxyConfirm extends LitElement {
       <div class="box" role="alertdialog" aria-modal="true" aria-label=${t("confirm")}>
         <p style="white-space:pre-line">${this.message}</p>
         ${this.text === undefined ? "" : html`<input class="inp" maxlength="40" aria-label=${this.message} .value=${this.text} placeholder=${this.hintText || ""}
-          @keydown=${(e) => { if (e.key === "Enter") this._done(e.target.value); }}>`}
+          @keydown=${(e) => { if (e.key === "Enter") this._done(this._answer()); }}>`}
+        ${this.choice ? html`<label class="chk"><input type="checkbox" .checked=${this.choice.checked} @change=${(e) => this._choose(e.target.checked)}><span>${this.choice.label}</span></label>` : ""}
         <div class="actions"><button class="btn btn-g" @click=${() => this._done(false)}>${t("cancel")}</button>
-          <button class="btn btn-p" @click=${() => this._done(this.text === undefined ? true : this.renderRoot.querySelector("input").value)}>${this.confirmLabel}</button></div>
+          <button class="btn btn-p" @click=${() => this._done(this.text === undefined ? true : this._answer())}>${this.confirmLabel}</button></div>
       </div></div>`;
   }
 }

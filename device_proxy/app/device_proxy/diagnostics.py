@@ -118,6 +118,8 @@ def build(
     for settings in (config["settings"], snapshot["settings"]):
         if settings.get("client_names"):
             settings["client_names"] = "***"  # addresses and personal names
+        if settings.get("connection_client_names"):
+            settings["connection_client_names"] = "***"
         if settings.get("sender_names"):
             settings["sender_names"] = "***"  # the rooms of a home
         if settings.get("onewire_names"):

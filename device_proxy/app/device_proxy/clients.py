@@ -15,8 +15,9 @@ import ipaddress
 import json
 import logging
 import os
+import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -73,18 +74,80 @@ def parse_names(text: str) -> dict[str, str]:
     return names
 
 
-def with_name(text: str, host: str, name: str) -> str:
-    """The names (client_names) with this host's name set, or removed when name is empty."""
+def _checked(name: str) -> str:
     name = " ".join(name.split())
     if "#" in name:
         raise ValueError("a name without #")
     if len(name) > NAME_LENGTH:
         raise ValueError(f"a name of at most {NAME_LENGTH} characters")
+    return name
+
+
+def with_name(text: str, host: str, name: str) -> str:
+    """The names (client_names) with this host's name set, or removed when name is empty."""
+    name = _checked(name)
     names = parse_names(text)
     names.pop(host, None)
     if name:
         names[host] = name
     return "\n".join(f"{h} {n}" for h, n in names.items())
+
+
+def parse_connection_names(text: str) -> dict[str, dict[str, str]]:
+    """ "a1b2c3d4 127.0.0.1 evcc" per line (connection id, address, name) → {"a1b2c3d4":
+    {"127.0.0.1": "evcc"}}: a name on one connection only, before the name for all of them
+    (Home Assistant's integrations all come from the same address); raises ValueError."""
+    names: dict[str, dict[str, str]] = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        connection, _, rest = line.partition(" ")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", connection):
+            raise ValueError(f"line {number}: a connection first, then the address and the name")
+        host, _, name = rest.strip().partition(" ")
+        try:
+            host = str(ipaddress.ip_address(host))
+        except ValueError:
+            raise ValueError(f"line {number}: an IP address after the connection") from None
+        if not name.strip():
+            raise ValueError(f"line {number}: a name after the address")
+        names.setdefault(connection, {})[host] = name.strip()
+    return names
+
+
+def with_connection_name(
+    text: str, connection: str, host: str, name: str, keep: set[str] | None = None
+) -> str:
+    """The names on single connections (connection_client_names) with this host's name on this
+    connection set, or removed when name is empty; with keep, the names of connections that
+    are gone are dropped."""
+    name = _checked(name)
+    names = parse_connection_names(text)
+    names.setdefault(connection, {}).pop(host, None)
+    if name:
+        names[connection][host] = name
+    return "\n".join(
+        f"{c} {h} {n}"
+        for c, hosts in names.items()
+        if keep is None or c in keep
+        for h, n in hosts.items()
+    )
+
+
+def without_host(text: str, host: str) -> str:
+    """The names on single connections without any of this host."""
+    return "\n".join(
+        f"{c} {h} {n}"
+        for c, hosts in parse_connection_names(text).items()
+        for h, n in hosts.items()
+        if h != host
+    )
+
+
+def named_hosts(names: dict[str, str], connection_names: dict[str, dict[str, str]]) -> set[str]:
+    """The hosts with a name, for all connections or for one."""
+    return {*names, *(h for hosts in connection_names.values() for h in hosts)}
 
 
 def local_kind(host: str, own: str | None = None) -> str | None:
@@ -180,7 +243,7 @@ class KnownClients:
         return True
 
     def seen(
-        self, address: str, connection: str, names: dict[str, str], own: str | None = None
+        self, address: str, connection: str, names: Collection[str], own: str | None = None
     ) -> bool:
         """A client connected: True when its host is new (and was not new before)."""
         host = plain_host(host_of(address))
@@ -224,7 +287,7 @@ class KnownClients:
         self._save()
         return True
 
-    def named(self, names: dict[str, str]) -> None:
+    def named(self, names: Collection[str]) -> None:
         """A name makes a new host known."""
         for host in [h for h in self.new if h in names]:
             self.acknowledge(host)
