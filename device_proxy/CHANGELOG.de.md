@@ -16,6 +16,10 @@
 
 - **Client-Namen pro Verbindung** ([#20](https://github.com/bertel2020/HA-Device-Proxy/issues/20)): Ein Client kann jetzt einen Namen nur auf einer Verbindung bekommen, etwa wenn mehrere Integrationen von Home Assistant von derselben Adresse (127.0.0.1) kommen. Auf der Seite einer Verbindung bietet der Stift neben einem Client **Nur auf dieser Verbindung**; unter **Einstellungen → Clients** listet ein geöffneter Client diese Namen, zum Ändern oder Entfernen. Der Name für alle Verbindungen bleibt die Vorgabe, bestehende Namen gelten weiter.
 
+### Geändert
+
+- **ser2net 4.6.10 und gensio 3.0.5** ([#21](https://github.com/bertel2020/HA-Device-Proxy/issues/21), [#22](https://github.com/bertel2020/HA-Device-Proxy/issues/22)): Beide Releases beheben mehrere Sicherheitslücken; die Entwickler empfehlen das Update dringend.
+
 ## 1.16.1 - 2026-12-01
 
 ### Behoben
