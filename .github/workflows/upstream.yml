@@ -1,10 +1,11 @@
 name: New gensio or ser2net release
 
 # gensio and ser2net are pinned with checksums in device_proxy/Dockerfile; this opens an issue
-# when a newer release is out, so updates are not missed.
+# when a newer release is out, so updates are not missed. Daily, since their releases are often
+# security fixes; the issue carries the release notes and the lines for the Dockerfile.
 on:
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,12 +24,31 @@ jobs:
           for project in gensio ser2net; do
             name=$(echo "$project" | tr a-z A-Z)
             pinned=$(sed -n "s/^ARG ${name}_VERSION=//p" device_proxy/Dockerfile)
-            latest=$(gh api "repos/cminyard/$project/releases/latest" --jq .tag_name | sed 's/^v//')
+            gh api "repos/cminyard/$project/releases/latest" > release.json
+            latest=$(jq -r .tag_name release.json | sed 's/^v//')
             echo "$project: pinned $pinned, latest $latest"
             if [ -n "$latest" ] && [ "$latest" != "$pinned" ]; then
               title="$project $latest is out (pinned: $pinned)"
               if [ -z "$(gh issue list --state open --search "$title in:title" --json number --jq '.[].number')" ]; then
-                gh issue create --title "$title" --body "Update ${name}_VERSION and ${name}_SHA256 in device_proxy/Dockerfile: https://github.com/cminyard/$project/releases/tag/v$latest"
+                url="https://github.com/cminyard/$project/releases/download/v$latest/$project-$latest.tar.gz"
+                if curl -fsSL --retry 5 --retry-delay 30 -o release.tar.gz "$url"; then
+                  sha=$(sha256sum release.tar.gz | cut -d' ' -f1)
+                else
+                  sha="(download failed: $url)"
+                fi
+                {
+                  echo "Update in device_proxy/Dockerfile:"
+                  echo
+                  echo '```dockerfile'
+                  echo "ARG ${name}_VERSION=$latest"
+                  echo "ARG ${name}_SHA256=$sha"
+                  echo '```'
+                  echo
+                  echo "Release notes of [$project $latest](https://github.com/cminyard/$project/releases/tag/v$latest):"
+                  echo
+                  jq -r '.body // "(none)"' release.json | tr -d '\r' | sed 's/^/> /'
+                } > body.md
+                gh issue create --title "$title" --body-file body.md
               fi
             fi
           done
