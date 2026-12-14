@@ -49,7 +49,7 @@ const evalJs = async (expression) => (await send("Runtime.evaluate", { expressio
 const FIND = `const f=(r,fn)=>{for(const e of r.querySelectorAll('*')){if(fn(e))return e;if(e.shadowRoot){const x=f(e.shadowRoot,fn);if(x)return x}}};`;
 // the status as it would look on a running system
 const PATCH = `(() => { const orig = window.fetch.bind(window); window.fetch = async (u, o) => { const r = await orig(u, o);
-  if (String(u).includes("api/state")) { const d = await r.clone().json(); d.version = "${VERSION}"; d.ser2net_running = true; d.ser2net_version = "4.6.10";
+  if (String(u).includes("api/state")) { const d = await r.clone().json(); d.version = "${VERSION}"; d.ser2net_running = true; d.ser2net_version = "4.6.11";
     return new Response(JSON.stringify(d), { status: 200, headers: { "content-type": "application/json" } }); } return r; }; })();`;
 
 const state = await (await fetch(BASE + "api/state")).json();

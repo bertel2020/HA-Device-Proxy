@@ -10,6 +10,12 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
+## Unreleased
+
+### Changed
+
+- **ser2net 4.6.11** ([#23](https://github.com/bertel2020/HA-Device-Proxy/issues/23)): fixes a security defect (a possible buffer overflow in ser2net's control interface, which in Device Proxy only the app itself can reach, over a local socket).
+
 ## 1.17.0 - 2026-12-12
 
 ### New
