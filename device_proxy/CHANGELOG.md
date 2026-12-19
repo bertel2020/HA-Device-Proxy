@@ -10,6 +10,12 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
+## Unreleased
+
+### New
+
+- **Missing device, power cycle:** a connection with a power switch and "restart when no data" now also cycles the power once when its device stays gone for the minutes without data (the message "Device missing"). Before, only the notification came, because a stick that dropped off the bus never opens and so never counts as quiet. It is counted anew when the device is back.
+
 ## 1.17.1 - 2026-12-16
 
 ### Changed

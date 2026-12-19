@@ -438,6 +438,47 @@ async def test_power_cycle_follows_the_automatic_restarts_once(tmp_path: Path) -
     assert calls == ([False] * AUTO_RESTART_MAX + [True]) * 2
 
 
+async def test_missing_device_gets_one_power_cycle(tmp_path: Path) -> None:
+    c = Connection(
+        "Stick",
+        "/dev/ttyUSB0",
+        3333,
+        id="0000000a",
+        silence_minutes=1,
+        silence_restart="restart",
+        power_switch="switch.hub",
+    )
+    no_switch = Connection(
+        "Meter", "/dev/ttyUSB1", 3334, id="0000000b", silence_minutes=1, silence_restart="restart"
+    )
+    controller = _controller(tmp_path, c, no_switch)
+    controller.present = {c.id: False, no_switch.id: False}
+    calls: list[tuple[str, bool]] = []
+
+    async def restart(
+        connection_id: str, source: str, *, usb: bool = False, power: bool = False
+    ) -> dict[str, object]:
+        assert source == "auto"
+        calls.append((connection_id, power))
+        return {}
+
+    controller.restart_connection = restart  # type: ignore[method-assign]
+    now = 1000.0
+    await controller._silence_tick(now)
+    await controller._silence_tick(now + 30)  # gone for less than a minute
+    assert calls == []
+    for now in (1061.0, 1200.0, 2000.0):  # once, however long it stays away
+        await controller._silence_tick(now)
+    assert calls == [(c.id, True)]  # no switch, no cycle
+
+    controller.present[c.id] = True  # back: counted anew
+    await controller._silence_tick(2100.0)
+    controller.present[c.id] = False
+    await controller._silence_tick(2200.0)
+    await controller._silence_tick(2261.0)
+    assert calls == [(c.id, True)] * 2
+
+
 def test_power_switch_is_checked_and_needs_no_proxy_restart() -> None:
     from device_proxy.modbus import restart_key
 

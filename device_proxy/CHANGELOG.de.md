@@ -10,6 +10,12 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Neu
+
+- **Gerät fehlt, Strom schalten:** Eine Verbindung mit Stromschalter und „Neustart bei fehlenden Daten“ schaltet jetzt auch einmal den Strom, wenn ihr Gerät so lange fehlt, wie die Minuten ohne Daten betragen (Meldung „Gerät fehlt“). Bisher kam nur die Benachrichtigung, denn ein Stick, der vom Bus gefallen ist, wird nie geöffnet und gilt deshalb nie als still. Kommt das Gerät zurück, zählt es von neuem.
+
 ## 1.17.1 - 2026-12-16
 
 ### Geändert

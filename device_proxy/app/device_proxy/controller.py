@@ -233,6 +233,7 @@ class Controller:
         self._paused: set[str] = set()  # connections a tool or a restart has taken over
         # automatic restarts without data: connection id → [last restart, count, gave up]
         self._auto: dict[str, list[Any]] = {}
+        self._missing_cycled: set[str] = set()  # power cycled for a missing device, once
         self.proxies: dict[str, AppProxy] = {}  # connection id → running proxy
         self._proxy_tasks: dict[str, asyncio.Task[None]] = {}
         self._proxy_failed: dict[str, float] = {}  # connection id → when its proxy ended
@@ -1663,8 +1664,11 @@ class Controller:
         for c in self.active:
             if not (c.enabled and c.silence_minutes and c.silence_restart):
                 self._auto.pop(c.id, None)
+                self._missing_cycled.discard(c.id)
                 continue
             if c.id in self._paused:
+                continue
+            if await self._missing_power_cycle(c, now):
                 continue
             port = self.status.get(c.alias)
             quiet = self._quiet_since(c, bool(port and port.clients), now)
@@ -1700,6 +1704,27 @@ class Controller:
                 await self.restart_connection(c.id, "auto", usb=c.silence_restart == "usb")
             except ValueError as err:
                 self._auto_restart_failed(c, err)
+
+    async def _missing_power_cycle(self, c: Connection, now: float) -> bool:
+        """A device of this host that stays gone for the minutes without data: the power is
+        cycled once, if the connection has a switch for that (a stick that dropped off the
+        bus never opens, so the silence check below would not see it). True while missing."""
+        missing = c.uses_device and self.present.get(c.id) is False
+        since = self._lasting(c.id, "missing", missing, now)
+        if since is None:
+            self._missing_cycled.discard(c.id)
+            return False
+        if (
+            c.power_switch
+            and c.id not in self._missing_cycled
+            and now - since >= c.silence_minutes * 60
+        ):
+            self._missing_cycled.add(c.id)
+            try:
+                await self.restart_connection(c.id, "auto", power=True)
+            except ValueError as err:
+                self._auto_restart_failed(c, err)
+        return True
 
     def _auto_restart_failed(self, c: Connection, err: Exception) -> None:
         _LOGGER.warning("Automatic restart of %s failed: %s", c.name, err)
