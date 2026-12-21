@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import diagnostics, exchanges, ha_registry, http_view, pcap, traceview, zwave
+from . import compare, diagnostics, exchanges, ha_registry, http_view, pcap, traceview, zwave
 from .clients import (
     named_hosts,
     parse_connection_names,
@@ -223,6 +223,7 @@ class WebServer:
         self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/incident", self.incident)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/view", self.trace_view)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/pcap", self.trace_pcap)
+        self._route("GET", r"api/trace/(?P<name>[^/]+)/compare", self.trace_compare)
         self._route("POST", r"api/trace/(?P<name>[^/]+)/replay", self.start_replay)
         self._route("DELETE", r"api/replay", self.stop_replay)
         self._route("GET", r"api/trace/(?P<name>[^/]+)", self.trace_file)
@@ -924,6 +925,18 @@ class WebServer:
             "application/vnd.tcpdump.pcap",
             {"Content-Disposition": f'attachment; filename="{name}"'},
         )
+
+    async def trace_compare(self, request: Request) -> Response:
+        """What is different in this Modbus recording compared with another one."""
+        paths = [
+            self._trace_path(n) for n in (request.query.get("with", ""), request.params["name"])
+        ]
+        if any(".log" not in p.name for p in paths):
+            raise HttpError(400, "not a recording")
+        before, now = [await self._exchanges(p) for p in paths]
+        if not before or not now:
+            raise HttpError(409, "no Modbus request in one of the files")
+        return ok(await asyncio.to_thread(compare.compare, before, now))
 
     async def start_replay(self, request: Request) -> Response:
         """A Modbus recording answers as the device, on a port of its own."""

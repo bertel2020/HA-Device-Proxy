@@ -8,7 +8,7 @@ import { dirLabel, icon } from "../ui.js";
 const EMPTY = { q: "", kind: "", client: "", unit: "", faults: false };
 
 export class TraceFilePage extends Page {
-  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true }, port: { state: true }, faults: { state: true } };
+  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true }, port: { state: true }, faults: { state: true }, other: { state: true }, diff: { state: true } };
 
   static styles = [...Page.styles, css`
     .filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
@@ -42,6 +42,8 @@ export class TraceFilePage extends Page {
     this.failed = "";
     this.port = 1502;
     this.faults = true;
+    this.other = "";
+    this.diff = null;
   }
 
   disconnectedCallback() {
@@ -50,7 +52,7 @@ export class TraceFilePage extends Page {
   }
 
   willUpdate(changed) {
-    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this._load(); }
+    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this.other = ""; this.diff = null; this._load(); }
   }
 
   /** start: the first entry of the page among the matching ones; without it the server picks. */
@@ -105,6 +107,39 @@ export class TraceFilePage extends Page {
     </section>`;
   }
 
+  async _compare(other) {
+    this.other = other;
+    this.diff = null;
+    if (!other) return;
+    try {
+      const diff = await api(`api/trace/${encodeURIComponent(this.file)}/compare?with=${encodeURIComponent(other)}`);
+      if (this.other === other) this.diff = diff;
+    } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
+  }
+
+  _compareCard() {
+    // the files of this connection first, the newest first
+    const files = this.state.trace_files.filter((f) => f.name.includes(".log") && f.name !== this.file)
+      .sort((a, b) => (b.connection === this.connectionId) - (a.connection === this.connectionId) || b.modified - a.modified);
+    const d = this.diff;
+    const numbers = (key, s) => t(key, { asked: s.asked, silent: s.silent, exc: Object.values(s.exceptions).reduce((a, b) => a + b, 0), ms: s.ms ?? "–" });
+    return html`<section class="card" aria-labelledby="t-compare">
+      <div><h2 id="t-compare">${t("cmTitle")}</h2><p class="hint" style="margin:4px 0 0">${t("cmHint")}</p></div>
+      <label class="fld"><span class="lbl">${t("cmWith")}</span>
+        <select class="inp" @change=${(e) => this._compare(e.target.value)}><option value="" .selected=${!this.other}>${t("cmChoose")}</option>
+          ${files.map((f) => html`<option value=${f.name} .selected=${this.other === f.name}>${f.name}</option>`)}</select></label>
+      ${!d ? "" : html`<p class="hint" style="margin:0">${t("cmBefore")}: ${numbers("cmTotal", d.before)}<br>${t("cmNow")}: ${numbers("cmTotal", d.now)}</p>
+        ${d.rows.length ? html`<div class="scroll"><table class="cards wide" style="min-width:640px"><thead><tr><th>${t("cmReq")}</th><th>${t("cmDiff")}</th><th>${t("cmBefore")}</th><th>${t("cmNow")}</th></tr></thead>
+          <tbody>${d.rows.map((r) => html`<tr><td class="mono" style="overflow-wrap:anywhere">${r.request}</td>
+            <td data-l=${t("cmDiff")}><span class="chips">${r.what.map((w) => html`<span class="chip ${w === "silent" || w === "exception" ? "bad" : w === "values" ? "info" : "warn"}">${t(`cm_${w}`)}</span>`)}</span>
+              ${r.values.length ? html`<div class="hint mono">${r.values.map(([a, x, y]) => html`<div>@${a}: ${x} → ${y}</div>`)}${r.more ? html`<div>+${r.more}</div>` : ""}</div>` : ""}</td>
+            <td data-l=${t("cmBefore")}>${r.before ? numbers("cmSide", r.before) : "–"}</td>
+            <td data-l=${t("cmNow")}>${r.now ? numbers("cmSide", r.now) : "–"}</td></tr>`)}</tbody></table></div>
+          <p class="hint" style="margin:0">${t("cmSame", { n: d.same })}${d.cut ? html` · ${t("cmMore", { n: d.cut })}` : ""}</p>`
+          : html`<p style="margin:0">${t("cmNone", { n: d.same })}</p>`}`}
+    </section>`;
+  }
+
   _row(e, kind) {
     const time = html`<td class="fit" style="color:#8f9ba8" title=${e.stamp}>${e.stamp.slice(11)}</td>`;
     if (e.kind === "rx" || e.kind === "tx") {
@@ -132,7 +167,7 @@ export class TraceFilePage extends Page {
           <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
           ${kind === "modbus" || kind === "tcp" ? html`<a class="btn btn-g" href=${url(`api/trace/${encodeURIComponent(this.file)}/pcap`)} download title=${t("tfPcapHint")}>${t("tfPcap")}</a>` : ""}
           <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
-      ${kind === "modbus" || (!connection && d?.units.length) ? this._replayCard() : ""}
+      ${kind === "modbus" || (!connection && d?.units.length) ? [this._replayCard(), this._compareCard()] : ""}
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${t("tfSearch")}</span>
           <input class="inp" type="search" maxlength="100" placeholder=${t("tfSearchHint")} .value=${f.q} @input=${(e) => this._set({ q: e.target.value }, true)}></label>

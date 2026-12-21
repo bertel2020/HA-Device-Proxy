@@ -754,6 +754,14 @@ hardware, or try a program while the real device runs on. Nothing reaches a devi
 - Who may connect is who may connect by the settings. Only one playback runs at a time, and it
   ends by itself after an hour.
 
+### Comparing two recordings
+
+"It worked yesterday": in the view of a Modbus recording, choose another file under
+**Compare**, best one from a day when everything worked. Each request (unit and content) is
+compared, the weightiest first: missing answers, new exceptions, requests that are new or no
+longer made, slower answers (more than twice as long and at least 20 ms more) and other values,
+with address, old and new value.
+
 ## Tools for smart meters
 
 On a connection's details:

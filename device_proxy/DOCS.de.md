@@ -803,6 +803,14 @@ weiterläuft. An ein Gerät geht dabei nichts.
 - Verbinden darf, wer nach den Einstellungen verbinden darf. Es läuft immer nur eines, und
   nach einer Stunde endet es von selbst.
 
+### Zwei Aufzeichnungen vergleichen
+
+„Gestern ging es, heute nicht“: In der Ansicht einer Modbus-Aufzeichnung unter **Vergleichen**
+eine andere Datei wählen, am besten von einem Tag, an dem alles lief. Verglichen wird je Anfrage
+(Unit und Inhalt), das Wichtigste zuerst: fehlende Antworten, neue Exceptions, neue und nicht
+mehr gestellte Anfragen, langsamere Antworten (mehr als doppelt so lang und mindestens 20 ms
+mehr) und andere Werte, mit Adresse, altem und neuem Wert.
+
 ## Werkzeuge für Zähler
 
 In den Details einer Verbindung:
