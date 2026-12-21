@@ -173,6 +173,7 @@ device's time, the average answer time and how long its requests wait for the de
 each since it connected. A sentence below says whether the clients slow each other down: a device
 answers one request after the other and the clients take turns, so a request normally waits for at
 most one of each of the others. EnOcean and serial connections have no such queue between clients.
+The table also shows the requests of the last minute and how the device's answer times are spread (≤10 ms to over 1 s).
 
 **Settings**: port for the clients (502 by default; each connection needs its own), number
 of clients, answer timeout, further attempts, a pause after connecting (ha-modbusproxy's
@@ -695,6 +696,12 @@ Both are also buttons in Home Assistant (see below).
   serial connection's data names no client, so filtering by one shows only the lines naming it.
   Events are searched by their English text and their values. Of a file larger than 8 MB the
   last 8 MB are shown; download it for the rest.
+- **For Wireshark** (**As pcap** on a viewed Modbus file): the traffic between the app and the
+  device as Modbus TCP packets, from the address of the client that asked to a stand-in for the
+  device on port 502. RTU frames get a Modbus TCP head instead of their checksum; broken answers
+  are left out, and so are requests answered from the cache, which never reach the device. The
+  app's own requests and what was heard on a bus come from the made-up address 10.0.0.2. Like
+  the view, the export holds the last 8 MB of a larger file.
 - **Line errors** (frame, parity, overrun, break) come from the adapter's driver while the
   device is open. Rising numbers usually mean a wrong baud rate or format. Not every driver
   counts them. Once the cause is fixed, "Seen" counts them from 0 again on the page; the Home

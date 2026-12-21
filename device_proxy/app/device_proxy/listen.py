@@ -30,6 +30,7 @@ from .modbus import (
     describe,
     exception,
     is_write,
+    rtu_length,
 )
 from .modbus_entities import RegisterEntity
 from .trace import Chunk
@@ -173,6 +174,19 @@ class ListenProxy(ModbusProxy):
         super().__init__(*args, **kwargs)
         self.sniffer = BusSniffer()
         self.last_frame = 0.0
+        self._asked: tuple[int, int] | None = None  # unit and function not yet answered
+
+    def _is_request(self, frame: bytes) -> bool:
+        """For the trace: the master's request or a device's answer. Some have the same shape
+        (a write of one value, eight bytes), so what was asked last counts too."""
+        unit, function = frame[0], frame[1]
+        answer = self._asked == (unit, function & 0x7F) and rtu_length(frame[:3]) == len(frame)
+        request = not answer and (
+            (1 <= function <= 6 and len(frame) == 8)
+            or (function in (15, 16) and len(frame) >= 9 and len(frame) == 9 + frame[6])
+        )
+        self._asked = (unit, function) if request else None
+        return request
 
     async def run(self) -> None:
         try:
@@ -227,15 +241,14 @@ class ListenProxy(ModbusProxy):
             for frame in self.sniffer.feed(data):
                 self.last_frame = time.time()
                 self._up()
-                function = frame[1]
-                request = len(frame) == 8 and function in (1, 2, 3, 4)
+                request = self._is_request(frame)
                 info = describe(frame[0], frame[1:-2], request=request) + " · bus"
                 self.on_trace(Chunk(time.time(), "tx" if request else "rx", frame, info=info))
 
     async def request(self, unit: int, pdu: bytes, client: ClientInfo) -> bytes | None:
         """A client's read, answered from what was heard; nothing goes to the bus."""
         self.stats.requests += 1
-        client.requests += 1
+        client.count()
         stats = self.units.setdefault(unit, UnitStats())
         stats.requests += 1
         if is_write(pdu) or not pdu or pdu[0] not in READ_FUNCTIONS or len(pdu) != 5:

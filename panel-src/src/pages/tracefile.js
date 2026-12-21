@@ -106,6 +106,7 @@ export class TraceFilePage extends Page {
       <div class="head"><div><h1>${t("tfTitle")}</h1><p class="sub mono" style="overflow-wrap:anywhere">${this.file}${connection ? html` · ${connection.name}` : ""}</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-g" href=${back}>${t("tfBack")}</a>
           <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
+          ${kind === "modbus" ? html`<a class="btn btn-g" href=${url(`api/trace/${encodeURIComponent(this.file)}/pcap`)} download title=${t("tfPcapHint")}>${t("tfPcap")}</a>` : ""}
           <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${t("tfSearch")}</span>

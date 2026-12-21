@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import diagnostics, ha_registry, traceview
+from . import diagnostics, ha_registry, pcap, traceview
 from .clients import (
     named_hosts,
     parse_connection_names,
@@ -193,6 +193,7 @@ class WebServer:
         self._route("GET", r"api/versions/(?P<id>\d{1,15})/effects", self.restore_effects)
         self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/incident", self.incident)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/view", self.trace_view)
+        self._route("GET", r"api/trace/(?P<name>[^/]+)/pcap", self.trace_pcap)
         self._route("GET", r"api/trace/(?P<name>[^/]+)", self.trace_file)
         self._route("DELETE", r"api/trace/(?P<name>[^/]+)", self.delete_trace)
         self._route("GET", r"api/tools/(?P<id>[0-9a-f]{8})/meter", self.meter)
@@ -844,6 +845,31 @@ class WebServer:
         except FileNotFoundError:  # rotated away meanwhile
             raise HttpError(404, "no such file") from None
         return ok(found)
+
+    async def trace_pcap(self, request: Request) -> Response:
+        """A Modbus recording for Wireshark."""
+        path = self._trace_path(request.params["name"])
+        owner = self.c.trace_connection(path.name)
+        connection = owner and self.c.config.connection(owner)
+        if ".log" not in path.name or (connection and connection.kind != "modbus"):
+            raise HttpError(400, "not a Modbus recording")
+        try:
+            async with self._viewing:
+                entries, _cut = await asyncio.to_thread(traceview.load, path)
+                data = await asyncio.to_thread(
+                    pcap.pcap, entries, connection.link if connection else ""
+                )
+        except FileNotFoundError:
+            raise HttpError(404, "no such file") from None
+        if data is None:
+            raise HttpError(409, "no Modbus frames in this file")
+        name = path.name.replace(".log", "") + ".pcap"
+        return Response(
+            200,
+            data,
+            "application/vnd.tcpdump.pcap",
+            {"Content-Disposition": f'attachment; filename="{name}"'},
+        )
 
     def _file_events(self, name: str, span: tuple[float, float] | None) -> list[traceview.Entry]:
         """A recording has the frames only: the app's events of its time, from the history.

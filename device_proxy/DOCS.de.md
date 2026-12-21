@@ -181,6 +181,7 @@ jeweils seit er verbunden ist. Ein Satz darunter sagt, ob sich die Clients ausbr
 beantwortet eine Anfrage nach der anderen, die Clients sind reihum dran, also wartet eine Anfrage
 normalerweise höchstens auf je eine der anderen. Bei EnOcean und seriellen Verbindungen gibt es
 das nicht, dort stehen sich Clients nicht in einer Warteschlange gegenüber.
+Die Tabelle zeigt außerdem die Anfragen der letzten Minute und wie sich die Antwortzeiten des Geräts verteilen (≤10 ms bis über 1 s).
 
 **Einstellungen**: Port für die Clients (Standard 502; jede Verbindung braucht ihren eigenen),
 Anzahl der Clients, Antwort-Timeout, weitere Versuche, eine Pause nach dem Verbinden
@@ -738,6 +739,13 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
   zeigt dort nur die Zeilen, die ihn nennen. Ereignisse werden nach ihrem englischen Text und
   ihren Werten durchsucht. Von einer Datei über 8 MB werden die letzten 8 MB gezeigt, für den
   Rest lädst du sie herunter.
+- **Für Wireshark** (**Als pcap** bei einer geöffneten Modbus-Datei): der Verkehr zwischen App
+  und Gerät als Modbus-TCP-Pakete, von der Adresse des anfragenden Clients zu einem Platzhalter
+  für das Gerät auf Port 502. RTU-Frames bekommen statt ihrer Prüfsumme einen
+  Modbus-TCP-Kopf; defekte Antworten fehlen, ebenso aus dem Cache beantwortete Anfragen, die
+  das Gerät nie erreichen. Die eigenen Anfragen der App und das an einem Bus Mitgehörte kommen
+  von der erfundenen Adresse 10.0.0.2. Wie die Ansicht enthält der Export von einer größeren
+  Datei die letzten 8 MB.
 - **Leitungsfehler** (Frame, Parität, Überlauf, Break) kommen vom Treiber des Adapters, solange
   das Gerät offen ist. Steigende Zahlen bedeuten meist eine falsche Baudrate oder ein falsches
   Format. Nicht jeder Treiber zählt sie. Ist die Ursache behoben, lässt „Gesehen“ sie auf der

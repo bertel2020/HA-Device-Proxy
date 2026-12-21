@@ -263,6 +263,16 @@ export class DetailPage extends Page {
     return html`<span style="display:flex;align-items:center;gap:8px;min-width:90px"><span style="flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${percent}%;background:var(--accent)"></span></span><span>${percent} %</span></span>`;
   }
 
+  /** How long this client's answers took: one bar per range, the numbers as its title. */
+  _times(client) {
+    const times = client.times || [], most = Math.max(...times, 0);
+    if (!most) return "–";
+    const ranges = ["≤10 ms", "≤50 ms", "≤100 ms", "≤500 ms", "≤1 s", ">1 s"];
+    const text = times.map((n, i) => `${ranges[i]}: ${n}`).join(" · ");
+    return html`<span role="img" aria-label=${text} title=${text} style="display:inline-flex;align-items:flex-end;gap:2px;height:18px">${times.map((n) =>
+      html`<span style="width:6px;height:${n ? Math.max(2, Math.round((n / most) * 18)) : 1}px;background:${n ? "var(--accent)" : "var(--line)"}"></span>`)}</span>`;
+  }
+
   /** In one sentence whether the clients get in each other's way; a device does one thing at a time. */
   _sharing(c) {
     const asking = c.clients.filter((cl) => cl.requests > cl.cached);
@@ -870,11 +880,12 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
             <div class="row"><h2 id="t-clients">${t(modbus ? "mbClientsUnits" : "clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: c.max_clients })}</span>
               ${c.clients.length ? html`<button class="btn btn-g" style="min-height:32px" @click=${() => this._disconnect(c)}>${t("disconnectClients")}</button>` : ""}</span></div>
             ${c.clients.length && modbus ? html`<div class="scroll"><table class="cards wide"><thead><tr>
-              <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("mbRequests")}</th><th title=${t("mbTipShare")}>${t("mbShare")}</th><th style="text-align:right" title=${t("mbTipAnswer")}>${t("mbAnswer")}</th><th style="text-align:right" title=${t("mbTipWait")}>${t("mbWait")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right" title=${t("mbTipBlocked")}>${t("mbBlocked")}</th></tr></thead>
+              <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("mbRequests")}</th><th style="text-align:right" title=${t("mbTipPerMinute")}>${t("mbPerMinute")}</th><th title=${t("mbTipShare")}>${t("mbShare")}</th><th style="text-align:right" title=${t("mbTipAnswer")}>${t("mbAnswer")}</th><th title=${t("mbTipTimes")}>${t("mbTimes")}</th><th style="text-align:right" title=${t("mbTipWait")}>${t("mbWait")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right" title=${t("mbTipBlocked")}>${t("mbBlocked")}</th></tr></thead>
               <tbody>${c.clients.map((cl) => html`<tr><td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${cl.address}${clientLabel(this, cl.address, c.id)}</td><td data-l=${t("sinceTh")}>${cl.since ? fmtTime(cl.since) : "–"}</td>
                 <td data-l=${t("mbRequests")} style="text-align:right;white-space:nowrap">${cl.requests}${cl.cached ? html` <span class="hint">· ${t("mbCachedShort", { n: cl.cached })}</span>` : ""}</td>
+                <td data-l=${t("mbPerMinute")} style="text-align:right">${cl.per_minute ?? "–"}</td>
                 <td data-l=${t("mbShare")}>${this._share(c, cl)}</td>
-                <td data-l=${t("mbAnswer")} style="text-align:right;white-space:nowrap">${cl.time_avg_ms ? `${cl.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbWait")} style="text-align:right;white-space:nowrap">${cl.requests > cl.cached ? `${cl.wait_avg_ms} ms` : "–"}</td>
+                <td data-l=${t("mbAnswer")} style="text-align:right;white-space:nowrap">${cl.time_avg_ms ? `${cl.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbTimes")}>${this._times(cl)}</td><td data-l=${t("mbWait")} style="text-align:right;white-space:nowrap">${cl.requests > cl.cached ? `${cl.wait_avg_ms} ms` : "–"}</td>
                 <td data-l=${t("mbFailed")} style="text-align:right;${cl.failed > (cl.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${cl.failed}</td><td data-l=${t("mbBlocked")} style="text-align:right">${cl.blocked}</td></tr>`)}</tbody></table></div>${this._sharing(c)}`
             : c.clients.length && onewire ? owClients(c, (address) => clientLabel(this, address, c.id))
             : c.clients.length && enocean ? html`<div class="scroll"><table class="cards"><thead><tr>

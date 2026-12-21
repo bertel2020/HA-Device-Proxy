@@ -16,6 +16,8 @@
 
 - **Capture on faults:** switched on per connection on the Trace page, the app saves what went over it before and after a fault (device missing or not reachable, Modbus without answer, line errors, no data and more), or by hand with "Save now". No client is disconnected.
 - **View recordings:** recordings and captured faults open in the panel as a timeline of frames and events, with search and filters by direction, client, unit and faults.
+- **Modbus clients:** the table shows each client's requests in the last minute and how its answer times are spread.
+- **Wireshark:** Modbus recordings can be downloaded as pcap.
 - **Missing device, power cycle:** a connection with a power switch and "restart when no data" now also cycles the power once when its device stays gone for the minutes without data (the message "Device missing"). Before, only the notification came, because a stick that dropped off the bus never opens and so never counts as quiet. It is counted anew when the device is back.
 
 ## 1.17.1 - 2026-12-16

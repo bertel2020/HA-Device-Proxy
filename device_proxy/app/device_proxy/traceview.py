@@ -144,13 +144,14 @@ def load(path: Path) -> tuple[list[Entry], bool]:
     return parse(text[: text.rfind("\n") + 1]), size > READ_MAX
 
 
+def seconds(stamp: str) -> float:
+    return time.mktime(time.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S")) + int(stamp[20:]) / 1000
+
+
 def span(entries: list[Entry]) -> tuple[float, float] | None:
     """From when to when the file goes, for the history's events."""
     if not entries:
         return None
-
-    def seconds(stamp: str) -> float:
-        return time.mktime(time.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S")) + int(stamp[20:]) / 1000
 
     return seconds(entries[0].stamp), seconds(entries[-1].stamp)
 

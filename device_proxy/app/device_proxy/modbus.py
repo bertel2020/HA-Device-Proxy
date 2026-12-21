@@ -29,6 +29,7 @@ import socket
 import struct
 import termios
 import time
+from bisect import bisect_left
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -687,6 +688,10 @@ class RtuFramer:
 # the proxy
 
 
+# upper bounds of the answer times counted per client; one more for everything slower
+TIME_BINS_MS = (10, 50, 100, 500, 1000)
+
+
 @dataclass
 class ClientInfo:
     address: str
@@ -701,6 +706,26 @@ class ClientInfo:
     busy: float = 0.0  # seconds the device was taken up by this client's requests
     time_avg: float = 0.0  # seconds the device took to answer, moving average
     wait_avg: float = 0.0  # seconds a request waited until the device was free, moving average
+    # [second, requests in it] of the last minute, and the answers by how long they took
+    recent: deque[list[int]] = field(default_factory=deque)
+    times: list[int] = field(default_factory=lambda: [0] * (len(TIME_BINS_MS) + 1))
+
+    def count(self) -> None:
+        second = int(time.monotonic())
+        self.requests += 1
+        if self.recent and self.recent[-1][0] == second:
+            self.recent[-1][1] += 1
+        else:
+            self.recent.append([second, 1])
+        while self.recent[0][0] <= second - 60:
+            self.recent.popleft()
+
+    def per_minute(self) -> int:
+        since = int(time.monotonic()) - 60
+        return sum(n for second, n in self.recent if second > since)
+
+    def took(self, seconds: float) -> None:
+        self.times[bisect_left(TIME_BINS_MS, seconds * 1000)] += 1
 
 
 def _moving(average: float, value: float) -> float:
@@ -1202,7 +1227,7 @@ class ModbusProxy:
         hit = self._cache.get(key)
         if hit is not None and now - hit[0] <= self.c.cache_ms / 1000:
             self.stats.cached += 1
-            client.requests += 1
+            client.count()
             client.cached += 1
             return hit[1]
         pending = self._inflight.get(key)
@@ -1215,7 +1240,7 @@ class ModbusProxy:
                     raise  # this client went away (or the proxy stops)
             else:
                 self.stats.cached += 1
-                client.requests += 1
+                client.count()
                 client.cached += 1
                 return answer
         future: asyncio.Future[bytes | None] = asyncio.get_running_loop().create_future()
@@ -1281,7 +1306,7 @@ class ModbusProxy:
             stats.probes += 1
         elif not tool:
             stats.requests += 1
-            client.requests += 1
+            client.count()
             per_unit.requests += 1
         if self.gap and (wait := path.last_request + self.gap - loop.time()) > 0:
             await asyncio.sleep(wait)
@@ -1352,6 +1377,7 @@ class ModbusProxy:
             if counted:
                 stats.answered += 1
                 client.time_avg = _moving(client.time_avg, elapsed)
+                client.took(elapsed)
                 per_unit.answered += 1
                 per_unit.last_answer = time.time()
                 per_unit.time_avg = (
@@ -1676,6 +1702,8 @@ def client_row(client: _Client) -> dict[str, Any]:
         "busy": round(info.busy, 3),
         "time_avg_ms": round(info.time_avg * 1000, 1),
         "wait_avg_ms": round(info.wait_avg * 1000, 1),
+        "per_minute": info.per_minute(),
+        "times": list(info.times),
         "queued": 0,
         "stuck": False,
     }
