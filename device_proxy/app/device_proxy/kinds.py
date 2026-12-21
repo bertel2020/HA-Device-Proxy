@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from . import enocean, listen, modbus, onewire
+from . import enocean, listen, modbus, onewire, tcp
 from .model import Connection
 from .trace import Chunk
 
@@ -96,5 +96,14 @@ PROXIED: dict[str, Kind] = {
         client_row=onewire.client_row,
         mqtt_entities=onewire.mqtt_entities,
         mqtt_state=onewire.mqtt_state,
+    ),
+    "tcp": Kind(
+        icon="mdi:swap-horizontal",
+        build=tcp.TcpProxy,
+        restart_key=tcp.restart_key,
+        loaded=tcp.loaded,
+        client_row=tcp.client_row,
+        mqtt_entities=tcp.mqtt_entities,
+        mqtt_state=tcp.mqtt_state,
     ),
 }

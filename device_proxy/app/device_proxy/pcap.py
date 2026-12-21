@@ -83,8 +83,11 @@ def _endpoints(info: str) -> tuple[bytes, int, bytes]:
     return address.packed, int(port) & 0xFFFF, ipaddress.ip_address(device).packed
 
 
-def pcap(entries: list[Entry]) -> bytes | None:
-    """None when the lines hold no Modbus frame."""
+def pcap(entries: list[Entry], stream_port: int = 0) -> bytes | None:
+    """None when the lines hold no Modbus frame.
+
+    stream_port: the device's port of a TCP forwarder's recording, whose bytes go as they are."""
+    device_port = stream_port or PORT
     out = [struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, RAW_IP)]
     streams: dict[tuple[bytes, int], _Stream] = {}
     epochs: dict[str, int] = {}  # a second's epoch: working it out per frame is slow
@@ -94,14 +97,20 @@ def pcap(entries: list[Entry]) -> bytes | None:
         client, port, device = _endpoints(e.info)
         stream = streams.setdefault((client, port), _Stream())
         request = e.kind == "tx"
-        frame = _mbap(bytes.fromhex(e.hex.replace(" ", "")), stream, request)
+        frame: bytes | None = bytes.fromhex(e.hex.replace(" ", ""))
+        if not stream_port:
+            frame = _mbap(bytes.fromhex(e.hex.replace(" ", "")), stream, request)
         if frame is None:
             continue
         if request:
-            packet = _packet(client, device, (port, PORT), stream.sent, stream.received, frame)
+            packet = _packet(
+                client, device, (port, device_port), stream.sent, stream.received, frame
+            )
             stream.sent = (stream.sent + len(frame)) & 0xFFFFFFFF
         else:
-            packet = _packet(device, client, (PORT, port), stream.received, stream.sent, frame)
+            packet = _packet(
+                device, client, (device_port, port), stream.received, stream.sent, frame
+            )
             stream.received = (stream.received + len(frame)) & 0xFFFFFFFF
         second = e.stamp[:19]
         if second not in epochs:

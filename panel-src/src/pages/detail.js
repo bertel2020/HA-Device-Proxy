@@ -684,9 +684,9 @@ export class DetailPage extends Page {
       </section>`;
     }
     return html`<section class="card" aria-labelledby="t-live">
-      <div class="row"><div><h2 id="t-live">${t("live")}</h2><p class="hint">${t(enocean ? "liveSubEo" : modbus ? "liveSubMb" : onewire ? "liveSubOw" : "liveSub")}${only ? ` ${t("liveClientOnly", { a: only })}` : ""}</p></div>
+      <div class="row"><div><h2 id="t-live">${t("live")}</h2><p class="hint">${t(kind === "tcp" ? "liveSubTcp" : enocean ? "liveSubEo" : modbus ? "liveSubMb" : onewire ? "liveSubOw" : "liveSub")}${only ? ` ${t("liveClientOnly", { a: only })}` : ""}</p></div>
         <div style="display:flex;flex-wrap:wrap;gap:4px">
-          ${modbus || enocean || onewire ? "" : html`<button class="btn btn-g" aria-pressed=${this.ascii ? "true" : "false"} @click=${() => { this.ascii = !this.ascii; }}>${this.ascii ? t("hexOnly") : t("hexAscii")}</button>`}
+          ${modbus || enocean || onewire || kind === "tcp" ? "" : html`<button class="btn btn-g" aria-pressed=${this.ascii ? "true" : "false"} @click=${() => { this.ascii = !this.ascii; }}>${this.ascii ? t("hexOnly") : t("hexAscii")}</button>`}
           <button class="btn btn-g" @click=${() => { this.paused = !this.paused; }}>${this.paused ? t("resume") : t("pause")}</button>
           <a class="btn btn-g" href=${url(`api/tools/${this.connectionId}/testcase`)} download title=${t(enocean ? "testcaseTipEo" : modbus || onewire ? "testcaseTipMb" : "testcaseTipSerial")}>${t("testcase")}</a>
           <button class="btn btn-g" @click=${() => this._setOpen(false)}>${t("liveHide")}</button>
@@ -700,9 +700,9 @@ export class DetailPage extends Page {
           <td class="fit" style="color:#8f9ba8">${new Date(ch.ts * 1000).toLocaleTimeString(lang, { hour12: false })}.${String(Math.floor(ch.ts * 1000) % 1000).padStart(3, "0")}</td>
           <td class="fit"><span class="dir ${ch.direction === "rx" ? "rx" : ch.direction === "tx" ? "tx" : "mark"}">${dirLabel(ch.direction, asked ? "modbus" : kind)}</span></td>
           <td class=${ch.info ? "frame" : ""}>${ch.info ? html`<div class="info" style="color:#9fb3c8">${enocean && sender(ch.info) ? html`<a href="#" style="color:inherit" title=${t("eoOnlySender")}
-            @click=${(e) => { e.preventDefault(); this.search = sender(ch.info); }}>${ch.info}</a>` : eoInfo(infoOf(ch))}</div>` : ""}${ch.direction === "open" || ch.direction === "close" ? ch.text : ch.hex ? (ch.info ? ch.hex : lines16(ch.hex.split(" "), " ")) : ""}${enocean ? html`<div style="display:flex;gap:4px;margin-top:2px"><button class="btn btn-g" style="min-height:24px;padding:0 6px;font-size: max(10.5px, calc(12px * var(--fs, 1)));color:#9ccbf0" @click=${() => this._copy(`f${ch.seq}`, ch.hex)}>${this.copied === `f${ch.seq}` ? t("copied") : t("copy")}</button>
+            @click=${(e) => { e.preventDefault(); this.search = sender(ch.info); }}>${ch.info}</a>` : eoInfo(infoOf(ch))}</div>` : ""}${ch.direction === "open" || ch.direction === "close" ? ch.text : ch.hex ? (ch.info ? ch.hex : lines16(ch.hex.split(" "), " ")) : html`<div style="white-space:pre-wrap;overflow-wrap:anywhere">${ch.text}</div>`}${enocean ? html`<div style="display:flex;gap:4px;margin-top:2px"><button class="btn btn-g" style="min-height:24px;padding:0 6px;font-size: max(10.5px, calc(12px * var(--fs, 1)));color:#9ccbf0" @click=${() => this._copy(`f${ch.seq}`, ch.hex)}>${this.copied === `f${ch.seq}` ? t("copied") : t("copy")}</button>
             <button class="btn btn-g tap" style="min-height:24px;padding:0 6px;font-size: max(10.5px, calc(12px * var(--fs, 1)));color:#9ccbf0" @click=${() => this._take(ch.hex)}>${t("eoTake")}</button></div>` : ""}</td>
-          ${!ch.info && !enocean && this.ascii && ch.hex ? html`<td style="color:#9fb3c8">${lines16(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}
+          ${!ch.info && !enocean && kind !== "tcp" && this.ascii && ch.hex ? html`<td style="color:#9fb3c8">${lines16(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}
         </tr>`)}</tbody></table></div>` : html`<div class="well hint" style="font-size: calc(14px * var(--fs, 1))">${t(enocean ? (all.length ? "eoNoMatch" : "liveEmptyEo") : modbus ? "liveEmptyMb" : onewire ? "liveEmptyOw" : "liveEmpty")}</div>`}
     </section>`;
   }
@@ -823,11 +823,17 @@ export class DetailPage extends Page {
     const usb = c.usb;
     const modbus = c.kind === "modbus", m = c.modbus || {};
     const enocean = c.kind === "enocean", eo = c.enocean || {};
-    const onewire = c.kind === "onewire";
+    const onewire = c.kind === "onewire", tcp = c.kind === "tcp", tc = c.tcp || {};
     const conf = html`
           <section class="card" aria-labelledby="t-conf">
             <div class="row"><h2 id="t-conf">${t("connectionCard")}</h2><a href="#/edit/${c.id}" style="font-size: calc(13px * var(--fs, 1))">${t("edit")}</a></div>
-            ${enocean ? html`<div class="kv">
+            ${tcp ? html`<div class="kv">
+              <span>${t("mbAddrOfDevice")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${proxyTarget(c)}</span>
+              <span>${t("tcpDecode")}</span><span>${c.tcp_decode === "http" ? "HTTP" : t("tcpDecodeNone")}</span>
+              <span>${t("network")}</span><span>Port ${c.port}</span>
+              <span>${t("who")}</span><span>${who(c, s)}</span>
+              ${c.timeout ? html`<span>${t("rowIdle")}</span><span>${c.timeout} s</span>` : ""}
+            </div>` : enocean ? html`<div class="kv">
               <span>${t("eoTemplate")}</span><span>${t(`tpl_${c.template}`)}</span>
               <span>${t("eoGateway")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${c.esp_protocol.toUpperCase()} · ${proxyTarget(c)}${c.link === "serial" ? ` · ${c.baud}` : ""}</span>
               ${c.link === "serial" ? html`<span>${t("resolved")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1))">${c.tty || "–"}</span>` : ""}
@@ -887,6 +893,11 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
                 <td data-l=${t("mbShare")}>${this._share(c, cl)}</td>
                 <td data-l=${t("mbAnswer")} style="text-align:right;white-space:nowrap">${cl.time_avg_ms ? `${cl.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbTimes")}>${this._times(cl)}</td><td data-l=${t("mbWait")} style="text-align:right;white-space:nowrap">${cl.requests > cl.cached ? `${cl.wait_avg_ms} ms` : "–"}</td>
                 <td data-l=${t("mbFailed")} style="text-align:right;${cl.failed > (cl.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${cl.failed}</td><td data-l=${t("mbBlocked")} style="text-align:right">${cl.blocked}</td></tr>`)}</tbody></table></div>${this._sharing(c)}`
+            : c.clients.length && tcp ? html`<div class="scroll"><table class="cards"><thead><tr>
+              <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("mbRequests")}</th><th style="text-align:right">${t("tcpErrors")}</th><th>${t("tcpLast")}</th><th style="text-align:right">${t("toClient")}</th><th style="text-align:right">${t("fromClient")}</th></tr></thead>
+              <tbody>${c.clients.map((cl) => html`<tr><td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${cl.address}${clientLabel(this, cl.address, c.id)}</td><td data-l=${t("sinceTh")}>${cl.since ? fmtTime(cl.since) : "–"}</td>
+                <td data-l=${t("mbRequests")} style="text-align:right">${cl.requests}</td><td data-l=${t("tcpErrors")} style="text-align:right">${cl.errors}</td><td data-l=${t("tcpLast")} class="mono" style="overflow-wrap:anywhere">${cl.last_path || "–"}</td>
+                <td data-l=${t("toClient")} style="text-align:right">${fmtBytes(cl.bytes_to_client)}</td><td data-l=${t("fromClient")} style="text-align:right">${fmtBytes(cl.bytes_from_client)}</td></tr>`)}</tbody></table></div>`
             : c.clients.length && onewire ? owClients(c, (address) => clientLabel(this, address, c.id))
             : c.clients.length && enocean ? html`<div class="scroll"><table class="cards"><thead><tr>
               <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th>${t("eoReplay")}</th><th style="text-align:right">${t("toClient")}</th><th style="text-align:right">${t("fromClient")}</th></tr></thead>
@@ -907,7 +918,14 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
                 <td data-l=${t("mbExceptions")} style="text-align:right">${u.exceptions}</td><td data-l=${t("mbFailed")} style="text-align:right;${u.failed > (u.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${u.failed}</td>
                 <td data-l=${t("mbTimeShort")} style="text-align:right">${u.answered ? `${u.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbLastAnswer")}>${u.last_answer ? fmtAgo(u.last_answer) : t("never")}</td></tr>`)}</tbody></table></div></div>` : ""}
           </section>`;
-    const stateCard = modbus ? this._modbusCard(m, c) : enocean ? statusCard(c) : onewire ? oneWireCard(c) : html`<section class="card" aria-labelledby="t-line">
+    const stateCard = tcp ? html`<section class="card" aria-labelledby="t-tcpstate">
+            <div class="row"><h2 id="t-tcpstate">${t("tcpState")}</h2></div>
+            <div class="counters">
+              <div class="well"><span class="hint">${t("mbRequests")}</span><b>${tc.requests ?? 0}</b></div>
+              <div class="well"><span class="hint">${t("tcpErrors")}</span><b style=${tc.errors > (tc.seen?.errors ?? 0) ? "color:var(--warn)" : ""}>${tc.errors ?? 0}</b></div>
+              <div class="well"><span class="hint">${t("tcpRefused")}</span><b>${tc.refused ?? 0}</b></div></div>
+            ${tc.last_error ? html`<p class="hint" style="margin:0;overflow-wrap:anywhere">${t("tcpLastError", { e: tc.last_error, t: fmtTime(tc.last_error_at) })}</p>` : ""}
+          </section>` : modbus ? this._modbusCard(m, c) : enocean ? statusCard(c) : onewire ? oneWireCard(c) : html`<section class="card" aria-labelledby="t-line">
             <div class="row"><h2 id="t-line">${t("line")}</h2>
               ${le && !lineTrouble ? html`<span class="chip ok">${t("noLineErrors")}</span>` : ""}</div>
             ${le ? html`<div class="counters">
@@ -953,6 +971,14 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
       ${this._restart(c)}
       ${this._maintenance(c)}
       ${conf}
+      ${recentCard}`
+    : tcp ? html`
+      ${pair(stateCard, conf)}
+      ${clientsCard}
+      ${this._live(c.kind)}
+      ${this._addresses(c)}
+      ${this._restart(c)}
+      ${this._maintenance(c)}
       ${recentCard}`
     : onewire ? html`
       ${pair(stateCard, conf)}

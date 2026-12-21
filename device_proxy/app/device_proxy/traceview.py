@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import zwave
+from . import http_view, zwave
 
 PAGE = 1000  # entries handed out at a time
 READ_MAX = 8 << 20  # never more of one file: its end, when it is larger (a small board)
@@ -31,6 +31,7 @@ BARE = re.compile(r"· (\d{1,3}(?:\.\d{1,3}){3})$")
 # what a frame's description says when something went wrong (owserver answers with errno names)
 FAULT = re.compile(
     r"\bexception\b|\bno answer\b|\bincomplete\b|\brefused\b|\berror\b|"
+    r"(?:^|, )5\d\d(?= · )|"
     r"\bNAK\b|\bcancelled\b|\bno ACK\b|\bno route\b|\bfailed\b|\bbad checksum\b|"
     r"\bE(?:NOENT|ACCES|IO|INVAL|NODEV|NOTDIR|ISDIR|ROFS|NOMSG|BUSY|RANGE|PERM|FAULT|AGAIN|"
     r"NOTSUP|MSGSIZE|BADMSG|CONNABORTED|ADDRINUSE|ADDRNOTAVAIL)\b",
@@ -172,6 +173,18 @@ def decode_zwave(entries: list[Entry]) -> None:
         chunks.append((epochs[second] + int(e.stamp[20:23]) / 1000, e.kind, data))
     for e, line in zip(frames, zwave.annotate(chunks), strict=True):
         e.info = e.info or line
+
+
+def decode_tcp(entries: list[Entry]) -> None:
+    """A TCP forwarder's frames as text where they are text, passwords and tokens hidden."""
+    for e in entries:
+        if e.kind not in ("rx", "tx") or not e.hex:
+            continue
+        data = bytes.fromhex(e.hex.replace(" ", ""))
+        if (text := http_view.shown(data)) is not None:
+            e.text, e.hex = text, ""
+        else:
+            e.hex = http_view.redact(data).hex(" ").upper()
 
 
 def view(

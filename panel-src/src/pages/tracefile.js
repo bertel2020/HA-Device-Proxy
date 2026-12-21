@@ -85,7 +85,7 @@ export class TraceFilePage extends Page {
     const time = html`<td class="fit" style="color:#8f9ba8" title=${e.stamp}>${e.stamp.slice(11)}</td>`;
     if (e.kind === "rx" || e.kind === "tx") {
       return html`<tr>${time}<td class="fit"><span class="dir ${e.kind}">${dirLabel(e.kind, kind)}</span></td>
-        <td class="said" style="color:#9fb3c8">${e.info || ""}</td><td class="hex">${e.hex}</td></tr>`;
+        <td class="said" style="color:#9fb3c8">${e.info || ""}</td><td class="hex">${e.hex || html`<div style="white-space:pre-wrap">${e.text}</div>`}</td></tr>`;
     }
     if (e.kind === "trigger") {
       return html`<tr class="at">${time}<td class="fit"><span class="dir trigger">${t("tfTrigger")}</span></td><td class="said" colspan="2">${t(`incT_${e.text}`)}</td></tr>`;
@@ -106,7 +106,7 @@ export class TraceFilePage extends Page {
       <div class="head"><div><h1>${t("tfTitle")}</h1><p class="sub mono" style="overflow-wrap:anywhere">${this.file}${connection ? html` · ${connection.name}` : ""}</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-g" href=${back}>${t("tfBack")}</a>
           <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
-          ${kind === "modbus" ? html`<a class="btn btn-g" href=${url(`api/trace/${encodeURIComponent(this.file)}/pcap`)} download title=${t("tfPcapHint")}>${t("tfPcap")}</a>` : ""}
+          ${kind === "modbus" || kind === "tcp" ? html`<a class="btn btn-g" href=${url(`api/trace/${encodeURIComponent(this.file)}/pcap`)} download title=${t("tfPcapHint")}>${t("tfPcap")}</a>` : ""}
           <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${t("tfSearch")}</span>

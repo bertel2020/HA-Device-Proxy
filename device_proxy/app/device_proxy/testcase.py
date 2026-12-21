@@ -14,6 +14,7 @@ import time
 from typing import Any
 
 from . import esp
+from .http_view import redact
 from .model import Connection
 from .trace import Chunk
 
@@ -74,6 +75,8 @@ def build(
     data = [ch.data for ch in frames]
     if anonymised and c.kind == "enocean":
         data = anonymise(c.esp_protocol, data, base_id)
+    if c.kind == "tcp":
+        data = [redact(d) for d in data]
     start = frames[0].ts if frames else time.time()
     connection: dict[str, Any] = {"kind": c.kind}
     if c.kind == "enocean":
@@ -94,7 +97,9 @@ def build(
                 "dir": ch.direction,
                 "hex": raw.hex(),
                 # without the client
-                "info": ch.info.rsplit(" · ", 1)[0] if c.kind in ("modbus", "onewire") else "",
+                "info": ch.info.rsplit(" · ", 1)[0]
+                if c.kind in ("modbus", "onewire", "tcp")
+                else "",
             }
             for ch, raw in zip(frames, data, strict=True)
         ],

@@ -1,0 +1,454 @@
+"""TCP forwarder: a device in the network behind a port of the app, for looking at what goes
+to and from it. Every client connection gets a connection of its own to the device and the
+bytes pass unchanged, in both directions, so HTTP, WebSocket and any other TCP protocol work
+as before. TLS passes too and stays unreadable.
+
+With tcp_decode "http" the trace says what a request and its answer are (http_view.py), and
+an answer that does not come or says 5xx starts a capture.
+
+HTTP clients open connections often. So a client here is a host, not a connection, as for
+1-Wire: it counts as connected from its first bytes until IDLE_AFTER seconds without a
+connection, and max_clients limits the hosts."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import socket
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from .clients import plain_host
+from .http_view import Exchange
+from .modbus import keepalive
+from .model import Connection, peer_allowed
+from .trace import Chunk
+
+EventSink = Callable[..., None]  # (level, kind, **params)
+TraceSink = Callable[[Chunk], None]
+
+CONNECT_TIMEOUT = 5.0
+IDLE_AFTER = 300.0  # seconds without a connection: the host is no longer a client
+SWEEP = 10.0
+LISTEN_RETRY = 10.0
+CLOSE_TIMEOUT = 2.0
+CONNECTIONS_PER_HOST = 32
+BLOCK = 16384
+
+
+@dataclass
+class Stats:
+    bytes_to_device: int = 0
+    bytes_from_device: int = 0
+    requests: int = 0  # HTTP requests; without tcp_decode: connections
+    errors: int = 0  # 5xx answers, unanswered requests, connections the device broke
+    refused: int = 0  # connections turned away (networks, max_clients)
+    last_error: str = ""
+    last_error_at: float = 0.0
+    seen: dict[str, float] = field(default_factory=dict)
+
+
+PROBLEMS = ("errors", "refused")
+
+
+@dataclass(eq=False)
+class _Host:
+    """One client: a host, with all its connections."""
+
+    address: str
+    since: float
+    active: float  # loop time it was last seen, for IDLE_AFTER
+    writers: set[asyncio.StreamWriter] = field(default_factory=set)
+    requests: int = 0
+    errors: int = 0
+    bytes_in: int = 0  # from the client
+    bytes_out: int = 0  # to the client
+    last_request: float = 0.0
+    last_path: str = ""
+
+
+@dataclass(eq=False)
+class _Link:
+    """One client connection and its connection to the device."""
+
+    client: _Host
+    name: str  # "192.168.1.20:51234", at the end of every trace line
+    http: Exchange | None
+    timer: asyncio.TimerHandle | None = None  # for the answer to the last request
+
+
+def restart_key(c: Connection, listen: str) -> Connection:
+    """What a running forwarder depends on: a change of anything else does not restart it."""
+    return replace(
+        c,
+        name="",
+        trace="off",
+        notify_missing=False,
+        notify_no_client=False,
+        incident=False,
+        incident_pre_s=30,
+        incident_post_s=10,
+        incident_triggers="",
+        silence_minutes=0,
+        silence_restart="",
+        power_switch="",
+        template="generic",
+        remaddr=f"{c.remaddr}|{listen}",
+        # read for every connection or request
+        max_clients=1,
+        timeout=0,
+        tcp_decode="",
+        request_timeout_ms=3000,
+    )
+
+
+class TcpProxy:
+    def __init__(
+        self, c: Connection, listen: str, on_event: EventSink, on_trace: TraceSink
+    ) -> None:
+        self.c = c
+        self.listen = listen
+        self.key = restart_key(c, listen)
+        self.on_event = on_event
+        self.on_trace = on_trace
+        self.on_fault: Callable[[str, str], None] = lambda _kind, _text: None
+        self.stats = Stats()
+        self.clients: dict[str, _Host] = {}
+        self.only: str | None = None
+        self.refuse: Callable[[str, str], bool] = lambda _host, _name: False
+        self.listening = False
+        self.listen_error = ""
+        self.reachable: bool | None = None  # as the last connection found it
+        self.reachable_since = time.time()
+        self.port = c.port  # the port listened on (tests: the one the system picked for 0)
+        self._server: asyncio.Server | None = None
+        self._open = 0
+
+    # running
+
+    async def run(self) -> None:
+        failed = False
+        try:
+            while self._server is None:
+                try:
+                    await self._start_server()
+                except OSError as err:
+                    self.listen_error = str(err)
+                    if not failed:
+                        failed = True
+                        self.on_event("error", "listen_failed", port=self.c.port, error=str(err))
+                    await asyncio.sleep(LISTEN_RETRY)
+            while True:
+                await asyncio.sleep(SWEEP)
+                self.sweep()
+        finally:
+            self.listening = False
+            if self._server is not None:
+                self._server.close()
+                for client in self.clients.values():
+                    for writer in list(client.writers):
+                        writer.transport.abort()
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(self._server.wait_closed(), CLOSE_TIMEOUT)
+
+    async def _start_server(self) -> None:
+        host = self.c.bind or ("127.0.0.1" if self.listen == "local" else None)
+        self._server = await asyncio.start_server(
+            self._client, host, self.c.port, reuse_address=True
+        )
+        sockets = sorted(self._server.sockets, key=lambda s: s.family != socket.AF_INET)
+        self.port = int(sockets[0].getsockname()[1])
+        self.listening, self.listen_error = True, ""
+
+    # clients
+
+    def sweep(self) -> None:
+        now = asyncio.get_running_loop().time()
+        for key, client in list(self.clients.items()):
+            if not client.writers and now - client.active >= IDLE_AFTER:
+                del self.clients[key]
+                self.on_event(
+                    "info",
+                    "client_disconnected",
+                    address=client.address,
+                    bytes_to_client=client.bytes_out,
+                    bytes_from_client=client.bytes_in,
+                )
+
+    def _allowed(self, writer: asyncio.StreamWriter) -> str | None:
+        """The host of a new connection, or None when it is turned away."""
+        peer = writer.get_extra_info("peername") or ("?", 0)
+        host = plain_host(str(peer[0]))
+        if self.refuse(host, self.c.name):
+            self.on_event("info", "client_refused_blocked", address=host)
+            return None
+        sock = writer.get_extra_info("sockname")
+        if not peer_allowed(self.c.remaddr, self.listen, peer, sock):
+            self.stats.refused += 1
+            self.on_event("warning", "client_refused_network", address=host)
+            return None
+        if self.only and host != self.only:
+            self.on_event("info", "client_refused_exclusive", address=host, only=self.only)
+            return None
+        return host
+
+    def _client_for(self, host: str) -> _Host | None:
+        client = self.clients.get(host)
+        if client is not None:
+            if len(client.writers) >= CONNECTIONS_PER_HOST:
+                self.stats.refused += 1
+                return None
+            return client
+        if len(self.clients) >= self.c.max_clients:
+            self.stats.refused += 1
+            self.on_event("warning", "client_refused", address=host)
+            return None
+        client = self.clients[host] = _Host(host, time.time(), asyncio.get_running_loop().time())
+        self.on_event("info", "client_connected", address=host)
+        return client
+
+    async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        host = self._allowed(writer)
+        client = None if host is None else self._client_for(host)
+        if client is None:
+            writer.close()
+            return
+        peer = writer.get_extra_info("peername") or ("?", 0)
+        shown = f"[{client.address}]" if ":" in client.address else client.address
+        link = _Link(
+            client,
+            f"{shown}:{peer[1]}",
+            Exchange() if self.c.tcp_decode == "http" else None,
+        )
+        keepalive(writer.get_extra_info("socket"))
+        client.writers.add(writer)
+        self._open += 1
+        try:
+            await self._forward(link, reader, writer)
+        finally:
+            if link.timer is not None:
+                link.timer.cancel()
+            writer.close()
+            client.writers.discard(writer)
+            client.active = asyncio.get_running_loop().time()
+            self._open -= 1
+
+    async def _forward(
+        self, link: _Link, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            up_reader, upstream = await asyncio.wait_for(
+                asyncio.open_connection(self.c.host, self.c.host_port), CONNECT_TIMEOUT
+            )
+        except (OSError, TimeoutError) as err:
+            self._down("no answer" if isinstance(err, TimeoutError) else str(err))
+            writer.transport.abort()  # as the device would: no answer, not an empty one
+            return
+        self._up()
+        keepalive(upstream.get_extra_info("socket"))
+        if link.http is None:
+            self.stats.requests += 1
+            link.client.requests += 1
+        pumps = [
+            asyncio.create_task(self._pipe(link, reader, upstream, to_device=True)),
+            asyncio.create_task(self._pipe(link, up_reader, writer, to_device=False)),
+        ]
+        try:
+            pending = set(pumps)
+            while pending:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                if any(not task.result() for task in done):  # broken, not just ended
+                    break
+        finally:
+            for pump in pumps:
+                pump.cancel()
+            await asyncio.gather(*pumps, return_exceptions=True)
+            upstream.close()
+
+    async def _pipe(
+        self,
+        link: _Link,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        *,
+        to_device: bool,
+    ) -> bool:
+        """One direction until its sender ends (True: the other one may go on) or the
+        connection is over (False)."""
+        while True:
+            try:
+                data = await asyncio.wait_for(reader.read(BLOCK), self.c.timeout or None)
+            except TimeoutError:
+                return False  # the connection's own idle limit
+            except OSError as err:
+                if not to_device:
+                    self._fault(link, "tcp_error", f"the device broke the connection: {err}")
+                return False
+            if not data:
+                with contextlib.suppress(OSError):
+                    if writer.can_write_eof():
+                        writer.write_eof()
+                return True
+            if to_device:
+                self._from_client(link, data)
+            else:
+                self._from_device(link, data)
+            try:
+                writer.write(data)
+                await writer.drain()  # a slow reader: read on only once it has this
+            except OSError:
+                return False
+
+    def _from_client(self, link: _Link, data: bytes) -> None:
+        now = time.time()
+        client = link.client
+        client.bytes_in += len(data)
+        self.stats.bytes_to_device += len(data)
+        line = link.http.request(data, now) if link.http else ""
+        if line:
+            count = line.count(", ") + 1
+            client.requests += count
+            self.stats.requests += count
+            client.last_path = line
+            if link.timer is None:
+                self._expect(link, line)
+        client.last_request = now
+        self._trace("tx", data, line, link)
+
+    def _expect(self, link: _Link, request: str) -> None:
+        link.timer = asyncio.get_running_loop().call_later(
+            self.c.request_timeout_ms / 1000, self._unanswered, link, request
+        )
+
+    def _unanswered(self, link: _Link, request: str) -> None:
+        link.timer = None
+        seconds = f"{self.c.request_timeout_ms / 1000:g}"
+        self._fault(link, "tcp_timeout", f"no answer within {seconds} s: {request}")
+
+    def _from_device(self, link: _Link, data: bytes) -> None:
+        link.client.bytes_out += len(data)
+        self.stats.bytes_from_device += len(data)
+        if link.timer is not None:
+            link.timer.cancel()
+            link.timer = None
+        line = link.http.answer(data, time.time()) if link.http else ""
+        self._trace("rx", data, line, link)
+        if link.http and link.http.status >= 500:
+            self._fault(link, "http_error", line)
+
+    def _fault(self, link: _Link, kind: str, text: str) -> None:
+        link.client.errors += 1
+        self.stats.errors += 1
+        self.stats.last_error, self.stats.last_error_at = text, time.time()
+        self.on_fault(kind, f"{text} · {link.name}")
+
+    def _trace(self, direction: str, data: bytes, line: str, link: _Link) -> None:
+        info = f"{line} · {link.name}" if line else link.name
+        self.on_trace(Chunk(time.time(), direction, data, info=info))
+
+    def _up(self) -> None:
+        if self.reachable is not True:
+            if self.reachable is False:
+                self.on_event("info", "tcp_back", target=self.c.upstream)
+            self.reachable, self.reachable_since = True, time.time()
+
+    def _down(self, error: str) -> None:
+        self.stats.last_error, self.stats.last_error_at = error, time.time()
+        if self.reachable is not False:
+            self.reachable, self.reachable_since = False, time.time()
+            self.on_event("warning", "tcp_down", target=self.c.upstream, error=error)
+
+    def disconnect_clients(self, keep: str | None = None) -> int:
+        count = 0
+        for client in self.clients.values():
+            if client.address == keep:
+                continue
+            for writer in list(client.writers):
+                writer.close()
+                count += 1
+        return count
+
+    def disconnect_host(self, host: str) -> int:
+        client = self.clients.get(host)
+        if client is None:
+            return 0
+        writers = list(client.writers)
+        for writer in writers:
+            writer.close()
+        return len(writers)
+
+    def acknowledge(self, what: str) -> None:
+        s = self.stats
+        if what == "counters":
+            s.seen.update({k: getattr(s, k) for k in PROBLEMS}, counters_at=time.time())
+        elif what == "last_error":
+            s.seen["last_error_at"] = s.last_error_at
+        else:
+            raise ValueError("counters or last_error")
+
+    def state(self) -> dict[str, Any]:
+        s = self.stats
+        return {
+            "listening": self.listening,
+            "listen_error": self.listen_error,
+            "reachable": self.reachable,
+            "reachable_since": self.reachable_since,
+            "target": self.c.upstream,
+            "requests": s.requests,
+            "errors": s.errors,
+            "refused": s.refused,
+            "last_error": s.last_error,
+            "last_error_at": s.last_error_at or None,
+            "seen": dict(s.seen),
+            "connections": self._open,
+        }
+
+
+# what the app shows of a TCP connection (kinds.py)
+
+
+def loaded(c: Connection) -> dict[str, Any]:
+    """The values of the "tcp_loaded" event at start."""
+    return {"target": c.upstream, "port": c.port, "max_clients": c.max_clients}
+
+
+def client_row(client: _Host) -> dict[str, Any]:
+    return {
+        "address": client.address,
+        "since": client.since,
+        "bytes_to_client": client.bytes_out,
+        "bytes_from_client": client.bytes_in,
+        "requests": client.requests,
+        "errors": client.errors,
+        "last_request": client.last_request,
+        "last_path": client.last_path,
+        "connections": len(client.writers),
+        "queued": 0,
+        "stuck": False,
+    }
+
+
+def mqtt_entities(
+    prefix: str, c: Connection, entity: Callable[..., dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    key = f"device_proxy_{c.id}"
+    return {
+        f"{prefix}/binary_sensor/{key}/reachable/config": entity(
+            "reachable",
+            value_template="{{ 'ON' if value_json.reachable else 'OFF' }}",
+            device_class="connectivity",
+        ),
+        f"{prefix}/sensor/{key}/requests/config": entity(
+            "requests",
+            value_template="{{ value_json.requests }}",
+            state_class="total_increasing",
+            icon="mdi:swap-vertical",
+            entity_category="diagnostic",
+        ),
+    }
+
+
+def mqtt_state(state: dict[str, Any]) -> dict[str, Any]:
+    return {"reachable": state["reachable"] is True, "requests": state["requests"]}

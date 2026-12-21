@@ -74,6 +74,10 @@ def addresses(c: Connection, settings: Settings, lan_ip: str | None) -> list[dic
         shown = f"[{host}]" if ":" in host else host
         if c.kind == "modbus":
             urls = {"modbus": f"{shown}:{c.port}"}
+        elif c.kind == "tcp":
+            urls = {"tcp": f"{shown}:{c.port}"}
+            if c.tcp_decode == "http":
+                urls = {"http": f"http://{shown}:{c.port}/"}
         elif c.kind == "onewire":
             urls = {"owserver": f"{shown}:{c.port}"}
             if c.http_port:

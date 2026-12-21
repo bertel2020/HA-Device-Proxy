@@ -100,6 +100,7 @@ from .onewire_bus import parse_names as parse_onewire_names
 from .process import Ser2Net
 from .sessions import ClientSessions
 from .store import PASSWORD_KEPT, Change, SaveError, Store, hidden, quiet, summary
+from .tcp import TcpProxy
 from .trace import (
     POST_MAX,
     Chunk,
@@ -810,6 +811,7 @@ class Controller:
             proxy.refuse = self.known_clients.refused
             if isinstance(proxy, ModbusProxy):
                 proxy.router = self._modbus_proxy
+            if isinstance(proxy, (ModbusProxy, TcpProxy)):
                 proxy.on_fault = partial(self._incident_fault, connection_id)
             if isinstance(proxy, EnOceanProxy):
                 proxy.serves = self._serves(c)  # a fallback: no port of its own
@@ -1565,7 +1567,7 @@ class Controller:
         """Trouble seen in the app: its counters from 0 again, or the last error hidden
         until the next one; for everyone who looks, until the proxy starts anew."""
         proxy = self.proxies.get(connection_id)
-        if isinstance(proxy, (ModbusProxy, OneWireProxy)):
+        if isinstance(proxy, (ModbusProxy, OneWireProxy, TcpProxy)):
             proxy.acknowledge(what)
             return
         counts = self.line_errors.get(connection_id)

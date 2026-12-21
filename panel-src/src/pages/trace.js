@@ -12,10 +12,12 @@ const TRIGGERS = {
   modbus: ["device_missing", "modbus_down", "modbus_timeout", "modbus_error", "proxy_restarted", "write_blocked", "write_blocked_register", "client_disconnected"],
   enocean: ["device_missing", "enocean_down", "client_dropped", "proxy_restarted", "client_disconnected"],
   onewire: ["device_missing", "onewire_down", "onewire_value_85", "onewire_value_spike", "proxy_restarted", "client_disconnected"],
+  tcp: ["tcp_down", "tcp_timeout", "tcp_error", "http_error", "proxy_restarted", "client_disconnected"],
 };
 // as INCIDENT_DEFAULT in model.py: what is chosen while the setting is empty
 const DEFAULT_TRIGGERS = ["device_missing", "modbus_down", "enocean_down", "onewire_down", "line_errors", "client_stuck",
-  "client_dropped", "ser2net_restart", "proxy_restarted", "modbus_timeout", "modbus_error", "no_data"];
+  "client_dropped", "ser2net_restart", "proxy_restarted", "modbus_timeout", "modbus_error", "no_data",
+  "tcp_down", "tcp_timeout", "tcp_error", "http_error"];
 const isIncident = (name) => /-incident-\d{8}-\d{6}(-\d+)?\.log$/.test(name);
 const PATH = "/addon_configs/…_device_proxy/trace/"; // the slug's first part is not known here: shown, not copied
 
@@ -193,7 +195,7 @@ export class TracePage extends Page {
             ${rows.length ? html`<div class="code view" style="border-radius:0"><table class=${rows.some((ch) => ch.info) ? "frames" : ""}><tbody>${rows.slice().reverse().map((ch) => html`<tr>
               <td class="fit" style="color:#8f9ba8">${this._time(ch.ts)}</td>
               <td class="fit"><span class="dir ${ch.direction === "rx" ? "rx" : ch.direction === "tx" ? "tx" : "mark"}">${dirLabel(ch.direction, current && current.kind)}</span></td>
-              ${ch.info ? html`<td class="fit info ${ch.info.length > 21 ? "long" : ""}" style="color:#9fb3c8">${ch.info}</td>` : ""}<td class="hex ${ch.info ? "frame" : ""}">${ch.hex ? (ch.info ? ch.hex : lines16(ch.hex.split(" "), " ")) : ch.text}</td>${!ch.info && this.ascii && ch.hex ? html`<td class="asc" style="color:#9fb3c8">${lines16(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}</tr>`)}</tbody></table></div>`
+              ${ch.info ? html`<td class="fit info ${ch.info.length > 21 ? "long" : ""}" style="color:#9fb3c8">${ch.info}</td>` : ""}<td class="hex ${ch.info ? "frame" : ""}">${ch.hex ? (ch.info ? ch.hex : lines16(ch.hex.split(" "), " ")) : current && current.kind === "tcp" ? html`<div style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:24ch">${ch.text}</div>` : ch.text}</td>${!ch.info && this.ascii && ch.hex && current?.kind !== "tcp" ? html`<td class="asc" style="color:#9fb3c8">${lines16(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}</tr>`)}</tbody></table></div>`
               : html`<p class="hint" style="padding:32px 20px;text-align:center;font-size: calc(14px * var(--fs, 1))">${t(current && current.kind === "modbus" ? "liveEmptyMb" : current && current.kind === "enocean" ? "liveEmptyEo" : current && current.kind === "onewire" ? "liveEmptyOw" : "liveEmpty")}</p>`}
           </section>
           ${current ? this._incidents(current, locked) : ""}

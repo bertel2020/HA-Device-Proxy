@@ -20,12 +20,16 @@ const DEFAULTS = {
   write_access: "all", write_clients: "", write_registers: "", write_rules: "", listen_max_age_s: 60, cache_ms: 0, register_entities: "", entity_seconds: 30, unit_map: "", unit_routes: "", device_connections: 1, probe_seconds: 0, probe_unit: 1, probe_function: 3, probe_address: 0,
   esp_protocol: "esp2", model: "", send_gap_ms: 10, replay_size: 1000, replay_max_age_s: 900, replay_persist: false,
   fallback: "", fallback_trigger: "probe", fallback_return: "auto", fallback_listen: false, fallback_probe_s: 10, fallback_misses: 3, fallback_stable_s: 60,
-  owserver_cache_s: 15, link_protocol: "link", http_port: 0,
+  owserver_cache_s: 15, link_protocol: "link", http_port: 0, tcp_decode: "",
 };
 // new Modbus connections: only Home Assistant (127.0.0.1) and the other apps may write,
 // as the app does for one that names nobody (MODBUS_WRITE_CLIENTS in model.py)
 const MODBUS = { kind: "modbus", template: "modbus", link: "tcp", max_clients: 10, mode: "raw", keep_open: false, stuck_disconnect: false, silence_minutes: 0, silence_restart: "",
   write_access: "listed", write_clients: "127.0.0.1, 172.30.32.0/23" };
+
+// a TCP forwarder: a device in the network, read as HTTP by default (the usual case)
+const TCP = { kind: "tcp", template: "tcp", link: "tcp", tcp_decode: "http", host_port: 80, request_timeout_ms: 10000, max_clients: 10, mode: "raw",
+  keep_open: false, stuck_disconnect: false, silence_minutes: 0, silence_restart: "" };
 
 const LINKS = ["tcp", "rtu", "rtu_tcp", "rtu_listen"];
 /** How many of these settings differ from the default (the head of a folded section). */
@@ -174,6 +178,11 @@ export class EditPage extends Page {
       while (ports.includes(port)) port++;
       return { ...MODBUS, port, device: "" };
     }
+    if (kind === "tcp") {
+      let port = 8080;
+      while (ports.includes(port)) port++;
+      return { ...TCP, port, device: "" };
+    }
     if (kind === "onewire") {
       let port = OWSERVER_PORT;
       while (ports.includes(port)) port++;
@@ -207,7 +216,7 @@ export class EditPage extends Page {
     const x = (d.kind === "serial" ? d.source === "device" : d.link === "serial")
       && this.state.devices.find((v) => v.stable === d.device || v.by_id.includes(d.device) || v.by_path.includes(d.device));
     const fromDevice = x ? deviceName(x.manufacturer, x.product) : "";
-    const base = d.kind === "onewire" ? t("kind_onewire") : d.kind === "enocean" ? fromDevice || (d.template && d.template !== "enocean" ? t(`tpl_${d.template}`) : t("kind_enocean"))
+    const base = d.kind === "tcp" ? t("kind_tcp") : d.kind === "onewire" ? t("kind_onewire") : d.kind === "enocean" ? fromDevice || (d.template && d.template !== "enocean" ? t(`tpl_${d.template}`) : t("kind_enocean"))
       : (d.template !== "generic" && t(`nameTpl_${d.template}`)) || fromDevice || t("nameTpl_generic");
     this._auto = uniqueName(base, this.state.connections.map((c) => c.name));
     this.draft = { ...d, name: this._auto };
@@ -829,6 +838,41 @@ export class EditPage extends Page {
     </section>`;
   }
 
+  /** TCP forwarder: the device, the port for the programs, what the trace reads. */
+  _tcpSections() {
+    const d = this.draft;
+    return html`<section class="card" aria-labelledby="t-tcp">
+        <div><h2 id="t-tcp">${t("tcpDevice")}</h2><p class="hint" style="margin-top:4px">${t("tcpDeviceSub")}</p></div>
+        <div class="grid2">${this._input("host", t("mbHost"), { mono: true })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>
+        <div class="fld"><span class="lbl" id="l-decode">${t("tcpDecode")}</span>
+          <div class="seg" role="group" aria-labelledby="l-decode">${[["http", "HTTP"], ["", t("tcpDecodeNone")]].map(([v, l]) => html`<button type="button" aria-pressed=${d.tcp_decode === v ? "true" : "false"} @click=${() => this._set({ tcp_decode: v })}>${l}</button>`)}</div>
+          <span class="hint">${t(d.tcp_decode === "http" ? "tcpDecodeHttpHint" : "tcpDecodeNoneHint")}</span>${this._err("tcp_decode")}</div>
+        ${d.tcp_decode === "http" ? this._input("request_timeout_ms", t("tcpTimeout"), { number: true, hint: t("tcpTimeoutHint") }) : ""}
+      </section>
+      <section class="card" aria-labelledby="t-net">
+        <div><h2 id="t-net">${t("ifNetOnly")}</h2><p class="hint" style="margin-top:4px">${t("ifNetSub")}</p></div>
+        <div class="grid2">${this._input("port", t("port"), { number: true, hint: t("portHint") })}${this._input("max_clients", t("maxClients"), { number: true, hint: t("tcpMaxHint") })}</div>
+        ${this._input("remaddr", t("allowed"), { mono: true, hint: t("remaddrHint") })}
+        ${this._input("bind", t("bind"), { mono: true, hint: t("bindHint") })}
+        <span class="hint">${this._follows(d)}</span>${this._bindWarn(d)}
+        <div class="opts">${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}</div>
+        <div class="opts">${this._check("notify_missing")}${this._check("notify_no_client")}</div>
+        ${this._trace()}
+      </section>`;
+  }
+
+  _tcpPreview() {
+    const d = this.draft;
+    return html`<section class="card" aria-labelledby="t-prev">
+      <div><h2 id="t-prev">${t("mbPreview")}</h2></div>
+      <ol class="flow">
+        <li><b>${tn("mbFlowClients", d.max_clients, { n: d.max_clients })}</b><span class="hint">TCP → ${t("port")} ${d.port}</span></li>
+        <li><b>${d.tcp_decode === "http" ? "HTTP" : "TCP"}</b><span class="hint mono" style="overflow-wrap:anywhere">${d.host || "–"}:${d.host_port}</span></li>
+      </ol>
+      ${this._errorList()}
+    </section>`;
+  }
+
   _modbusPreview() {
     const d = this.draft;
     const target = onBus(d) ? `${d.device || "–"} · ${d.baud} ${d.data_bits}${d.parity.toUpperCase()}${d.stop_bits}` : `${d.host || "–"}:${d.host_port}`;
@@ -865,13 +909,13 @@ export class EditPage extends Page {
       <div class="cols"><form class="main-col" @submit=${this._save} novalidate>
         ${isNew ? html`<section class="card" aria-labelledby="t-kind">
           <div><h2 id="t-kind">${t("kind")}</h2><p class="hint" style="margin-top:4px">${t("kindSub")}</p></div>
-          <div class="choices">${["serial", "modbus", "enocean", "onewire"].map((k) => html`<button type="button" class="choice" aria-pressed=${d.kind === k ? "true" : "false"}
+          <div class="choices">${["serial", "modbus", "enocean", "onewire", "tcp"].map((k) => html`<button type="button" class="choice" aria-pressed=${d.kind === k ? "true" : "false"}
             @click=${() => this._kind(k)}><b style="font-weight:500;display:flex;align-items:center;gap:8px">${icon(k, 18)}${t(`kind_${k}`)}</b><span class="hint">${t(`kindsub_${k}`)}</span></button>`)}</div>
         </section>` : ""}
         ${d.kind !== "serial" ? html`${d.kind === "enocean" ? this._eoTemplates() : d.kind === "modbus" ? this._mbProfiles() : ""}<section class="card" aria-labelledby="t-base">
           <h2 id="t-base">${t("basics")}</h2>
           ${this._input("name", t("name"))}
-        </section>${d.kind === "modbus" ? this._modbusSections(chosen) : d.kind === "onewire" ? this._onewireSections() : this._enoceanSections(chosen)}` : html`
+        </section>${d.kind === "tcp" ? this._tcpSections() : d.kind === "modbus" ? this._modbusSections(chosen) : d.kind === "onewire" ? this._onewireSections() : this._enoceanSections(chosen)}` : html`
         ${this._tplCard("t-tpl", t("template"), t("templateSub"), Object.keys(TEMPLATES), (k) => this._serialTemplate(k))}
 
         <section class="card" aria-labelledby="t-base">
@@ -964,7 +1008,7 @@ export class EditPage extends Page {
             ${toggle(d.enabled, isNew ? t("startNow") : t("enabled"), (v) => this._set({ enabled: v }))}</div>
         </section>
 
-        ${d.kind === "modbus" ? this._modbusPreview() : d.kind === "enocean" ? this._enoceanPreview() : d.kind === "onewire" ? this._onewirePreview() : html`<section class="card" aria-labelledby="t-prev">
+        ${d.kind === "tcp" ? this._tcpPreview() : d.kind === "modbus" ? this._modbusPreview() : d.kind === "enocean" ? this._enoceanPreview() : d.kind === "onewire" ? this._onewirePreview() : html`<section class="card" aria-labelledby="t-prev">
           <div class="fold"><div><h2 id="t-prev">${t("preview")}</h2><p class="hint" style="margin-top:4px">${t("previewSub")}</p></div>
             <button type="button" class="btn btn-g arrow" aria-expanded=${this.yamlOpen ? "true" : "false"} @click=${() => { this.yamlOpen = !this.yamlOpen; }}>${this.yamlOpen ? t("closeA") : t("open")}</button></div>
           ${this.yamlOpen ? html`<div class="code" style="white-space:pre-wrap">${this.yaml ? this.yaml.replace(/([,;])(?=\S)/g, "$1\u200b") : "…"}</div>` : ""}

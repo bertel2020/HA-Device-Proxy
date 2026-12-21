@@ -665,6 +665,28 @@ einmal stromlos machen holt ihn heraus; sonst steht die serielle Schnittstelle d
 RS485 (2-Draht) statt RS232 und hört sich selbst. Antwortet der Bus nicht mehr, startet die App owserver neu wie bei USB; einen
 USB-Reset gibt es hier nicht.
 
+## Netzwerkgeräte (TCP, HTTP)
+
+Zum Nachsehen, was mit einem Gerät im Netzwerk gesprochen wird: Die App nimmt die Verbindungen
+an und reicht sie unverändert an das Gerät weiter. Anlegen unter **Verbindung hinzufügen →
+Netzwerkgerät** mit Adresse und Port des Geräts und einem freien Port der App. Trage dann im
+Programm (zum Beispiel in der Integration) die Adresse von Home Assistant und diesen Port statt
+der des Geräts ein.
+
+- Mit **HTTP** (Vorgabe) zeigt der Mitschnitt je Anfrage Methode und Adresse und je Antwort
+  Status, Dauer und Größe, darunter Header und Body als Text. Mit **Nur Bytes** geht jedes
+  andere TCP-Protokoll. **HTTPS** wird durchgereicht, bleibt aber unlesbar.
+- **Passwörter und Tokens** (Authorization, Cookie und Token in der Adresse) zeigt die App als
+  Sternchen. **In der Aufzeichnungsdatei und im pcap-Export stehen sie im Klartext:** Gib solche
+  Dateien nicht ungeprüft weiter.
+- **Mitschnitt bei Fehlern** startet, wenn das Gerät nicht erreichbar ist, die Verbindung abbricht,
+  mit HTTP auch, wenn eine Antwort ausbleibt oder mit 5xx kommt.
+- Ob das Gerät erreichbar ist, weiß die App erst, wenn ein Programm sich verbindet: Sie fragt
+  selbst nicht an. Ein Gerät, das nachts abschaltet, meldet sich deshalb täglich als nicht
+  erreichbar.
+- Der `Host`-Header einer Anfrage nennt die App statt des Geräts, und eine Weiterleitung des
+  Geräts auf seine eigene Adresse führt an der App vorbei.
+
 ## Wartung: ein Rechner allein
 
 Auf der Seite einer Verbindung lässt **Wartung** einen Rechner (seine IP-Adresse; die Hosts der

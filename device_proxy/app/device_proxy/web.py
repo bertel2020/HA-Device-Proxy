@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import diagnostics, ha_registry, pcap, traceview, zwave
+from . import diagnostics, ha_registry, http_view, pcap, traceview, zwave
 from .clients import (
     named_hosts,
     parse_connection_names,
@@ -413,11 +413,23 @@ class WebServer:
             lines = zwave.annotate([(ch.ts, ch.direction, ch.data) for ch in heard])
             for chunk, line in zip(chunks, lines, strict=True):
                 chunk["info"] = chunk["info"] or line
+        if self._is_tcp(request.params["id"]):
+            for chunk, ch in zip(chunks, heard, strict=True):
+                if (text := http_view.shown(ch.data)) is not None:
+                    chunk["text"], chunk["hex"] = text, ""
+                else:
+                    hidden = http_view.redact(ch.data)
+                    chunk["text"] = hidden.decode("latin-1")
+                    chunk["hex"] = hidden.hex(" ").upper()
         return ok([ch for ch in chunks if int(str(ch["seq"])) > after])
 
     def _is_zwave(self, connection_id: str) -> bool:
         c = self.c.config.connection(connection_id)
         return c is not None and c.kind == "serial" and c.template == "zwave"
+
+    def _is_tcp(self, connection_id: str) -> bool:
+        c = self.c.config.connection(connection_id)
+        return c is not None and c.kind == "tcp"
 
     def _connection_from(self, data: Any, connection_id: str) -> Connection:
         if not isinstance(data, dict):
@@ -850,6 +862,8 @@ class WebServer:
                 owner = self.c.trace_connection(path.name)
                 if owner and self._is_zwave(owner):
                     await asyncio.to_thread(traceview.decode_zwave, entries)
+                if owner and self._is_tcp(owner):
+                    await asyncio.to_thread(traceview.decode_tcp, entries)
                 extra = self._file_events(path.name, traceview.span(entries))
                 found = await asyncio.to_thread(
                     traceview.view, entries, query, cut=cut, extra=extra
@@ -863,16 +877,17 @@ class WebServer:
         path = self._trace_path(request.params["name"])
         owner = self.c.trace_connection(path.name)
         connection = owner and self.c.config.connection(owner)
-        if ".log" not in path.name or (connection and connection.kind != "modbus"):
-            raise HttpError(400, "not a Modbus recording")
+        if ".log" not in path.name or (connection and connection.kind not in ("modbus", "tcp")):
+            raise HttpError(400, "not a Modbus or TCP recording")
         try:
             async with self._viewing:
                 entries, _cut = await asyncio.to_thread(traceview.load, path)
-                data = await asyncio.to_thread(pcap.pcap, entries)
+                stream = connection.host_port if connection and connection.kind == "tcp" else 0
+                data = await asyncio.to_thread(pcap.pcap, entries, stream)
         except FileNotFoundError:
             raise HttpError(404, "no such file") from None
         if data is None:
-            raise HttpError(409, "no Modbus frames in this file")
+            raise HttpError(409, "no frames for pcap in this file")
         name = path.name.replace(".log", "") + ".pcap"
         return Response(
             200,

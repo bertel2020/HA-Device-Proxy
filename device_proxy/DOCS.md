@@ -627,6 +627,26 @@ once gets it out; otherwise the XPort's serial interface is set to RS485 (two-wi
 RS232 and hears itself. When
 the bus stops answering, the app starts owserver again, as with USB; there is no USB reset here.
 
+## Network devices (TCP, HTTP)
+
+For looking at what is said to a device in the network: the app takes the connections and passes
+them on to the device unchanged. Add it under **Add connection → Network device** with the
+device's address and port and a free port of the app. Then enter Home Assistant's address and
+that port in the program (for example in the integration) instead of the device's.
+
+- With **HTTP** (the default) the trace shows method and address of each request and status,
+  time and size of each answer, with headers and body as text below. With **Bytes only** any
+  other TCP protocol works. **HTTPS** passes through but stays unreadable.
+- **Passwords and tokens** (Authorization, Cookie and tokens in the address) are shown as
+  asterisks. **The recording file and the pcap export hold them in clear text:** check such files
+  before passing them on.
+- **Capture on faults** starts when the device is not reachable or breaks the connection, with
+  HTTP also when an answer does not come or says 5xx.
+- The app knows whether the device is reachable only once a program connects: it does not ask by
+  itself. A device that switches off at night is therefore reported unreachable every day.
+- A request's `Host` header names the app instead of the device, and a redirect by the device to
+  its own address bypasses the app.
+
 ## Maintenance: one computer alone
 
 On a connection's page, **Maintenance** lets one computer (its IP address; the hosts of the

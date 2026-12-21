@@ -57,9 +57,10 @@ TEMPLATES = (
     *MODBUS_PROFILES,
     *ENOCEAN_TEMPLATES,
     "onewire",
+    "tcp",
 )
 # shared by ser2net, or by a proxy in the app (kinds.py)
-KINDS = ("serial", "modbus", "enocean", "onewire")
+KINDS = ("serial", "modbus", "enocean", "onewire", "tcp")
 LINKS = {  # how a proxy reaches its device
     "modbus": ("tcp", "rtu", "rtu_tcp", "rtu_listen"),
     "enocean": ("serial", "tcp"),
@@ -67,12 +68,15 @@ LINKS = {  # how a proxy reaches its device
     # (iButtonLink LINK, Link45) on a serial bridge in the network, both with the app's own
     # owserver (onewire.py)
     "onewire": ("owserver", "usb", "link"),
+    "tcp": ("tcp",),  # a device in the network, forwarded as it is (tcp.py)
 }
 # what owserver speaks to the serial 1-Wire master (link "link"): iButtonLink's ASCII LINK
 # protocol (--link), or the binary DS2480B protocol (-d) that the LINKs also understand, as
 # a DS2480B or DS9097U on a serial bridge (IP-Symcon talks to a Link45 that way)
 LINK_PROTOCOLS = ("link", "ds2480b")
 OWSERVER_PORT = 4304
+TCP_DECODE = ("", "http")  # what the trace of a TCP forwarder reads in the bytes
+HTTP_PORT = 80
 SERIAL_LINKS = {"rtu", "rtu_listen", "serial"}  # the links that open a serial device of this host
 ESP_PROTOCOLS = ("esp2", "esp3")
 # the gateway's model for the EnOcean Eltako integration (discovery), with the protocol it
@@ -206,6 +210,7 @@ INCIDENT_DEFAULT = (
     "modbus_down",
     "enocean_down",
     "onewire_down",
+    "tcp_down",
     "line_errors",
     "client_stuck",
     "client_dropped",
@@ -216,6 +221,10 @@ INCIDENT_DEFAULT = (
     "modbus_timeout",
     "modbus_error",
     "no_data",
+    # a TCP forwarder: a request left unanswered, a connection the device broke, a 5xx
+    "tcp_timeout",
+    "tcp_error",
+    "http_error",
 )
 INCIDENT_TRIGGERS = INCIDENT_DEFAULT + (
     "client_disconnected",
@@ -344,6 +353,9 @@ class Connection:
     link_protocol: str = "link"
     # a port for programs that read the bus over HTTP, as OWFS's owhttpd (2121); 0: none
     http_port: int = 0
+    # TCP forwarder (kind "tcp", tcp.py): the device at host and host_port; "http" reads
+    # requests and answers in the trace, request_timeout_ms is how long an answer may take
+    tcp_decode: str = ""
 
     @property
     def uses_device(self) -> bool:
@@ -425,6 +437,9 @@ class Connection:
             values["remaddr"] = ZWAVE_CLIENTS  # saved ones always have the field
         if values.get("kind") == "onewire" and "host_port" not in data:
             values["host_port"] = OWSERVER_PORT
+        if values.get("kind") == "tcp":
+            values.setdefault("host_port", HTTP_PORT)
+            values.setdefault("request_timeout_ms", 10000)
         if "model" not in data and values.get("kind") == "enocean":
             # saved before there was the field: the model of its template, if it fits
             model = TEMPLATE_MODELS.get(values.get("template", ""), "")
@@ -549,6 +564,11 @@ class Connection:
                 e["http_port"] = f"used by {RESERVED_PORTS[self.http_port]}"
         elif self.http_port:
             e["http_port"] = "only for a 1-Wire connection"
+        if self.kind == "tcp":
+            if self.tcp_decode not in TCP_DECODE:
+                e["tcp_decode"] = "empty or http"
+            if not 100 <= self.request_timeout_ms <= 60000:
+                e["request_timeout_ms"] = "100 to 60000 ms"
         if e:
             raise ValidationError(e)
 

@@ -5,7 +5,7 @@ import { Page } from "../app.js";
 import { clientName, lang, plain, t, tn } from "../i18n.js";
 import { changeNote, confirmDialog, connectionState, movedNote, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, icon, navigate, proxyTarget, rateHistory, sparkline, toggle } from "../ui.js";
 
-const KINDS = ["serial", "modbus", "enocean", "onewire"];
+const KINDS = ["serial", "modbus", "enocean", "onewire", "tcp"];
 const FILTER_KEY = "device_proxy.filter";
 const CLIENTS_SHOWN = 3; // more go to the detail page
 const GRIP = html`<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">${[3, 8, 13].map((y) => svg`<circle cx="2.5" cy=${y} r="1.4"></circle><circle cx="7.5" cy=${y} r="1.4"></circle>`)}</svg>`;
@@ -191,8 +191,10 @@ export class ConnectionsPage extends Page {
     const modbus = c.kind === "modbus", m = c.modbus || {};
     const enocean = c.kind === "enocean", eo = c.enocean;
     const onewire = c.kind === "onewire", ow = c.onewire;
+    const tcp = c.kind === "tcp";
     const proxied = c.kind !== "serial";
-    const chips = modbus ? [t(`link_${c.link}`), `Port ${c.port}`]
+    const chips = tcp ? [c.tcp_decode === "http" ? "HTTP" : "TCP", `Port ${c.port}`]
+      : modbus ? [t(`link_${c.link}`), `Port ${c.port}`]
       : enocean ? [`${c.esp_protocol.toUpperCase()} · ${c.link === "serial" ? c.baud : "TCP"}`, `Port ${c.port}`]
       : onewire ? [c.link === "usb" ? t("owLink_usb") : c.link === "link" ? linkName(c) : "owserver", `Port ${c.port}`]
       : [fmtSerial(c), c.mode, `Port ${c.port}`];

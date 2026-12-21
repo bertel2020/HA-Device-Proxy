@@ -19,6 +19,7 @@
 - **Modbus clients:** the table shows each client's requests in the last minute and how its answer times are spread.
 - **Wireshark:** Modbus recordings can be downloaded as pcap.
 - **Z-Wave:** the live view and opened recordings of a Z-Wave stick say what each frame is: function, node, command class and whether a message reached the node.
+- **Network devices:** a new kind of connection forwards HTTP or other TCP unchanged to a device and records it; for HTTP request, status and time are named, passwords and tokens are hidden on screen.
 - **Missing device, power cycle:** a connection with a power switch and "restart when no data" now also cycles the power once when its device stays gone for the minutes without data (the message "Device missing"). Before, only the notification came, because a stick that dropped off the bus never opens and so never counts as quiet. It is counted anew when the device is back.
 
 ## 1.17.1 - 2026-12-16
