@@ -702,6 +702,11 @@ Both are also buttons in Home Assistant (see below).
   are left out, and so are requests answered from the cache, which never reach the device. The
   app's own requests and what was heard on a bus come from the made-up address 10.0.0.2. Like
   the view, the export holds the last 8 MB of a larger file.
+- **Z-Wave sticks** (connections made from the Z-Wave template): the live view and opened files
+  say in words what the Serial API frames are, e.g. the function, the node, the command class
+  and whether a message reached it; search and the node filter work on that. The recorded file
+  itself keeps the bytes only. Sticks that number nodes with two bytes (Long Range
+  regions) are recognised from their frames. Not decoded: encrypted payloads.
 - **Line errors** (frame, parity, overrun, break) come from the adapter's driver while the
   device is open. Rising numbers usually mean a wrong baud rate or format. Not every driver
   counts them. Once the cause is fixed, "Seen" counts them from 0 again on the page; the Home

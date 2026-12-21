@@ -14,12 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import zwave
+
 PAGE = 1000  # entries handed out at a time
 READ_MAX = 8 << 20  # never more of one file: its end, when it is larger (a small board)
 
 ENTRY = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) (RX|TX|OPEN|CLOSE|EVENT)(?: (.*))?$")
 TRIGGER = re.compile(r"^# trigger at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}): ([a-z0-9_]+)$")
-UNIT = re.compile(r"\bunit (\d+)\b")
+UNIT = re.compile(r"\b(?:unit|node) (\d+)\b")  # Modbus units, Z-Wave nodes
 # a client's address with its port, IPv4 or bracketed IPv6
 CLIENT = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:.%\w]+\]):\d{1,5}\b")
 # ser2net names a client of a serial connection as "(ipv4,192.168.1.7,40000)"
@@ -29,6 +31,7 @@ BARE = re.compile(r"· (\d{1,3}(?:\.\d{1,3}){3})$")
 # what a frame's description says when something went wrong (owserver answers with errno names)
 FAULT = re.compile(
     r"\bexception\b|\bno answer\b|\bincomplete\b|\brefused\b|\berror\b|"
+    r"\bNAK\b|\bcancelled\b|\bno ACK\b|\bno route\b|\bfailed\b|\bbad checksum\b|"
     r"\bE(?:NOENT|ACCES|IO|INVAL|NODEV|NOTDIR|ISDIR|ROFS|NOMSG|BUSY|RANGE|PERM|FAULT|AGAIN|"
     r"NOTSUP|MSGSIZE|BADMSG|CONNABORTED|ADDRINUSE|ADDRNOTAVAIL)\b",
     re.IGNORECASE,
@@ -156,6 +159,21 @@ def span(entries: list[Entry]) -> tuple[float, float] | None:
     return seconds(entries[0].stamp), seconds(entries[-1].stamp)
 
 
+def decode_zwave(entries: list[Entry]) -> None:
+    """Fill in what a Z-Wave stick's frames say (a serial recording has the bytes only)."""
+    frames = [e for e in entries if e.kind in ("rx", "tx")]
+    epochs: dict[str, float] = {}
+    chunks = []
+    for e in frames:
+        second = e.stamp[:19]
+        if second not in epochs:
+            epochs[second] = seconds(f"{second}.000")
+        data = bytes.fromhex(e.hex.replace(" ", ""))
+        chunks.append((epochs[second] + int(e.stamp[20:23]) / 1000, e.kind, data))
+    for e, line in zip(frames, zwave.annotate(chunks), strict=True):
+        e.info = e.info or line
+
+
 def view(
     entries: list[Entry], query: Query, *, cut: bool = False, extra: list[Entry] | None = None
 ) -> dict[str, Any]:
@@ -173,7 +191,7 @@ def view(
         units.update(int(u) for u in UNIT.findall(e.info))
 
     needle = query.text.lower()
-    unit = re.compile(rf"\bunit {re.escape(query.unit)}\b") if query.unit else None
+    unit = re.compile(rf"\b(?:unit|node) {re.escape(query.unit)}\b") if query.unit else None
     found = [
         e
         for e in entries

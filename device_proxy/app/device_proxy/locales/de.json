@@ -467,7 +467,7 @@
     "tfShow": "Anzeigen",
     "tfAll": "alle",
     "tfMarks": "nur Ereignisse",
-    "tfUnit": "Unit",
+    "tfUnit": "Unit / Knoten",
     "tfFaults": "nur Fehler (beim Mitschnitt mit allen Ereignissen)",
     "tfSerialClient": "Bei seriellen Verbindungen steht an den Daten kein Client. Gezeigt werden nur die Zeilen, die ihn nennen.",
     "tfCount": "{a}–{b} von {n} Zeilen (insgesamt {m})",

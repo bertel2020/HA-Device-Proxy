@@ -467,7 +467,7 @@
     "tfShow": "Show",
     "tfAll": "all",
     "tfMarks": "events only",
-    "tfUnit": "Unit",
+    "tfUnit": "Unit / node",
     "tfFaults": "faults only (all events of a captured fault)",
     "tfSerialClient": "A serial connection's data names no client. Only the lines that name it are shown.",
     "tfCount": "{a}–{b} of {n} lines ({m} in all)",

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import diagnostics, ha_registry, pcap, traceview
+from . import diagnostics, ha_registry, pcap, traceview, zwave
 from .clients import (
     named_hosts,
     parse_connection_names,
@@ -407,8 +407,17 @@ class WebServer:
 
     async def live(self, request: Request) -> Response:
         after = _number(request.query, "after", 0, int)
-        chunks = [ch.to_dict() for ch in self.c.live(request.params["id"], limit=400)]
+        heard = self.c.live(request.params["id"], limit=400)
+        chunks = [ch.to_dict() for ch in heard]
+        if self._is_zwave(request.params["id"]):
+            lines = zwave.annotate([(ch.ts, ch.direction, ch.data) for ch in heard])
+            for chunk, line in zip(chunks, lines, strict=True):
+                chunk["info"] = chunk["info"] or line
         return ok([ch for ch in chunks if int(str(ch["seq"])) > after])
+
+    def _is_zwave(self, connection_id: str) -> bool:
+        c = self.c.config.connection(connection_id)
+        return c is not None and c.kind == "serial" and c.template == "zwave"
 
     def _connection_from(self, data: Any, connection_id: str) -> Connection:
         if not isinstance(data, dict):
@@ -838,6 +847,9 @@ class WebServer:
             # one at a time: a large file takes memory and time on a small board
             async with self._viewing:
                 entries, cut = await asyncio.to_thread(traceview.load, path)
+                owner = self.c.trace_connection(path.name)
+                if owner and self._is_zwave(owner):
+                    await asyncio.to_thread(traceview.decode_zwave, entries)
                 extra = self._file_events(path.name, traceview.span(entries))
                 found = await asyncio.to_thread(
                     traceview.view, entries, query, cut=cut, extra=extra

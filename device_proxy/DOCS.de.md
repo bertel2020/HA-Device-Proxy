@@ -746,6 +746,12 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
   das Gerät nie erreichen. Die eigenen Anfragen der App und das an einem Bus Mitgehörte kommen
   von der erfundenen Adresse 10.0.0.2. Wie die Ansicht enthält der Export von einer größeren
   Datei die letzten 8 MB.
+- **Z-Wave-Sticks** (Verbindungen aus der Vorlage Z-Wave): Die Live-Ansicht und geöffnete
+  Dateien sagen in Worten, was die Frames der Serial API sind, etwa Funktion, Knoten,
+  Befehlsklasse und ob eine Nachricht ankam; Suche und Knotenfilter arbeiten darauf. Die
+  aufgezeichnete Datei selbst enthält nur die Bytes. Sticks, die Knoten mit zwei Bytes nummerieren
+  (Long-Range-Regionen), werden an ihren Frames erkannt. Nicht entschlüsselt: verschlüsselte
+  Inhalte.
 - **Leitungsfehler** (Frame, Parität, Überlauf, Break) kommen vom Treiber des Adapters, solange
   das Gerät offen ist. Steigende Zahlen bedeuten meist eine falsche Baudrate oder ein falsches
   Format. Nicht jeder Treiber zählt sie. Ist die Ursache behoben, lässt „Gesehen“ sie auf der

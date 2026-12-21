@@ -18,6 +18,7 @@
 - **Aufzeichnungen ansehen:** Aufzeichnungen und Mitschnitte öffnen sich in der Oberfläche als Zeitleiste aus Frames und Ereignissen, mit Suche und Filtern nach Richtung, Client, Unit und Fehlern.
 - **Modbus-Clients:** Die Tabelle zeigt je Client die Anfragen der letzten Minute und die Verteilung der Antwortzeiten.
 - **Wireshark:** Modbus-Aufzeichnungen lassen sich als pcap herunterladen.
+- **Z-Wave:** Die Live-Ansicht und geöffnete Aufzeichnungen eines Z-Wave-Sticks sagen, was jeder Frame ist: Funktion, Knoten, Befehlsklasse und ob eine Nachricht beim Knoten ankam.
 - **Gerät fehlt, Strom schalten:** Eine Verbindung mit Stromschalter und „Neustart bei fehlenden Daten“ schaltet jetzt auch einmal den Strom, wenn ihr Gerät so lange fehlt, wie die Minuten ohne Daten betragen (Meldung „Gerät fehlt“). Bisher kam nur die Benachrichtigung, denn ein Stick, der vom Bus gefallen ist, wird nie geöffnet und gilt deshalb nie als still. Kommt das Gerät zurück, zählt es von neuem.
 
 ## 1.17.1 - 2026-12-16
