@@ -749,8 +749,10 @@ class Stats:
     time_avg: float = 0.0  # seconds, moving average
     time_max: float = 0.0
     queue_max: int = 0
-    time_sum: float = 0.0  # seconds of all answers added up, with their number
+    # requests but the tools': answered (and the seconds they took), or not after all retries
+    time_sum: float = 0.0
     timed: int = 0
+    lost: int = 0
     last_answer: float = 0.0
     last_error: str = ""
     last_error_at: float = 0.0
@@ -1204,13 +1206,17 @@ class ModbusProxy:
                 self.on_event("warning", "modbus_down", target=self.c.upstream, error=error)
             self._back_due = False
 
-    def _trace(self, address: str) -> Callable[[str, bytes, str], None]:
+    def _trace(self, address: str, path: int) -> Callable[[str, bytes, str], None]:
+        # several connections to the device use the same transaction ids: say which one, so
+        # a recording's answers can be told apart
+        link = f" · link {path + 1}" if len(self.paths) > 1 else ""
+
         def write(direction: str, data: bytes, info: str) -> None:
             if direction == "tx":
                 self.stats.bytes_to_device += len(data)
             else:
                 self.stats.bytes_from_device += len(data)
-            self.on_trace(Chunk(time.time(), direction, data, info=f"{info} · {address}"))
+            self.on_trace(Chunk(time.time(), direction, data, info=f"{info}{link} · {address}"))
 
         return write
 
@@ -1319,7 +1325,7 @@ class ModbusProxy:
         settle = min(timeout, SETTLE_MAX) if job.timeout else SETTLE_MAX
         retries = self.c.retries if job.retries is None else job.retries
         code = EXC_TARGET
-        trace = self._trace(client.address)
+        trace = self._trace(client.address, self.paths.index(path))
         error = ""
         if (
             not path.link.is_open
@@ -1395,6 +1401,7 @@ class ModbusProxy:
             return answer
         if tool:
             return exception(pdu, code)
+        stats.lost += 1
         if not probe:
             stats.failed += 1
             client.failed += 1

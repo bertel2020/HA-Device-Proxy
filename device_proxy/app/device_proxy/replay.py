@@ -23,9 +23,13 @@ DELAY_MAX = 10.0  # s a recorded answer time is kept at most
 
 
 class Replay:
-    def __init__(self, exchanges: list[Exchange], *, faults: bool) -> None:
-        """faults: keep the device's answer times and leave unanswered what it did."""
+    def __init__(
+        self, exchanges: list[Exchange], *, faults: bool, unit_map: dict[int, int] | None = None
+    ) -> None:
+        """faults: keep the device's answer times and leave unanswered what it did.
+        unit_map: the connection's, from a client's unit to the device's, which is recorded."""
         self.faults = faults
+        self.unit_map = unit_map or {}
         self._answers: dict[tuple[int, bytes], list[Exchange]] = {}
         for x in exchanges:
             if x.answer is None and not faults:
@@ -51,6 +55,7 @@ class Replay:
     def answer(self, unit: int, pdu: bytes) -> tuple[bytes | None, float]:
         """(the answer's PDU or None for silence, seconds to wait before it)."""
         self.requests += 1
+        unit = self.unit_map.get(unit, unit)
         recorded = self._answers.get((unit, pdu))
         if recorded:
             at = self._next.get((unit, pdu), 0)
@@ -74,7 +79,9 @@ class Replay:
         host = "127.0.0.1" if listen == "local" else None
         self._server = await asyncio.start_server(self._client, host, port, reuse_address=True)
         self.port, self.since = port, time.time()
-        self._timer = asyncio.get_running_loop().call_later(lasts, self.on_end)
+        self._timer = asyncio.get_running_loop().call_later(
+            lasts, lambda: self.on_end()
+        )  # set later
 
     async def stop(self) -> None:
         if self._timer is not None:

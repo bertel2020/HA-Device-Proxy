@@ -94,6 +94,7 @@ from .model import (
     new_id,
     own_address,
     parse_sender_names,
+    parse_unit_map,
 )
 from .notify import SHOWN_FILE, Notifier, set_switch
 from .onewire import OneWireProxy
@@ -112,7 +113,7 @@ from .trace import (
     recording_stem,
     write_incident,
 )
-from .trend import Counters, Trend, Verdict
+from .trend import RECENT, Counters, Trend, Verdict
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -270,6 +271,7 @@ class Controller:
         self.replay: Replay | None = None
         self.trend = Trend(events.db)
         self.degraded: dict[str, Verdict] = {}  # connection id → what is worse than usual
+        self._judged: dict[str, float] = {}  # connection id → when that was last looked at
         self._mqtt_task: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
         self.last_change: dict[str, object] | None = None  # see apply()
@@ -1173,19 +1175,26 @@ class Controller:
 
     def watch_trend(self, now: float) -> None:
         self.trend.prune(now)
+        watched = {
+            c.id for c in self.config.proxied if c.kind == "modbus" and c.link != "rtu_listen"
+        }
+        for connection_id in list(self.degraded):
+            judged = self._judged.get(connection_id, now)
+            if connection_id not in watched or now - judged > RECENT * 3600:
+                del self.degraded[connection_id]  # nothing left to say it about
         for c in self.config.proxied:
             proxy = self.proxies.get(c.id)
             if not isinstance(proxy, ModbusProxy) or c.link == "rtu_listen":
                 continue  # listening asks nothing: no answer times of its own
             stats = proxy.stats
-            counted = Counters(stats.timed, stats.time_sum, stats.timeouts + stats.errors)
+            counted = Counters(stats.timed, stats.time_sum, stats.lost)
             away = proxy.reachable is False
             self.trend.sample(c.id, stats, counted, now, keep=not away)
             was = self.degraded.get(c.id, Verdict())
             verdict = None if away else self.trend.judge(c.id, now, was)
             if verdict is None:
                 continue  # too little to tell: what was said stays
-            self.degraded[c.id] = verdict
+            self.degraded[c.id], self._judged[c.id] = verdict, now
             self._say_trend(c, was, verdict)
 
     def _say_trend(self, c: Connection, was: Verdict, now: Verdict) -> None:
@@ -2087,7 +2096,10 @@ class Controller:
         self, file: str, exchanges: list[Exchange], port: int, *, faults: bool
     ) -> dict[str, Any]:
         """One at a time: a new one ends the one that runs. ValueError: why it cannot."""
-        replay = Replay(exchanges, faults=faults)
+        owner = self.trace_connection(file)
+        connection = owner and self.config.connection(owner)
+        unit_map = parse_unit_map(connection.unit_map) if connection else {}
+        replay = Replay(exchanges, faults=faults, unit_map=unit_map)
         if not replay.known:
             raise ValueError("no Modbus request with an answer in this file")
         async with self._lock:

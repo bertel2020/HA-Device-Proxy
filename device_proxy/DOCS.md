@@ -751,6 +751,7 @@ hardware, or try a program while the real device runs on. Nothing reaches a devi
 - What was not recorded: a write (functions 5, 6, 15, 16) is acknowledged, anything else gets a
   Modbus exception; an unknown unit answers "target device failed to respond" (0x0B). A read
   has to be recorded exactly as asked, a part of a range does not count.
+- A connection's unit mapping applies to the playback too: clients ask the same unit as usual.
 - Who may connect is who may connect by the settings. Only one playback runs at a time, and it
   ends by itself after an hour.
 
@@ -774,7 +775,7 @@ supply or a new client is often behind it.
   "A device gets slower or fails more often").
 - It takes requests on at least 3 days before, so after an update a few days pass before the
   app can say anything.
-- If it stays slow, that becomes the new normal after two weeks.
+- If it stays slow, that becomes the new normal after about a week.
 - A device that is not reachable does not count; the app reports that as an outage. Connections
   that only listen are not watched.
 

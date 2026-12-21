@@ -119,7 +119,7 @@ export class TraceFilePage extends Page {
 
   _compareCard() {
     // the files of this connection first, the newest first
-    const files = this.state.trace_files.filter((f) => f.name.includes(".log") && f.name !== this.file)
+    const files = this.state.trace_files.filter((f) => f.name.includes(".log") && f.name !== this.file && [undefined, "modbus"].includes(this.connection(f.connection)?.kind))
       .sort((a, b) => (b.connection === this.connectionId) - (a.connection === this.connectionId) || b.modified - a.modified);
     const d = this.diff;
     const numbers = (key, s) => t(key, { asked: s.asked, silent: s.silent, exc: Object.values(s.exceptions).reduce((a, b) => a + b, 0), ms: s.ms ?? "–" });
@@ -167,7 +167,7 @@ export class TraceFilePage extends Page {
           <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
           ${kind === "modbus" || kind === "tcp" ? html`<a class="btn btn-g" href=${url(`api/trace/${encodeURIComponent(this.file)}/pcap`)} download title=${t("tfPcapHint")}>${t("tfPcap")}</a>` : ""}
           <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
-      ${kind === "modbus" || (!connection && d?.units.length) ? [this._replayCard(), this._compareCard()] : ""}
+      ${kind === "modbus" || (!connection && d?.modbus) ? [this._replayCard(), this._compareCard()] : ""}
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${t("tfSearch")}</span>
           <input class="inp" type="search" maxlength="100" placeholder=${t("tfSearchHint")} .value=${f.q} @input=${(e) => this._set({ q: e.target.value }, true)}></label>

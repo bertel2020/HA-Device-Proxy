@@ -800,6 +800,8 @@ weiterläuft. An ein Gerät geht dabei nichts.
 - Nicht Aufgezeichnetes: Schreiben (Funktion 5, 6, 15, 16) wird bestätigt, sonst kommt eine
   Modbus-Exception; eine unbekannte Unit meldet „Gerät antwortet nicht“ (0x0B). Ein Lesen
   muss genau so aufgezeichnet sein, ein Teilbereich zählt nicht.
+- Hat die Verbindung eine Unit-Zuordnung, gilt sie auch beim Abspielen: Clients fragen dieselbe
+  Unit wie sonst.
 - Verbinden darf, wer nach den Einstellungen verbinden darf. Es läuft immer nur eines, und
   nach einer Stunde endet es von selbst.
 
@@ -823,7 +825,7 @@ höher ist. Oft stecken ein Kabel, ein Netzteil oder ein neuer Client dahinter.
   Benachrichtigungen: „Gerät wird langsamer oder fällt öfter aus“).
 - Es braucht Anfragen an mindestens 3 Tagen davor. Nach einem Update dauert es also ein paar
   Tage, bis die App etwas sagen kann.
-- Bleibt es dauerhaft langsam, wird das nach zwei Wochen zum neuen Normalzustand.
+- Bleibt es dauerhaft langsam, wird das nach etwa einer Woche zum neuen Normalzustand.
 - Ein Gerät, das nicht erreichbar ist, zählt nicht mit; das meldet die App als Ausfall. Auf
   Verbindungen, die nur mithören, wird nicht geachtet.
 

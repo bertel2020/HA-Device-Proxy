@@ -244,4 +244,6 @@ def view(
         "cut": cut,
         "clients": sorted(clients),
         "units": sorted(units),
+        # a Modbus connection's lines name a unit: they can be played back and compared
+        "modbus": any(e.kind in ("rx", "tx") and e.hex and "unit " in e.info for e in entries),
     }

@@ -2251,7 +2251,7 @@ ${s.request_gap_ms?` \xB7 ${e("mbGapShort",{ms:s.request_gap_ms})}`:""}</span>
         <label class="fld"><span class="lbl">${e("rpPort")}</span><input class="inp" type="number" min="1" max="65535" .value=${String(this.port)} @input=${s=>{this.port=Number(s.target.value)}}></label>
         <label class="check"><input type="checkbox" .checked=${this.faults} @change=${s=>{this.faults=s.target.checked}}> ${e("rpFaults")}</label>
         <button class="btn btn-s" @click=${()=>this._replay(!0)}>${e("rpStart")}</button></div>`}
-    </section>`}async _compare(t){if(this.other=t,this.diff=null,!!t)try{let s=await v(`api/trace/${encodeURIComponent(this.file)}/compare?with=${encodeURIComponent(t)}`);this.other===t&&(this.diff=s)}catch(s){this.toast(`${e("error")}: ${s.message}`)}}_compareCard(){let t=this.state.trace_files.filter(a=>a.name.includes(".log")&&a.name!==this.file).sort((a,r)=>(r.connection===this.connectionId)-(a.connection===this.connectionId)||r.modified-a.modified),s=this.diff,i=(a,r)=>e(a,{asked:r.asked,silent:r.silent,exc:Object.values(r.exceptions).reduce((l,c)=>l+c,0),ms:r.ms??"\u2013"});return n`<section class="card" aria-labelledby="t-compare">
+    </section>`}async _compare(t){if(this.other=t,this.diff=null,!!t)try{let s=await v(`api/trace/${encodeURIComponent(this.file)}/compare?with=${encodeURIComponent(t)}`);this.other===t&&(this.diff=s)}catch(s){this.toast(`${e("error")}: ${s.message}`)}}_compareCard(){let t=this.state.trace_files.filter(a=>a.name.includes(".log")&&a.name!==this.file&&[void 0,"modbus"].includes(this.connection(a.connection)?.kind)).sort((a,r)=>(r.connection===this.connectionId)-(a.connection===this.connectionId)||r.modified-a.modified),s=this.diff,i=(a,r)=>e(a,{asked:r.asked,silent:r.silent,exc:Object.values(r.exceptions).reduce((l,c)=>l+c,0),ms:r.ms??"\u2013"});return n`<section class="card" aria-labelledby="t-compare">
       <div><h2 id="t-compare">${e("cmTitle")}</h2><p class="hint" style="margin:4px 0 0">${e("cmHint")}</p></div>
       <label class="fld"><span class="lbl">${e("cmWith")}</span>
         <select class="inp" @change=${a=>this._compare(a.target.value)}><option value="" .selected=${!this.other}>${e("cmChoose")}</option>
@@ -2272,7 +2272,7 @@ ${s.request_gap_ms?` \xB7 ${e("mbGapShort",{ms:s.request_gap_ms})}`:""}</span>
           <button class="btn btn-g" @click=${()=>this._load(this.data?.start)}>${e("tfReload")}</button>
           ${a==="modbus"||a==="tcp"?n`<a class="btn btn-g" href=${G(`api/trace/${encodeURIComponent(this.file)}/pcap`)} download title=${e("tfPcapHint")}>${e("tfPcap")}</a>`:""}
           <a class="btn btn-s" href=${G(`api/trace/${encodeURIComponent(this.file)}`)} download>${w("download",16)} ${e("download")}</a></div></div>
-      ${a==="modbus"||!i&&t?.units.length?[this._replayCard(),this._compareCard()]:""}
+      ${a==="modbus"||!i&&t?.modbus?[this._replayCard(),this._compareCard()]:""}
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${e("tfSearch")}</span>
           <input class="inp" type="search" maxlength="100" placeholder=${e("tfSearchHint")} .value=${s.q} @input=${c=>this._set({q:c.target.value},!0)}></label>

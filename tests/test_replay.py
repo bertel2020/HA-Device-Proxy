@@ -68,6 +68,61 @@ def test_what_was_not_recorded() -> None:
     assert replay.unknown == 3
 
 
+def test_several_connections_to_the_device() -> None:
+    """They use the same transaction ids at the same time."""
+    other = bytes.fromhex("0300100002")
+    a, b = bytes.fromhex("030400010002"), bytes.fromhex("030400090009")
+    one, two = "unit 1 read · link 1", "unit 1 read · link 2"
+    found = exchanges.modbus(
+        traceview.parse(
+            line("00.000", "TX", tcp(1, 1, READ), one)
+            + line("00.001", "TX", tcp(1, 1, other), two)
+            + line("00.020", "RX", tcp(1, 1, a), one)
+            + line("00.030", "RX", tcp(1, 1, b), two)
+        )
+    )
+    assert [(x.pdu, x.answer) for x in found] == [(READ, a), (other, b)]
+
+    rtu = [rtu_frame(unit, READ).hex(" ").upper() for unit in (1, 2)]
+    answered = [rtu_frame(unit, a).hex(" ").upper() for unit in (1, 2)]
+    found = exchanges.modbus(  # recorded before the lines named the connection
+        traceview.parse(
+            line("00.000", "TX", rtu[0])
+            + line("00.001", "TX", rtu[1], "unit 2 read")
+            + line("00.020", "RX", answered[0])
+            + line("00.030", "RX", answered[1], "unit 2 read")
+        )
+    )
+    assert [(x.unit, x.answer) for x in found] == [(1, a), (2, a)]
+
+
+def test_what_cannot_be_told_apart_is_left_out() -> None:
+    """Two connections' requests with the same id, recorded before the lines named them."""
+    found = exchanges.modbus(
+        traceview.parse(
+            line("00.000", "TX", tcp(1, 1, READ))
+            + line("00.001", "TX", tcp(1, 1, bytes.fromhex("0300100002")))
+            + line("00.020", "RX", tcp(1, 1, bytes.fromhex("030400010002")))
+            + line("00.030", "RX", tcp(1, 1, bytes.fromhex("030400090009")))
+        )
+    )
+    assert not found
+
+
+def test_the_unit_map_of_the_connection_applies() -> None:
+    replay = Replay(exchanges.modbus(recorded()), faults=False, unit_map={7: 1})
+    assert replay.answer(7, READ)[0] == bytes.fromhex("030400010002")
+
+
+async def test_it_ends_by_itself() -> None:
+    replay = Replay(exchanges.modbus(recorded()), faults=False)
+    ended = asyncio.Event()
+    await replay.start(0, lasts=0.05)
+    replay.on_end = ended.set  # as the app does: after the start
+    await asyncio.wait_for(ended.wait(), 2)
+    await replay.stop()
+
+
 async def test_over_tcp() -> None:
     replay = Replay(exchanges.modbus(recorded()), faults=False)
     await replay.start(0)

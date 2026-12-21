@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from device_proxy.controller import Controller
@@ -109,3 +110,7 @@ def test_the_app_says_so_once_and_notifies(tmp_path: Path) -> None:
         ("response_slower", 200, 50)
     ]
     assert f"device_proxy_{c.id}_slower" in controller.problems(NOW)
+    # the connection now only listens: nothing is left to say it about
+    controller.config = AppConfig().with_connection(replace(c, link="rtu_listen"))
+    controller.watch_trend(NOW + 600)
+    assert not controller.degraded

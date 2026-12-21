@@ -5,9 +5,10 @@ from dataclasses import replace
 
 import pytest
 
-from device_proxy import modbus
+from device_proxy import exchanges, modbus, traceview
 from device_proxy.modbus import ClientInfo, ModbusProxy, Scheduler, _Job, crc16, rtu_frame
 from device_proxy.model import Connection, parse_unit_map
+from device_proxy.trace import Chunk
 
 
 async def _device(rtu: bool, ignore: set[int], connections: int = 1, late_first: bool = False):
@@ -101,6 +102,7 @@ async def _run(link: str) -> None:
     assert await _read(port, 7, 9, 0) == bytes([0x83, 0x0B])
     assert (await _read(port, 8, 1, 5))[2:4] == struct.pack(">H", 50)
     assert proxy.stats.answered == 7 and proxy.stats.timeouts == 1
+    assert (proxy.stats.timed, proxy.stats.lost) == (7, 1)
     assert (proxy.units[1].answered, proxy.units[9].failed) == (7, 1)
     assert faults == [("modbus_timeout", "unit 9: no answer")]
     assert events.count("client_connected") == 8
@@ -224,7 +226,8 @@ async def test_several_connections_to_the_device() -> None:
         host_port=device.sockets[0].getsockname()[1],
         device_connections=2,
     )
-    proxy = ModbusProxy(c, "lan", lambda level, kind, **p: None, lambda ch: None)
+    traced: list[Chunk] = []
+    proxy = ModbusProxy(c, "lan", lambda level, kind, **p: None, traced.append)
     task = asyncio.create_task(proxy.run())
     while proxy._server is None:
         await asyncio.sleep(0.01)
@@ -232,6 +235,44 @@ async def test_several_connections_to_the_device() -> None:
     answers = await asyncio.gather(*(_read(port, n, 1, n) for n in range(8)))
     assert [a[2:4] for a in answers] == [struct.pack(">H", n * 10) for n in range(8)]
     assert proxy.state()["links_open"] == 2 and proxy.stats.failed == 0
+    # the recording of it says which connection each frame took, so the pairs come out right
+    lines = "".join(
+        f"2026-12-21 10:00:{n / 1000:06.3f} {ch.direction.upper()} {ch.data.hex(' ').upper()}"
+        f" | {ch.info}\n"
+        for n, ch in enumerate(traced)
+    )
+    assert "· link 1 ·" in lines and "· link 2 ·" in lines
+    pairs = exchanges.modbus(traceview.parse(lines))
+    assert len(pairs) == 8
+    for x in pairs:
+        assert x.answer is not None and x.answer[2:4] == struct.pack(
+            ">H", int.from_bytes(x.pdu[1:3], "big") * 10
+        )
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    device.close()
+
+
+async def test_a_request_answered_by_its_retry_is_not_lost() -> None:
+    device = await _device(False, ignore=set(), connections=2, late_first=True)
+    c = Connection(
+        "Inverter",
+        "",
+        0,
+        kind="modbus",
+        host="127.0.0.1",
+        bind="127.0.0.1",
+        host_port=device.sockets[0].getsockname()[1],
+        request_timeout_ms=150,
+        retries=1,
+    )
+    proxy = ModbusProxy(c, "lan", lambda level, kind, **p: None, lambda ch: None)
+    task = asyncio.create_task(proxy.run())
+    while proxy._server is None:
+        await asyncio.sleep(0.01)
+    port = proxy._server.sockets[0].getsockname()[1]
+    assert (await _read(port, 1, 1, 5))[2:4] == struct.pack(">H", 50)
+    assert (proxy.stats.timeouts, proxy.stats.timed, proxy.stats.lost) == (1, 1, 0)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     device.close()
