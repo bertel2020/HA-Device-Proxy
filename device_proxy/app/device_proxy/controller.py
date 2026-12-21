@@ -225,6 +225,8 @@ class Controller:
         self.incidents: dict[str, IncidentBuffer] = {}
         self._incident_events: dict[str, deque[tuple[float, str]]] = {}
         self._incident_failed: set[str] = set()  # warned: could not be written
+        # the file name of each capture, for one whose connection is deleted while it runs
+        self._incident_names: dict[str, str] = {}
         self._silent: set[str] = set()  # without data: has had its trigger for this silence
         self.devices: list[Device] = []
         self.lan_ip: str | None = None
@@ -1051,12 +1053,14 @@ class Controller:
         self, named: list[tuple[Connection, str]], new: dict[str, list[Chunk]]
     ) -> None:
         wanted = {c.id: c for c, _ in named if c.incident}
+        self._incident_names.update({c.id: name for c, name in named if c.incident})
         for connection_id in list(self.incidents):
             if connection_id not in wanted:  # switched off: what runs is still saved
                 await self._save_incident(connection_id, now_over=True)
                 del self.incidents[connection_id]
                 self._incident_events.pop(connection_id, None)
                 self._silent.discard(connection_id)
+                self._incident_names.pop(connection_id, None)
         for connection_id, c in wanted.items():
             buffer = self.incidents.get(connection_id)
             if buffer is None:
@@ -1125,7 +1129,7 @@ class Controller:
     async def _save_incident(self, connection_id: str, *, now_over: bool = False) -> None:
         buffer = self.incidents[connection_id]
         incident = buffer.take(now_over=now_over)
-        name = self._file_names().get(connection_id)
+        name = self._file_names().get(connection_id) or self._incident_names.get(connection_id)
         if incident is None or name is None:
             return
         # the events of the whole lead, also those before the first frame in it

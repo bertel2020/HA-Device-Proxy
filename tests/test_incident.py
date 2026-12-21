@@ -152,3 +152,15 @@ async def test_silence_saves_what_was_heard_last_once(tmp_path: Path) -> None:
     controller.incidents[c.id].lockout = 0
     await controller._trace_tick()
     assert not controller.incidents[c.id].capturing  # the same silence: not again
+
+
+async def test_a_capture_is_saved_when_its_connection_is_deleted(tmp_path: Path) -> None:
+    c = _serial(incident=True)
+    controller = _controller(tmp_path, c)
+    _feed(controller, c, b"\x01")
+    await controller._trace_tick()
+    controller.events.emit("warning", "line_errors", connection=c.id, name=c.name)
+    controller.config = AppConfig()
+    await controller._trace_tick()
+    [name] = _files(tmp_path)
+    assert name.startswith("pump-incident-") and not controller.incidents

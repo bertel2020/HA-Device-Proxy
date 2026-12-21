@@ -167,6 +167,10 @@ class BusSniffer:
         return result
 
 
+# s within which a frame still answers the request before it
+ANSWER_WITHIN = 1.0
+
+
 class ListenProxy(ModbusProxy):
     """A Modbus TCP server fed by what the bus's own master asks and gets."""
 
@@ -174,18 +178,30 @@ class ListenProxy(ModbusProxy):
         super().__init__(*args, **kwargs)
         self.sniffer = BusSniffer()
         self.last_frame = 0.0
-        self._asked: tuple[int, int] | None = None  # unit and function not yet answered
+        self._asked: tuple[bytes, float] | None = None  # a request not yet answered, when
 
     def _is_request(self, frame: bytes) -> bool:
         """For the trace: the master's request or a device's answer. Some have the same shape
-        (a write of one value, eight bytes), so what was asked last counts too."""
+        (a write of one value, eight bytes), so what was asked last counts too, and how long
+        ago: a master that repeats a request has waited longer than a device takes."""
         unit, function = frame[0], frame[1]
-        answer = self._asked == (unit, function & 0x7F) and rtu_length(frame[:3]) == len(frame)
+        now = time.monotonic()
+        answer = False
+        if self._asked is not None and rtu_length(frame[:3]) == len(frame):
+            asked, at = self._asked
+            answer = (
+                asked[0] == unit
+                and asked[1] == function & 0x7F
+                and now - at <= ANSWER_WITHIN
+                # a read is never answered with its own bytes, a write of one value is
+                and not (function <= 4 and frame == asked)
+            )
         request = not answer and (
             (1 <= function <= 6 and len(frame) == 8)
             or (function in (15, 16) and len(frame) >= 9 and len(frame) == 9 + frame[6])
         )
-        self._asked = (unit, function) if request else None
+        # a broadcast (unit 0) is never answered
+        self._asked = (frame, now) if request and unit else None
         return request
 
     async def run(self) -> None:

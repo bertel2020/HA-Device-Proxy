@@ -85,7 +85,14 @@ def _endpoints(info: str) -> tuple[bytes, int, bytes]:
 
 
 def pcap(entries: list[Entry], link: str = "") -> bytes | None:
-    """None when the lines hold no Modbus frame."""
+    """None when the lines hold no Modbus frame.
+
+    link: the connection's, now. A file from before it was changed is read frame by frame."""
+    data = _build(entries, link)
+    return _build(entries, "") if data is None and link else data
+
+
+def _build(entries: list[Entry], link: str) -> bytes | None:
     out = [struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, RAW_IP)]
     streams: dict[tuple[bytes, int], _Stream] = {}
     epochs: dict[str, int] = {}  # a second's epoch: working it out per frame is slow

@@ -82,3 +82,16 @@ def test_listening_tells_requests_from_answers() -> None:
     assert not proxy._is_request(frame("010103aabbcc"))  # an answer of eight bytes
     assert proxy._is_request(frame("01100000000102002a"))
     assert not proxy._is_request(frame("011000000001"))
+    # a repeat is no answer: a read at 0x0300 looks like one, a broadcast has none
+    read = frame("010303000001")
+    assert [proxy._is_request(read), proxy._is_request(read)] == [True, True]
+    every = frame("000600000002")
+    assert [proxy._is_request(every), proxy._is_request(every)] == [True, True]
+    assert proxy._is_request(write)
+    proxy._asked = (write, proxy._asked[1] - 5)  # the master waited, then wrote again
+    assert proxy._is_request(write)
+
+
+def test_a_file_from_before_the_link_was_changed() -> None:
+    request = bytes.fromhex("000100000006010300640002")
+    assert pcap([_frame("tx", request)], "rtu") == pcap([_frame("tx", request)], "tcp")
