@@ -693,6 +693,8 @@ Both are also buttons in Home Assistant (see below).
   frames, events of the app, clients coming and going and, in an incident, the trigger. Search
   for text, hex, a register or a sender ID, and filter by direction, client, unit or faults. A
   serial connection's data names no client, so filtering by one shows only the lines naming it.
+  Events are searched by their English text and their values. Of a file larger than 8 MB the
+  last 8 MB are shown; download it for the rest.
 - **Line errors** (frame, parity, overrun, break) come from the adapter's driver while the
   device is open. Rising numbers usually mean a wrong baud rate or format. Not every driver
   counts them. Once the cause is fixed, "Seen" counts them from 0 again on the page; the Home

@@ -735,7 +735,9 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
   Zeitleiste aus Frames, Ereignissen der App, Kommen und Gehen der Clients und beim Mitschnitt
   dem Auslöser. Suche nach Text, Hex, Register oder Sender-ID, Filter nach Richtung, Client,
   Unit oder Fehlern. Bei seriellen Verbindungen steht an den Daten kein Client, der Client-Filter
-  zeigt dort nur die Zeilen, die ihn nennen.
+  zeigt dort nur die Zeilen, die ihn nennen. Ereignisse werden nach ihrem englischen Text und
+  ihren Werten durchsucht. Von einer Datei über 8 MB werden die letzten 8 MB gezeigt, für den
+  Rest lädst du sie herunter.
 - **Leitungsfehler** (Frame, Parität, Überlauf, Break) kommen vom Treiber des Adapters, solange
   das Gerät offen ist. Steigende Zahlen bedeuten meist eine falsche Baudrate oder ein falsches
   Format. Nicht jeder Treiber zählt sie. Ist die Ursache behoben, lässt „Gesehen“ sie auf der

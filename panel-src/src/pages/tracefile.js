@@ -21,7 +21,7 @@ export class TraceFilePage extends Page {
     .view td { border: none; padding: 2px 8px; vertical-align: top; }
     .view td.fit { width: 1%; white-space: nowrap; }
     .view td.hex { white-space: normal; overflow-wrap: anywhere; min-width: 24ch; }
-    .view td.said { white-space: normal; overflow-wrap: anywhere; }
+    .view td.said { white-space: normal; overflow-wrap: anywhere; min-width: 32ch; }
     .dir { display: inline-block; min-width: 78px; text-align: center; border-radius: 6px; padding: 0 6px; }
     .rx { background: #1f3a52; color: #9ccbf0; } .tx { background: #4a3a1c; color: #f4c77d; } .mark { background: #2a3038; color: #c5ccd5; }
     .trigger { background: #5a2326; color: #ffb4b4; }
@@ -52,7 +52,7 @@ export class TraceFilePage extends Page {
   }
 
   /** start: the first entry of the page among the matching ones; without it the server picks. */
-  async _load(start) {
+  async _load(start, top = false) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(this.filter)) if (value) query.set(key, value === true ? "1" : value);
     if (start !== undefined) query.set("start", String(Math.max(0, start)));
@@ -62,16 +62,16 @@ export class TraceFilePage extends Page {
       if (asked !== this._asked) return;  // an older answer: the filter has changed since
       this.data = data; this.failed = "";
       await this.updateComplete;
-      this._scroll(start === undefined);
+      this._scroll(start === undefined, top);
     } catch (err) { if (asked === this._asked) this.failed = err.message; }
   }
 
   /** A new result: to the trigger if it has one, else to the end (the newest). */
-  _scroll(jump) {
+  _scroll(jump, top) {
     const view = this.renderRoot.querySelector(".view");
     if (!view) return;
     const at = jump && view.querySelector("tr.at");
-    view.scrollTop = at ? at.offsetTop - view.clientHeight / 3 : view.scrollHeight;
+    view.scrollTop = at ? at.offsetTop - view.clientHeight / 3 : top ? 0 : view.scrollHeight;
   }
 
   _set(patch, wait = false) {
@@ -105,7 +105,7 @@ export class TraceFilePage extends Page {
     return html`
       <div class="head"><div><h1>${t("tfTitle")}</h1><p class="sub mono" style="overflow-wrap:anywhere">${this.file}${connection ? html` · ${connection.name}` : ""}</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-g" href=${back}>${t("tfBack")}</a>
-          <button class="btn btn-g" @click=${() => this._load()}>${t("tfReload")}</button>
+          <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
           <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${t("tfSearch")}</span>
@@ -121,7 +121,7 @@ export class TraceFilePage extends Page {
           : !d ? html`<p class="hint" style="padding:24px 16px">…</p>`
           : html`<div class="pager"><span class="hint" aria-live="polite">${t("tfCount", { a: d.matched ? d.start + 1 : 0, b: d.start + d.entries.length, n: d.matched, m: d.total })}${d.cut ? html` · ${t("tfCut")}` : ""}</span>
               <span style="display:flex;gap:4px"><button class="btn btn-g" ?disabled=${!d.start} @click=${() => this._load(d.start - d.page)}>${t("tfOlder")}</button>
-                <button class="btn btn-g" ?disabled=${d.start + d.entries.length >= d.matched} @click=${() => this._load(d.start + d.page)}>${t("tfNewer")}</button></span></div>
+                <button class="btn btn-g" ?disabled=${d.start + d.entries.length >= d.matched} @click=${() => this._load(d.start + d.page, true)}>${t("tfNewer")}</button></span></div>
             ${d.entries.length ? html`<div class="code view" style="border-radius:0"><table><tbody>${d.entries.map((e) => this._row(e, kind))}</tbody></table></div>`
               : html`<p class="hint" style="padding:32px 20px;text-align:center">${t("tfNothing")}</p>`}`}
       </section>`;

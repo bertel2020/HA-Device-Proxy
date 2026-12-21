@@ -377,6 +377,7 @@ class EventLog:
         *,
         connection: str | None = None,
         since: float = 0,
+        until: float | None = None,
         limit: int = 500,
         kinds: Collection[str] | None = None,
         contains: str | None = None,
@@ -388,6 +389,9 @@ class EventLog:
             " FROM events WHERE ts >= ?"
         )
         args: list[object] = [since]
+        if until is not None:
+            sql += " AND ts <= ?"
+            args.append(until)
         if connection is not None:
             sql += " AND connection = ?"
             args.append(connection)

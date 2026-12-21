@@ -1,25 +1,31 @@
 """A recorded file as a timeline: frames, clients coming and going, the app's events and what
 triggered an incident, with search and filters.
 
-The file is read as a whole (the recorder and the incident buffer keep it small) and only one
-page of it is handed out."""
+A recording can be large (trace_file_mb), so only its end is read, and only one page of what
+matches is handed out. The lines stay in the file's order: their stamps are local times, which
+repeat when the clocks are set back."""
 
 from __future__ import annotations
 
+import heapq
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 PAGE = 1000  # entries handed out at a time
-READ_MAX = 64 << 20  # never more of one file: its end, when it is larger
+READ_MAX = 8 << 20  # never more of one file: its end, when it is larger (a small board)
 
 ENTRY = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) (RX|TX|OPEN|CLOSE|EVENT)(?: (.*))?$")
 TRIGGER = re.compile(r"^# trigger at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}): ([a-z0-9_]+)$")
 UNIT = re.compile(r"\bunit (\d+)\b")
 # a client's address with its port, IPv4 or bracketed IPv6
 CLIENT = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:.%\w]+\]):\d{1,5}\b")
+# ser2net names a client of a serial connection as "(ipv4,192.168.1.7,40000)"
+SER2NET = re.compile(r"\((?:ipv4|ipv6),([^,()]+),\d+\)")
+# the 1-Wire proxy names it without a port: "read /path · 192.168.1.7"
+BARE = re.compile(r"· (\d{1,3}(?:\.\d{1,3}){3})$")
 # what a frame's description says when something went wrong (owserver answers with errno names)
 FAULT = re.compile(
     r"\bexception\b|\bno answer\b|\bincomplete\b|\brefused\b|\berror\b|"
@@ -54,14 +60,23 @@ class Entry:
             return self.event.get("level") in FAULT_LEVELS
         return self.kind in ("event", "trigger")  # an incident's own notes are all of interest
 
+    def matches(self, needle: str) -> bool:
+        """needle in lower case. Hex without spaces counts only from the start of a byte."""
+        if needle in self.haystack():
+            return True
+        compact = needle.replace(" ", "")
+        if not self.hex or len(compact) % 2 or not re.fullmatch(r"[0-9a-f]+", compact):
+            return False
+        return " ".join(compact[i : i + 2] for i in range(0, len(compact), 2)) in self.hex.lower()
+
     def haystack(self) -> str:
         parts = [self.stamp, self.info, self.text]
         if self.hex:
             data = bytes.fromhex(self.hex.replace(" ", ""))
-            parts += [self.hex, self.hex.replace(" ", "")]
-            parts.append(data.decode("latin-1"))
+            parts += [self.hex, data.decode("latin-1")]
         if self.event is not None:
             parts += [str(self.event.get("message", "")), str(self.event.get("kind", ""))]
+            parts += [str(v) for v in (self.event.get("params") or {}).values()]
         return "\n".join(parts).lower()
 
 
@@ -73,7 +88,6 @@ class Query:
     unit: str = ""
     faults: bool = False
     start: int | None = None  # first entry of the page, among the matching ones
-    extra: list[Entry] = field(default_factory=list)  # from the history
 
     @property
     def filtered(self) -> bool:
@@ -87,6 +101,7 @@ def stamp_of(ts: float) -> str:
 
 def parse(text: str) -> list[Entry]:
     entries: list[Entry] = []
+    triggers: list[Entry] = []  # in the head of the file: put where they happened
     for line in text.split("\n"):
         if m := ENTRY.match(line):
             stamp, word, rest = m.group(1), m.group(2), m.group(3) or ""
@@ -99,14 +114,16 @@ def parse(text: str) -> list[Entry]:
             else:
                 entries.append(Entry(stamp, kind, text=rest))
         elif m := TRIGGER.match(line):
-            entries.append(Entry(m.group(1), "trigger", text=m.group(2)))
-    return entries
+            triggers.append(Entry(m.group(1), "trigger", text=m.group(2)))
+    return list(heapq.merge(triggers, entries, key=lambda e: e.stamp))
 
 
 def _hosts(entry: Entry) -> set[str]:
     if entry.kind not in ("rx", "tx", "open", "close"):
         return set()
-    return set(CLIENT.findall(f"{entry.info} {entry.text}"))
+    said = f"{entry.info} {entry.text}"
+    found = set(CLIENT.findall(said)) | set(SER2NET.findall(said))
+    return found | set(BARE.findall(entry.info))
 
 
 def _mentions(entry: Entry, host: str) -> bool:
@@ -116,16 +133,37 @@ def _mentions(entry: Entry, host: str) -> bool:
     return bool(re.search(rf"(?<![\d.]){re.escape(host)}(?![\d.])", said))
 
 
-def view(path: Path, query: Query) -> dict[str, Any]:
-    """One page of a file's timeline, and what can be filtered for."""
+def load(path: Path) -> tuple[list[Entry], bool]:
+    """The file's lines, and whether only its end was read."""
     with path.open("rb") as f:
         size = f.seek(0, 2)
         f.seek(max(0, size - READ_MAX))
-        entries = parse(f.read(READ_MAX).decode(errors="replace"))
-    if entries and query.extra:
-        first, last = entries[0].stamp, entries[-1].stamp
-        entries += [e for e in query.extra if first <= e.stamp <= last]
-    entries.sort(key=lambda e: e.stamp)  # stable: lines of the same moment keep their order
+        data = f.read(READ_MAX)
+    text = data.decode(errors="replace")
+    # the last line is still being written when it has no end yet
+    return parse(text[: text.rfind("\n") + 1]), size > READ_MAX
+
+
+def span(entries: list[Entry]) -> tuple[float, float] | None:
+    """From when to when the file goes, for the history's events."""
+    if not entries:
+        return None
+
+    def seconds(stamp: str) -> float:
+        return time.mktime(time.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S")) + int(stamp[20:]) / 1000
+
+    return seconds(entries[0].stamp), seconds(entries[-1].stamp)
+
+
+def view(
+    entries: list[Entry], query: Query, *, cut: bool = False, extra: list[Entry] | None = None
+) -> dict[str, Any]:
+    """One page of a file's timeline, and what can be filtered for.
+
+    extra: events from the history, put between the lines by their time."""
+    if extra:
+        by_time = sorted(extra, key=lambda e: e.stamp)
+        entries = list(heapq.merge(entries, by_time, key=lambda e: e.stamp))
 
     clients: set[str] = set()
     units: set[int] = set()
@@ -145,7 +183,7 @@ def view(path: Path, query: Query) -> dict[str, Any]:
         and (not query.faults or e.fault)
         and (unit is None or unit.search(f"{e.info} {e.text}"))
         and (not query.client or _mentions(e, query.client))
-        and (not needle or needle in e.haystack())
+        and (not needle or e.matches(needle))
     ]
 
     start = query.start
@@ -161,7 +199,7 @@ def view(path: Path, query: Query) -> dict[str, Any]:
         "matched": len(found),
         "total": len(entries),
         "page": PAGE,
-        "cut": size > READ_MAX,
+        "cut": cut,
         "clients": sorted(clients),
         "units": sorted(units),
     }

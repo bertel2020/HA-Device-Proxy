@@ -147,6 +147,7 @@ class WebServer:
         peers: tuple[str, ...] | None = INGRESS_PEERS,
         version: str = "",
     ) -> None:
+        self._viewing = asyncio.Lock()  # one recorded file is read at a time
         self.c = controller
         self.port = port
         self.hosts = hosts
@@ -832,19 +833,41 @@ class WebServer:
             faults=ask.get("faults") == "1",
             start=_number(ask, "start", 0, int) if "start" in ask else None,
         )
-        connection = self.c.trace_connection(path.name)
-        if connection is not None and not INCIDENT_NAME.search(path.name):
-            # a recording has the frames only: the app's events come from the history
-            query.extra = [
-                traceview.Entry(
-                    traceview.stamp_of(e.ts), "event", text=e.message, event=e.to_dict()
-                )
-                for e in self.c.events.history(connection=connection, limit=5000)
-            ]
         try:
-            return ok(await asyncio.to_thread(traceview.view, path, query))
+            # one at a time: a large file takes memory and time on a small board
+            async with self._viewing:
+                entries, cut = await asyncio.to_thread(traceview.load, path)
+                extra = self._file_events(path.name, traceview.span(entries))
+                found = await asyncio.to_thread(
+                    traceview.view, entries, query, cut=cut, extra=extra
+                )
         except FileNotFoundError:  # rotated away meanwhile
             raise HttpError(404, "no such file") from None
+        return ok(found)
+
+    def _file_events(self, name: str, span: tuple[float, float] | None) -> list[traceview.Entry]:
+        """A recording has the frames only: the app's events of its time, from the history.
+        An incident has its own."""
+        connection_id = self.c.trace_connection(name)
+        connection = connection_id and self.c.config.connection(connection_id)
+        if span is None or not connection or INCIDENT_NAME.search(name):
+            return []
+        since, until = span[0], span[1] + 1
+        history = self.c.events.history
+        events = history(connection=connection.id, since=since, until=until, limit=2000)
+        # the app's own: they stop every connection
+        shared = ["app_started", "app_stopped"]
+        if connection.kind == "serial":
+            shared.append("ser2net_restart")
+        events += [
+            e
+            for e in history(since=since, until=until, kinds=shared, limit=200)
+            if e.connection is None
+        ]
+        return [
+            traceview.Entry(traceview.stamp_of(e.ts), "event", text=e.message, event=e.to_dict())
+            for e in events
+        ]
 
     async def meter(self, request: Request) -> Response:
         if self.c.config.connection(request.params["id"]) is None:
