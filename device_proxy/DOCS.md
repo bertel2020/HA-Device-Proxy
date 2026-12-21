@@ -677,6 +677,15 @@ Both are also buttons in Home Assistant (see below).
   `/addon_configs/<…>_device_proxy/trace/<name>-<start date>.log`, a new file each time recording is
   switched on and when the size is reached, the oldest above the limit are deleted
   (**Settings → Logs and retention**).
+- **Capture on faults** (on the **Trace** page, per connection, off at first): the app holds the
+  last 30 seconds back and saves them, with the 10 seconds after, when something goes wrong:
+  the device is missing or not reachable, a Modbus request gets no or a broken answer, line
+  errors, no data for the minutes set under "Warn when no data for", a restart of ser2net or
+  the proxy, and others you choose. **Save now** does it by hand. No client is disconnected.
+  The file (`<name>-incident-<date>.log`, listed with the recordings) holds the frames and the
+  app's events between them. Another fault of the same kind starts a new file after 5 minutes at
+  the earliest; at most 20 are kept per connection. Like recordings they contain the data and
+  the clients' addresses, and they are not in Home Assistant's backups.
 - **Line errors** (frame, parity, overrun, break) come from the adapter's driver while the
   device is open. Rising numbers usually mean a wrong baud rate or format. Not every driver
   counts them. Once the cause is fixed, "Seen" counts them from 0 again on the page; the Home

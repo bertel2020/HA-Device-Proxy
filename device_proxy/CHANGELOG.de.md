@@ -14,6 +14,7 @@
 
 ### Neu
 
+- **Mitschnitt bei Fehlern:** Je Verbindung auf der Seite Mitschnitt einschaltbar: Die App sichert, was vor und nach einem Fehler darüberging (Gerät fehlt oder nicht erreichbar, Modbus ohne Antwort, Leitungsfehler, keine Daten und mehr), oder von Hand mit „Jetzt sichern“. Kein Client wird getrennt.
 - **Gerät fehlt, Strom schalten:** Eine Verbindung mit Stromschalter und „Neustart bei fehlenden Daten“ schaltet jetzt auch einmal den Strom, wenn ihr Gerät so lange fehlt, wie die Minuten ohne Daten betragen (Meldung „Gerät fehlt“). Bisher kam nur die Benachrichtigung, denn ein Stick, der vom Bus gefallen ist, wird nie geöffnet und gilt deshalb nie als still. Kommt das Gerät zurück, zählt es von neuem.
 
 ## 1.17.1 - 2026-12-16

@@ -189,6 +189,7 @@ class WebServer:
         self._route("GET", r"api/versions/(?P<id>\d{1,15})", self.version_config)
         self._route("POST", r"api/versions/(?P<id>\d{1,15})/restore", self.restore)
         self._route("GET", r"api/versions/(?P<id>\d{1,15})/effects", self.restore_effects)
+        self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/incident", self.incident)
         self._route("GET", r"api/trace/(?P<name>[^/]+)", self.trace_file)
         self._route("DELETE", r"api/trace/(?P<name>[^/]+)", self.delete_trace)
         self._route("GET", r"api/tools/(?P<id>[0-9a-f]{8})/meter", self.meter)
@@ -1180,6 +1181,12 @@ class WebServer:
 
     async def capture_stop(self, request: Request) -> Response:
         return ok(self.c.stop_capture())
+
+    async def incident(self, request: Request) -> Response:
+        try:
+            return ok({"seconds": self.c.capture_incident(request.params["id"])})
+        except ValueError as err:
+            raise HttpError(409, str(err)) from None
 
     async def delete_trace(self, request: Request) -> Response:
         path = self._trace_path(request.params["name"])

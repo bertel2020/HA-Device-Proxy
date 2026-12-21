@@ -8,7 +8,7 @@ from device_proxy.controller import Controller
 from device_proxy.db import Database
 from device_proxy.events import EventLog
 from device_proxy.store import Store
-from device_proxy.trace import TraceHub
+from device_proxy.trace import IncidentBuffer, TraceHub, write_incident
 from device_proxy.web import WebServer
 
 
@@ -191,6 +191,18 @@ async def test_bodies_of_the_wrong_shape_and_trace_links(tmp_path: Path) -> None
     big = bytes(range(256)) * 1000  # several blocks and a short last one
     (tmp_path / "trace" / "big.log").write_bytes(big)
     assert await request(port, "GET", "api/trace/big.log") == (200, big)
+    # saving by hand needs the capture to run; its file shows with what started it
+    assert (await request(port, "POST", "api/connections/0000abcd/incident"))[0] == 409
+    controller.incidents["0000abcd"] = IncidentBuffer()
+    assert await request(port, "POST", "api/connections/0000abcd/incident") == (
+        200,
+        {"seconds": 10},
+    )
+    incident = controller.incidents["0000abcd"].take(now_over=True)
+    assert incident is not None
+    name = write_incident(tmp_path / "trace", "pump", incident).name
+    entry = next(f for f in controller.trace.files() if f["name"] == name)
+    assert entry["trigger"] == "manual"
     for n in range(3):
         controller.events.emit("info", "settings_saved", n=n)
     status, history = await request(port, "GET", "api/history?limit=-1")

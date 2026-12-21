@@ -14,6 +14,7 @@
 
 ### New
 
+- **Capture on faults:** switched on per connection on the Trace page, the app saves what went over it before and after a fault (device missing or not reachable, Modbus without answer, line errors, no data and more), or by hand with "Save now". No client is disconnected.
 - **Missing device, power cycle:** a connection with a power switch and "restart when no data" now also cycles the power once when its device stays gone for the minutes without data (the message "Device missing"). Before, only the notification came, because a stick that dropped off the bus never opens and so never counts as quiet. It is counted anew when the device is back.
 
 ## 1.17.1 - 2026-12-16

@@ -859,6 +859,10 @@ def restart_key(c: Connection, listen: str) -> Connection:
         trace="off",
         notify_missing=False,
         notify_no_client=False,
+        incident=False,
+        incident_pre_s=30,
+        incident_post_s=10,
+        incident_triggers="",
         silence_minutes=0,
         silence_restart="",
         power_switch="",
@@ -982,6 +986,8 @@ class ModbusProxy:
         self.exception_log: dict[tuple[Any, ...], dict[str, Any]] = {}
         # the proxy of another connection, for units routed there (set by the controller)
         self.router: Callable[[str], ModbusProxy | None] = lambda connection_id: None
+        # one attempt at a request failed: ("modbus_timeout" or "modbus_error", what)
+        self.on_fault: Callable[[str, str], None] = lambda _kind, _text: None
         self.listening = False
         self.listen_error = ""
         self.reachable: bool | None = None
@@ -1332,6 +1338,8 @@ class ModbusProxy:
                     client.busy += path.last_request - started
                 if error and not tool:
                     self._error(error)
+                    kind = "modbus_timeout" if error == "no answer" else "modbus_error"
+                    self.on_fault(kind, f"unit {unit}: {error}")
             if answer is None:  # a broadcast: no device answers it, so it tells nothing of one
                 return None
             elapsed = loop.time() - started

@@ -83,6 +83,8 @@ async def _run(link: str) -> None:
     )
     events: list[str] = []
     proxy = ModbusProxy(c, "lan", lambda level, kind, **p: events.append(kind), lambda ch: None)
+    faults: list[tuple[str, str]] = []
+    proxy.on_fault = lambda kind, text: faults.append((kind, text))
     task = asyncio.create_task(proxy.run())
     for _ in range(50):
         if proxy._server is not None:
@@ -100,6 +102,7 @@ async def _run(link: str) -> None:
     assert (await _read(port, 8, 1, 5))[2:4] == struct.pack(">H", 50)
     assert proxy.stats.answered == 7 and proxy.stats.timeouts == 1
     assert (proxy.units[1].answered, proxy.units[9].failed) == (7, 1)
+    assert faults == [("modbus_timeout", "unit 9: no answer")]
     assert events.count("client_connected") == 8
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)

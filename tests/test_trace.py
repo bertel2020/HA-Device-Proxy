@@ -6,7 +6,15 @@ from pathlib import Path
 from device_proxy.config import blocks
 from device_proxy.devices import scan
 from device_proxy.model import AppConfig, Connection
-from device_proxy.trace import Chunk, Recorder, TraceHub, TraceTail, recording_stem
+from device_proxy.trace import (
+    Chunk,
+    IncidentBuffer,
+    Recorder,
+    TraceHub,
+    TraceTail,
+    recording_stem,
+    write_incident,
+)
 
 NOW = time.time()
 STAMP = time.strftime("%Y/%m/%d %H:%M:%S", time.localtime(NOW)).encode()
@@ -201,3 +209,88 @@ async def test_switching_a_recording_on_begins_a_file(tmp_path: Path) -> None:
     time.sleep(1.1)  # the name has the second it began
     await poll("both", 400)
     assert len(list(folder.glob("a-*.log"))) == 2
+
+
+def _buffer(**kwargs: float) -> tuple[IncidentBuffer, list[float]]:
+    now = [1000.0]
+    return IncidentBuffer(clock=lambda: now[0], **kwargs), now  # type: ignore[arg-type]
+
+
+def _rx(ts: float, data: bytes = b"\x01") -> Chunk:
+    return Chunk(ts, "rx", data)
+
+
+def test_an_incident_has_the_lead_and_what_follows() -> None:
+    buffer, now = _buffer(pre_seconds=30, post_seconds=10)
+    buffer.add([_rx(960), _rx(975), _rx(999)])  # the first is older than the lead
+    assert buffer.trigger("modbus_down")
+    now[0] = 1005
+    buffer.add([_rx(1005)])
+    assert buffer.take() is None  # still reading
+    now[0] = 1010
+    incident = buffer.take()
+    assert incident is not None and not incident.truncated
+    assert [c.ts for c in incident.chunks] == [975, 999, 1005]
+    assert incident.triggers == [(1000.0, "modbus_down")]
+    assert buffer.take() is None and not buffer.capturing
+
+
+def test_the_size_limit_holds_before_and_after_a_trigger() -> None:
+    buffer, now = _buffer(max_bytes=100)  # a chunk of one byte counts 33
+    buffer.add([_rx(1000, bytes([n])) for n in range(10)])
+    buffer.trigger("line_errors")
+    buffer.add([_rx(1000, bytes([n])) for n in range(10, 20)])
+    incident = buffer.take(now_over=True)
+    assert incident is not None and incident.truncated
+    assert [c.data[0] for c in incident.chunks] == [7, 8, 9, 10, 11, 12]
+
+
+def test_further_triggers_extend_up_to_the_limit() -> None:
+    buffer, now = _buffer(post_seconds=10, post_max=25)
+    buffer.trigger("device_missing")
+    for at in (1008, 1016, 1024):
+        now[0] = at
+        assert buffer.take() is None
+        assert buffer.trigger("device_missing")  # noted, although of the same kind
+    now[0] = 1025  # 25 s after the first one, not 10 s after the last
+    incident = buffer.take()
+    assert incident is not None and len(incident.triggers) == 4
+
+
+def test_the_same_kind_is_locked_out_for_a_while() -> None:
+    buffer, now = _buffer(lockout=300)
+    assert buffer.trigger("modbus_down")
+    assert buffer.take(now_over=True) is not None
+    now[0] = 1100
+    assert not buffer.trigger("modbus_down")
+    assert buffer.trigger("line_errors")  # another kind has its own
+    assert buffer.take(now_over=True) is not None
+    now[0] = 1300
+    assert buffer.trigger("modbus_down")
+
+
+def test_incident_files_are_written_cleaned_up_and_kept_apart(tmp_path: Path) -> None:
+    buffer, now = _buffer(lockout=0)
+    recording = tmp_path / "pump-20261109-104012.log"
+    other = tmp_path / "pump-2-incident-20261109-104012.log"  # of the connection "pump-2"
+    recording.write_text("x")
+    other.write_text("x")
+    written = []
+    for n in range(4):
+        buffer.add([_rx(now[0] - 1, b"\xab")])
+        buffer.trigger("modbus_down")
+        incident = buffer.take(now_over=True)
+        assert incident is not None
+        events = [(now[0], "Modbus device not reached")]
+        written.append(write_incident(tmp_path, "pump", incident, events=events, keep=2))
+        os.utime(written[-1], (now[0], now[0]))
+        now[0] += 1 if n else 0  # the first two in the same second
+    assert [p.exists() for p in written] == [False, False, True, True]
+    assert len({p.name for p in written}) == 4
+    assert recording.exists() and other.exists()
+    text = written[-1].read_text()
+    assert "# trigger: modbus_down" in text
+    assert text.index("RX AB") < text.index("EVENT Modbus device not reached")
+    assert recording_stem(written[-1].name) == "pump"
+    recorder = Recorder(tmp_path, "pump", max_bytes=1000, keep=0)
+    assert recorder.files() == [recording]  # an incident is not the running recording

@@ -200,6 +200,32 @@ def _first(err: ValidationError) -> str:
     return f"{key.rsplit('.', 1)[-1]} {message}" if key else message
 
 
+# what can start an incident (a capture with lead, trace.py): the events of a connection
+INCIDENT_DEFAULT = (
+    "device_missing",
+    "modbus_down",
+    "enocean_down",
+    "onewire_down",
+    "line_errors",
+    "client_stuck",
+    "client_dropped",
+    "ser2net_restart",
+    "proxy_restarted",
+    # not events of the log: a single request the Modbus device did not answer or answered
+    # broken, and no data for the connection's silence_minutes (serial connections)
+    "modbus_timeout",
+    "modbus_error",
+    "no_data",
+)
+INCIDENT_TRIGGERS = INCIDENT_DEFAULT + (
+    "client_disconnected",
+    "write_blocked",
+    "write_blocked_register",
+    "onewire_value_85",
+    "onewire_value_spike",
+)
+
+
 def new_id() -> str:
     return secrets.token_hex(4)
 
@@ -249,6 +275,11 @@ class Connection:
     trace: str = "off"
     notify_missing: bool = True
     notify_no_client: bool = False
+    # save what went over the connection before and after something went wrong
+    incident: bool = False
+    incident_pre_s: int = 30
+    incident_post_s: int = 10
+    incident_triggers: str = ""  # "": INCIDENT_DEFAULT, else kinds separated by commas
     silence_minutes: int = 0
     # after silence_minutes without data: "" only warn, "restart" the connection, "usb" reset
     # its USB adapter as well (controller.py, at most AUTO_RESTART_MAX times in a row)
@@ -403,6 +434,12 @@ class Connection:
         connection.validate()
         return connection
 
+    @property
+    def incident_kinds(self) -> set[str]:
+        """The events that start an incident."""
+        chosen = {k.strip() for k in self.incident_triggers.split(",") if k.strip()}
+        return chosen or set(INCIDENT_DEFAULT)
+
     def validate(self) -> None:
         e: dict[str, str] = {}
         if not self.name.strip() or len(self.name) > NAME_MAX:
@@ -470,6 +507,12 @@ class Connection:
                 e[name] = "no file references"
         if self.trace not in TRACE_MODES:
             e["trace"] = f"one of {', '.join(TRACE_MODES)}"
+        if not 1 <= self.incident_pre_s <= 120:
+            e["incident_pre_s"] = "1 to 120 seconds"
+        if not 1 <= self.incident_post_s <= 60:
+            e["incident_post_s"] = "1 to 60 seconds"
+        if unknown := self.incident_kinds - set(INCIDENT_TRIGGERS):
+            e["incident_triggers"] = f"{sorted(unknown)[0]!r} is not a trigger"
         if not 0 <= self.silence_minutes <= 1440:
             e["silence_minutes"] = "0 to 1440 minutes"
         if self.silence_restart not in ("", "restart", "usb"):

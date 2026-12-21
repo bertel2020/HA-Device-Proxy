@@ -36,6 +36,15 @@ RECORD_DIR = Path("/config/trace")
 LIVE_LINES = 400  # per connection, for the live view and the tools
 READ_MAX = 1 << 20  # bytes per read
 FALLBACK_LIMIT = 8 << 20  # without hole punching: start the file over above this size
+# incidents: what went over a connection before and after something went wrong
+PRE_SECONDS = 30.0  # kept back before a trigger ...
+PRE_BYTES = 256 << 10  # ... but never more than this, per connection (the same after it)
+POST_SECONDS = 10.0  # read on after the last trigger ...
+POST_MAX = 60.0  # ... but never longer than this after the first one
+LOCKOUT = 300.0  # s until the same kind of trigger starts an incident again
+INCIDENTS_KEPT = 20  # files per connection
+TRIGGERS_NOTED = 50  # per incident: a device failing for good would fill the head of the file
+INCIDENT_NAME = re.compile(r"-incident-\d{8}-\d{6}(?:-\d+)?\.log$")
 LINE = re.compile(rb"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) (term|tcp ) ((?:[0-9a-f]{2} )+)\s*\|.*\|$")
 MARK = re.compile(rb"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) (OPEN|CLOSE) ?(.*)$")
 
@@ -140,12 +149,24 @@ class TraceTail:
         return parse_lines(lines, time.time() if now is None else now)
 
 
+def _incident_trigger(path: Path) -> str:
+    """What started the incident, from the head of its file ("" when not readable)."""
+    try:
+        with path.open("rb") as f:
+            head = f.read(400).decode(errors="replace")
+    except OSError:
+        return ""
+    found = re.search(r"^# trigger: ([a-z0-9_]+)$", head, re.M)
+    return found.group(1) if found else ""
+
+
 def recording_stem(name: str) -> str:
     """The connection's part of a file name: "pump-20261109-104012.log" → "pump".
 
-    Also "pump.log.1" of older versions and "pump-capture-20261109-104012.jsonl"."""
+    Also "pump.log.1" of older versions, "pump-capture-20261109-104012.jsonl" and
+    "pump-incident-20261109-104012.log"."""
     base = re.split(r"\.(?:log|jsonl)", name)[0]
-    return re.sub(r"-(?:capture-)?\d{8}-\d{6}(?:-\d+)?$", "", base)
+    return re.sub(r"-(?:capture-|incident-)?\d{8}-\d{6}(?:-\d+)?$", "", base)
 
 
 class Recorder:
@@ -200,6 +221,149 @@ class Recorder:
         for old in self.files()[: -(self.keep + 1)]:
             old.unlink(missing_ok=True)
         return True
+
+
+def _cost(c: Chunk) -> int:
+    """About what a chunk takes in memory and in a file."""
+    return len(c.data) + len(c.info) + len(c.text) + 32
+
+
+@dataclass
+class Incident:
+    """A finished capture: the triggers (time, kind) and the chunks around them."""
+
+    triggers: list[tuple[float, str]]
+    chunks: list[Chunk]
+    truncated: bool = False  # more came after the trigger than is kept
+
+
+class IncidentBuffer:
+    """One connection's last seconds, and the capture running after a trigger.
+
+    add() takes everything the trace reads; trigger() starts a capture with what is held
+    back; take() hands it out when its time is over."""
+
+    def __init__(
+        self,
+        *,
+        pre_seconds: float = PRE_SECONDS,
+        max_bytes: int = PRE_BYTES,
+        post_seconds: float = POST_SECONDS,
+        post_max: float = POST_MAX,
+        lockout: float = LOCKOUT,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.pre_seconds = pre_seconds
+        self.max_bytes = max_bytes
+        self.post_seconds = post_seconds
+        self.post_max = post_max
+        self.lockout = lockout
+        self.clock = clock
+        self._pre: deque[Chunk] = deque()
+        self._pre_bytes = 0
+        self._running: Incident | None = None
+        self._after_bytes = 0
+        self._until = 0.0
+        self._started: dict[str, float] = {}  # kind → when it last started an incident
+
+    @property
+    def capturing(self) -> bool:
+        return self._running is not None
+
+    def add(self, chunks: list[Chunk]) -> None:
+        for c in chunks:
+            if self._running is not None:
+                if self._after_bytes + _cost(c) > self.max_bytes:
+                    self._running.truncated = True
+                else:
+                    self._running.chunks.append(c)
+                    self._after_bytes += _cost(c)
+            # held back also while capturing: the next incident has its lead too
+            self._pre.append(c)
+            self._pre_bytes += _cost(c)
+        self._trim()
+
+    def _trim(self) -> None:
+        oldest = self.clock() - self.pre_seconds
+        while self._pre and (self._pre_bytes > self.max_bytes or self._pre[0].ts < oldest):
+            self._pre_bytes -= _cost(self._pre.popleft())
+
+    def trigger(self, kind: str, *, lead: list[Chunk] | None = None, force: bool = False) -> bool:
+        """False when nothing came of it: this kind started an incident a short while ago.
+
+        While a capture runs, every trigger is noted in it and makes it run on.
+        force: asked for by hand, no lockout.
+        lead: what to start with instead of the last seconds, e.g. the last frames heard
+        before a long silence (as many of the newest as fit the size limit)."""
+        now = self.clock()
+        if self._running is None:
+            last = self._started.get(kind)
+            if not force and last is not None and now - last < self.lockout:
+                return False
+            self._trim()
+            self._running = Incident([], list(self._pre) if lead is None else self._newest(lead))
+            self._after_bytes = 0
+            self._started[kind] = now
+        if len(self._running.triggers) < TRIGGERS_NOTED:
+            self._running.triggers.append((now, kind))
+        first = self._running.triggers[0][0]
+        self._until = min(now + self.post_seconds, first + self.post_max)
+        return True
+
+    def _newest(self, chunks: list[Chunk]) -> list[Chunk]:
+        size, start = 0, len(chunks)
+        while start and size + _cost(chunks[start - 1]) <= self.max_bytes:
+            start -= 1
+            size += _cost(chunks[start])
+        return chunks[start:]
+
+    def take(self, *, now_over: bool = False) -> Incident | None:
+        """The capture, once its time is over (now_over: at once, e.g. the app stops)."""
+        if self._running is None or (not now_over and self.clock() < self._until):
+            return None
+        done, self._running = self._running, None
+        return done
+
+
+def write_incident(
+    directory: Path,
+    name: str,
+    incident: Incident,
+    *,
+    events: list[tuple[float, str]] | None = None,
+    keep: int = INCIDENTS_KEPT,
+) -> Path:
+    """Write an incident to "<name>-incident-<date>-<time>.log" and remove the oldest ones.
+
+    events: (time, text) lines of the app, put between the frames by their time."""
+    first, kind = incident.triggers[0]
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(first))
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{name}-incident-{stamp}.log"
+    number = 1
+    while target.exists():
+        number += 1
+        target = directory / f"{name}-incident-{stamp}-{number}.log"
+
+    lines = [f"# connection: {name}", f"# trigger: {kind}"]
+    lines += [
+        f"# trigger at {Chunk(ts, 'open', text=k).line()[:23]}: {k}" for ts, k in incident.triggers
+    ]
+    if incident.truncated:
+        lines.append("# cut off: more came after the trigger than is kept")
+    timed = [(c.ts, c.line()) for c in incident.chunks]
+    timed += [(ts, f"{Chunk(ts, 'open').line()[:23]} EVENT {text}") for ts, text in events or []]
+    lines += [line for _, line in sorted(timed, key=lambda t: t[0])]
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    mine = re.compile(re.escape(name) + r"-incident-\d{8}-\d{6}(?:-\d+)?\.log")
+    files = sorted(
+        (p for p in directory.iterdir() if mine.fullmatch(p.name)),
+        key=lambda p: (p.stat().st_mtime, p.name),
+    )
+    for old in files[: -max(keep, 1)]:
+        old.unlink(missing_ok=True)
+    return target
 
 
 @dataclass
@@ -305,8 +469,16 @@ class TraceHub:
     def files(self) -> list[dict[str, object]]:
         if not self.record_dir.is_dir():
             return []
-        return [
-            {"name": p.name, "size": p.stat().st_size, "modified": p.stat().st_mtime}
-            for p in sorted(self.record_dir.iterdir())
-            if p.is_file() and (".log" in p.name or p.name.endswith(".jsonl"))
-        ]
+        found: list[dict[str, object]] = []
+        for p in sorted(self.record_dir.iterdir()):
+            if p.is_file() and (".log" in p.name or p.name.endswith(".jsonl")):
+                stat = p.stat()
+                entry: dict[str, object] = {
+                    "name": p.name,
+                    "size": stat.st_size,
+                    "modified": stat.st_mtime,
+                }
+                if INCIDENT_NAME.search(p.name):
+                    entry["trigger"] = _incident_trigger(p)
+                found.append(entry)
+        return found
