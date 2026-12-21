@@ -62,10 +62,9 @@ def test_requests_per_minute_and_answer_times() -> None:
 
 def test_a_read_that_looks_like_a_modbus_tcp_head_is_rtu() -> None:
     read = bytes.fromhex("010300000002c40b")  # two registers at address 0
-    for link in ("rtu", ""):
-        data = pcap([_frame("tx", read)], link)
-        assert data is not None
-        assert _packets(data)[0][40:] == bytes.fromhex("000100000006010300000002")
+    data = pcap([_frame("tx", read)])
+    assert data is not None
+    assert _packets(data)[0][40:] == bytes.fromhex("000100000006010300000002")
 
 
 def test_listening_tells_requests_from_answers() -> None:
@@ -88,10 +87,15 @@ def test_listening_tells_requests_from_answers() -> None:
     every = frame("000600000002")
     assert [proxy._is_request(every), proxy._is_request(every)] == [True, True]
     assert proxy._is_request(write)
-    proxy._asked = (write, proxy._asked[1] - 5)  # the master waited, then wrote again
+    proxy._asked = (write, proxy._asked[1] - 0.3)  # the master waited, then wrote again
     assert proxy._is_request(write)
 
 
-def test_a_file_from_before_the_link_was_changed() -> None:
+def test_a_file_from_before_and_after_the_link_was_changed() -> None:
     request = bytes.fromhex("000100000006010300640002")
-    assert pcap([_frame("tx", request)], "rtu") == pcap([_frame("tx", request)], "tcp")
+    rtu = bytes.fromhex("010300640002")
+    rtu += crc16(rtu).to_bytes(2, "little")
+    data = pcap([_frame("tx", request), _frame("tx", rtu)])
+    assert data is not None
+    first, second = _packets(data)
+    assert first[40:] == request and second[46:] == rtu[:-2]

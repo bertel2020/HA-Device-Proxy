@@ -168,7 +168,7 @@ class BusSniffer:
 
 
 # s within which a frame still answers the request before it
-ANSWER_WITHIN = 1.0
+ANSWER_WITHIN = 0.2
 
 
 class ListenProxy(ModbusProxy):
@@ -183,7 +183,7 @@ class ListenProxy(ModbusProxy):
     def _is_request(self, frame: bytes) -> bool:
         """For the trace: the master's request or a device's answer. Some have the same shape
         (a write of one value, eight bytes), so what was asked last counts too, and how long
-        ago: a master that repeats a request has waited longer than a device takes."""
+        ago: a device answers within tens of ms, a master waits longer before it repeats."""
         unit, function = frame[0], frame[1]
         now = time.monotonic()
         answer = False

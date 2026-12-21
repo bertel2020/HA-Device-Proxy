@@ -36,18 +36,17 @@ def _checksum(data: bytes) -> int:
     return int(~total & 0xFFFF)
 
 
-def _mbap(data: bytes, stream: _Stream, request: bool, link: str) -> bytes | None:
+def _mbap(data: bytes, stream: _Stream, request: bool) -> bytes | None:
     """The frame as Modbus TCP; None for one that is neither (a broken answer).
 
-    link: how the connection talks to its device ("" when the file has no connection). An RTU
-    read of two registers at address 0 looks like a Modbus TCP head, so its CRC counts first."""
+    Each frame is read by its shape, not by the connection's link: a file may hold what went
+    over it before the link was changed. An RTU read of two registers at address 0 looks like a
+    Modbus TCP head, so a valid CRC counts first (a TCP frame has one by chance 1 in 65536)."""
     rtu = len(data) >= 4 and crc16(data[:-2]) == int.from_bytes(data[-2:], "little")
     length = int.from_bytes(data[4:6], "big")
     tcp = len(data) >= 8 and data[2:4] == b"\0\0" and length == len(data) - 6
-    if tcp and (link == "tcp" or (not link and not rtu)):
-        return data
     if not rtu:
-        return None
+        return data if tcp else None
     if request:
         stream.tid = (stream.tid + 1) & 0xFFFF
     return struct.pack(">HHH", stream.tid, 0, len(data) - 2) + data[:-2]
@@ -84,15 +83,8 @@ def _endpoints(info: str) -> tuple[bytes, int, bytes]:
     return address.packed, int(port) & 0xFFFF, ipaddress.ip_address(device).packed
 
 
-def pcap(entries: list[Entry], link: str = "") -> bytes | None:
-    """None when the lines hold no Modbus frame.
-
-    link: the connection's, now. A file from before it was changed is read frame by frame."""
-    data = _build(entries, link)
-    return _build(entries, "") if data is None and link else data
-
-
-def _build(entries: list[Entry], link: str) -> bytes | None:
+def pcap(entries: list[Entry]) -> bytes | None:
+    """None when the lines hold no Modbus frame."""
     out = [struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, RAW_IP)]
     streams: dict[tuple[bytes, int], _Stream] = {}
     epochs: dict[str, int] = {}  # a second's epoch: working it out per frame is slow
@@ -102,7 +94,7 @@ def _build(entries: list[Entry], link: str) -> bytes | None:
         client, port, device = _endpoints(e.info)
         stream = streams.setdefault((client, port), _Stream())
         request = e.kind == "tx"
-        frame = _mbap(bytes.fromhex(e.hex.replace(" ", "")), stream, request, link)
+        frame = _mbap(bytes.fromhex(e.hex.replace(" ", "")), stream, request)
         if frame is None:
             continue
         if request:

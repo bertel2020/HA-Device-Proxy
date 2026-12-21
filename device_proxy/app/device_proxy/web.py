@@ -868,9 +868,7 @@ class WebServer:
         try:
             async with self._viewing:
                 entries, _cut = await asyncio.to_thread(traceview.load, path)
-                data = await asyncio.to_thread(
-                    pcap.pcap, entries, connection.link if connection else ""
-                )
+                data = await asyncio.to_thread(pcap.pcap, entries)
         except FileNotFoundError:
             raise HttpError(404, "no such file") from None
         if data is None:
