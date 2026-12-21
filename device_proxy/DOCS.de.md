@@ -731,6 +731,11 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
   Datei, wenn er 5 Minuten lang nicht aufgetreten ist, ein dauerhaft stummes Gerät ergibt so
   eine Datei; je Verbindung bleiben höchstens 20. Wie Aufzeichnungen enthalten sie die Daten und
   die Adressen der Clients und sind nicht in den Backups von Home Assistant.
+- **Datei ansehen** (das Auge in der Dateiliste): die Aufzeichnung oder der Mitschnitt als
+  Zeitleiste aus Frames, Ereignissen der App, Kommen und Gehen der Clients und beim Mitschnitt
+  dem Auslöser. Suche nach Text, Hex, Register oder Sender-ID, Filter nach Richtung, Client,
+  Unit oder Fehlern. Bei seriellen Verbindungen steht an den Daten kein Client, der Client-Filter
+  zeigt dort nur die Zeilen, die ihn nennen.
 - **Leitungsfehler** (Frame, Parität, Überlauf, Break) kommen vom Treiber des Adapters, solange
   das Gerät offen ist. Steigende Zahlen bedeuten meist eine falsche Baudrate oder ein falsches
   Format. Nicht jeder Treiber zählt sie. Ist die Ursache behoben, lässt „Gesehen“ sie auf der

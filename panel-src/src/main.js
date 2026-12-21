@@ -8,6 +8,7 @@ import { EventsPage } from "./pages/events.js";
 import { ImportDialog } from "./pages/import.js";
 import { SettingsPage } from "./pages/settings.js";
 import { TracePage } from "./pages/trace.js";
+import { TraceFilePage } from "./pages/tracefile.js";
 
 const elements = {
   "device-proxy": DeviceProxyApp,
@@ -23,6 +24,7 @@ const elements = {
   "dp-import": ImportDialog,
   "dp-settings": SettingsPage,
   "dp-trace": TracePage,
+  "dp-tracefile": TraceFilePage,
 };
 for (const [name, element] of Object.entries(elements)) {
   if (!customElements.get(name)) customElements.define(name, element);

@@ -1,0 +1,129 @@
+// One recorded file as a timeline: frames, clients, events and triggers, with search and filters.
+import { css, html } from "lit";
+import { api, url } from "../api.js";
+import { Page } from "../app.js";
+import { clientName, eventText, t } from "../i18n.js";
+import { dirLabel, icon } from "../ui.js";
+
+const EMPTY = { q: "", kind: "", client: "", unit: "", faults: false };
+
+export class TraceFilePage extends Page {
+  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true } };
+
+  static styles = [...Page.styles, css`
+    .filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+    .filters .fld { flex: 1 1 150px; }
+    .filters .fld.search { flex: 2 1 240px; }
+    .filters .check { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+    .pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+    .view { max-height: 65vh; overflow: auto; padding: 8px 4px; }
+    .view table { width: auto; font-family: "Roboto Mono", ui-monospace, Menlo, monospace; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--code-text); }
+    .view td { border: none; padding: 2px 8px; vertical-align: top; }
+    .view td.fit { width: 1%; white-space: nowrap; }
+    .view td.hex { white-space: normal; overflow-wrap: anywhere; min-width: 24ch; }
+    .view td.said { white-space: normal; overflow-wrap: anywhere; }
+    .dir { display: inline-block; min-width: 78px; text-align: center; border-radius: 6px; padding: 0 6px; }
+    .rx { background: #1f3a52; color: #9ccbf0; } .tx { background: #4a3a1c; color: #f4c77d; } .mark { background: #2a3038; color: #c5ccd5; }
+    .trigger { background: #5a2326; color: #ffb4b4; }
+    tr.at td { border-top: 1px solid #8a3a3f; }
+    @media (max-width: 600px) {
+      .view table, .view tbody { display: block; }
+      .view tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 2px 8px; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,.07); }
+      .view td { padding: 0; width: auto; }
+      .view td.hex, .view td.said { grid-column: 1 / -1; min-width: 0; }
+      .view .dir { min-width: 0; }
+    }
+  `];
+
+  constructor() {
+    super();
+    this.filter = { ...EMPTY };
+    this.data = null;
+    this.failed = "";
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearTimeout(this._typing);
+  }
+
+  willUpdate(changed) {
+    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this._load(); }
+  }
+
+  /** start: the first entry of the page among the matching ones; without it the server picks. */
+  async _load(start) {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(this.filter)) if (value) query.set(key, value === true ? "1" : value);
+    if (start !== undefined) query.set("start", String(Math.max(0, start)));
+    const asked = this._asked = (this._asked || 0) + 1;
+    try {
+      const data = await api(`api/trace/${encodeURIComponent(this.file)}/view?${query}`);
+      if (asked !== this._asked) return;  // an older answer: the filter has changed since
+      this.data = data; this.failed = "";
+      await this.updateComplete;
+      this._scroll(start === undefined);
+    } catch (err) { if (asked === this._asked) this.failed = err.message; }
+  }
+
+  /** A new result: to the trigger if it has one, else to the end (the newest). */
+  _scroll(jump) {
+    const view = this.renderRoot.querySelector(".view");
+    if (!view) return;
+    const at = jump && view.querySelector("tr.at");
+    view.scrollTop = at ? at.offsetTop - view.clientHeight / 3 : view.scrollHeight;
+  }
+
+  _set(patch, wait = false) {
+    this.filter = { ...this.filter, ...patch };
+    clearTimeout(this._typing);
+    if (wait) this._typing = setTimeout(() => this._load(), 300);
+    else this._load();
+  }
+
+  _row(e, kind) {
+    const time = html`<td class="fit" style="color:#8f9ba8" title=${e.stamp}>${e.stamp.slice(11)}</td>`;
+    if (e.kind === "rx" || e.kind === "tx") {
+      return html`<tr>${time}<td class="fit"><span class="dir ${e.kind}">${dirLabel(e.kind, kind)}</span></td>
+        <td class="said" style="color:#9fb3c8">${e.info || ""}</td><td class="hex">${e.hex}</td></tr>`;
+    }
+    if (e.kind === "trigger") {
+      return html`<tr class="at">${time}<td class="fit"><span class="dir trigger">${t("tfTrigger")}</span></td><td class="said" colspan="2">${t(`incT_${e.text}`)}</td></tr>`;
+    }
+    const said = e.event ? eventText(e.event) : e.text;
+    const label = e.kind === "open" ? t("tfOpen") : e.kind === "close" ? t("tfClose") : t("tfEvent");
+    return html`<tr>${time}<td class="fit"><span class="dir mark">${label}</span></td><td class="said" colspan="2">${said}</td></tr>`;
+  }
+
+  render() {
+    const d = this.data, f = this.filter;
+    const connection = this.connection(this.connectionId);
+    const kind = connection?.kind;
+    const back = `#/trace/${connection ? connection.id : ""}`;
+    const select = (key, label, options) => html`<label class="fld"><span class="lbl">${label}</span>
+      <select class="inp" @change=${(e) => this._set({ [key]: e.target.value })}>${options.map(([v, l]) => html`<option value=${v} .selected=${f[key] === v}>${l}</option>`)}</select></label>`;
+    return html`
+      <div class="head"><div><h1>${t("tfTitle")}</h1><p class="sub mono" style="overflow-wrap:anywhere">${this.file}${connection ? html` · ${connection.name}` : ""}</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-g" href=${back}>${t("tfBack")}</a>
+          <button class="btn btn-g" @click=${() => this._load()}>${t("tfReload")}</button>
+          <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
+      <section class="card"><div class="filters">
+        <label class="fld search"><span class="lbl">${t("tfSearch")}</span>
+          <input class="inp" type="search" maxlength="100" placeholder=${t("tfSearchHint")} .value=${f.q} @input=${(e) => this._set({ q: e.target.value }, true)}></label>
+        ${select("kind", t("tfShow"), [["", t("tfAll")], ["rx", dirLabel("rx", kind)], ["tx", dirLabel("tx", kind)], ["marks", t("tfMarks")]])}
+        ${d?.clients.length || f.client ? select("client", t("clientTh"), [["", t("tfAll")], ...(d?.clients || []).map((c) => [c, `${c} ${clientName(`${c}:0`, this.connectionId) ? `(${clientName(`${c}:0`, this.connectionId)})` : ""}`.trim()])]) : ""}
+        ${d?.units.length || f.unit ? select("unit", t("tfUnit"), [["", t("tfAll")], ...(d?.units || []).map((u) => [String(u), String(u)])]) : ""}
+        <label class="check"><input type="checkbox" .checked=${f.faults} @change=${(e) => this._set({ faults: e.target.checked })}> ${t("tfFaults")}</label>
+      </div>
+      ${f.client && connection?.kind === "serial" ? html`<p class="hint" style="margin:0">${t("tfSerialClient")}</p>` : ""}</section>
+      <section class="card" style="padding:0;gap:0;overflow:hidden">
+        ${this.failed ? html`<p class="hint" style="padding:24px 16px">${t("error")}: ${this.failed}</p>`
+          : !d ? html`<p class="hint" style="padding:24px 16px">…</p>`
+          : html`<div class="pager"><span class="hint" aria-live="polite">${t("tfCount", { a: d.matched ? d.start + 1 : 0, b: d.start + d.entries.length, n: d.matched, m: d.total })}${d.cut ? html` · ${t("tfCut")}` : ""}</span>
+              <span style="display:flex;gap:4px"><button class="btn btn-g" ?disabled=${!d.start} @click=${() => this._load(d.start - d.page)}>${t("tfOlder")}</button>
+                <button class="btn btn-g" ?disabled=${d.start + d.entries.length >= d.matched} @click=${() => this._load(d.start + d.page)}>${t("tfNewer")}</button></span></div>
+            ${d.entries.length ? html`<div class="code view" style="border-radius:0"><table><tbody>${d.entries.map((e) => this._row(e, kind))}</tbody></table></div>`
+              : html`<p class="hint" style="padding:32px 20px;text-align:center">${t("tfNothing")}</p>`}`}
+      </section>`;
+  }
+}

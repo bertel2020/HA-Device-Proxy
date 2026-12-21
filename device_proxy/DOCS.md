@@ -689,6 +689,10 @@ Both are also buttons in Home Assistant (see below).
   has not come up for 5 minutes, so a device that stays silent gives one file; at most 20 are
   kept per connection. Like recordings they contain the data and
   the clients' addresses, and they are not in Home Assistant's backups.
+- **Viewing a file** (the eye in the list of files): the recording or incident as a timeline of
+  frames, events of the app, clients coming and going and, in an incident, the trigger. Search
+  for text, hex, a register or a sender ID, and filter by direction, client, unit or faults. A
+  serial connection's data names no client, so filtering by one shows only the lines naming it.
 - **Line errors** (frame, parity, overrun, break) come from the adapter's driver while the
   device is open. Rising numbers usually mean a wrong baud rate or format. Not every driver
   counts them. Once the cause is fixed, "Seen" counts them from 0 again on the page; the Home

@@ -1033,6 +1033,11 @@ class Controller:
             for f in self.trace.files()
         ]
 
+    def trace_connection(self, file_name: str) -> str | None:
+        """The id of the connection a recorded file belongs to."""
+        stem = recording_stem(file_name)
+        return next((i for i, name in self._file_names().items() if name == stem), None)
+
     async def _trace_tick(self) -> None:
         settings = self.config.settings
         named = self._trace_names()

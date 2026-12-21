@@ -203,6 +203,10 @@ async def test_bodies_of_the_wrong_shape_and_trace_links(tmp_path: Path) -> None
     name = write_incident(tmp_path / "trace", "pump", incident).name
     entry = next(f for f in controller.trace.files() if f["name"] == name)
     assert entry["trigger"] == "manual"
+    status, seen = await request(port, "GET", f"api/trace/{name}/view?faults=1&q=manual")
+    assert status == 200 and seen["matched"] == 1  # type: ignore[index, call-overload]
+    assert (await request(port, "GET", f"api/trace/{name}/view?unit=x"))[0] == 400
+    assert (await request(port, "GET", "api/trace/x.log/view"))[0] == 404  # the link again
     for n in range(3):
         controller.events.emit("info", "settings_saved", n=n)
     status, history = await request(port, "GET", "api/history?limit=-1")

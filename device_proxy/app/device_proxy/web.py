@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import diagnostics, ha_registry
+from . import diagnostics, ha_registry, traceview
 from .clients import (
     named_hosts,
     parse_connection_names,
@@ -52,6 +52,7 @@ from .mqtt import Broker, check_broker, supervisor_broker
 from .notify import notify_services, switch_entities
 from .onewire_bus import parse_names as parse_onewire_names
 from .store import PASSWORD_KEPT, QUIET_SETTINGS, VIEW_SETTINGS, SaveError, hidden
+from .trace import INCIDENT_NAME
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -190,6 +191,7 @@ class WebServer:
         self._route("POST", r"api/versions/(?P<id>\d{1,15})/restore", self.restore)
         self._route("GET", r"api/versions/(?P<id>\d{1,15})/effects", self.restore_effects)
         self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/incident", self.incident)
+        self._route("GET", r"api/trace/(?P<name>[^/]+)/view", self.trace_view)
         self._route("GET", r"api/trace/(?P<name>[^/]+)", self.trace_file)
         self._route("DELETE", r"api/trace/(?P<name>[^/]+)", self.delete_trace)
         self._route("GET", r"api/tools/(?P<id>[0-9a-f]{8})/meter", self.meter)
@@ -810,6 +812,39 @@ class WebServer:
             file=path,
             length=path.stat().st_size,  # one still recorded: as far as it is now
         )
+
+    async def trace_view(self, request: Request) -> Response:
+        """A recorded file as a timeline, one page of what matches."""
+        path = self._trace_path(request.params["name"])
+        if ".log" not in path.name:
+            raise HttpError(400, "not a recording")
+        ask = request.query
+        kind, unit = ask.get("kind", ""), ask.get("unit", "")
+        if kind not in ("", "rx", "tx", "marks"):
+            raise HttpError(400, "kind: rx, tx or marks")
+        if unit and not (unit.isascii() and unit.isdigit()):
+            raise HttpError(400, "unit: a number")
+        query = traceview.Query(
+            text=ask.get("q", "")[:100],
+            kind=kind,
+            client=ask.get("client", "")[:60],
+            unit=unit,
+            faults=ask.get("faults") == "1",
+            start=_number(ask, "start", 0, int) if "start" in ask else None,
+        )
+        connection = self.c.trace_connection(path.name)
+        if connection is not None and not INCIDENT_NAME.search(path.name):
+            # a recording has the frames only: the app's events come from the history
+            query.extra = [
+                traceview.Entry(
+                    traceview.stamp_of(e.ts), "event", text=e.message, event=e.to_dict()
+                )
+                for e in self.c.events.history(connection=connection, limit=5000)
+            ]
+        try:
+            return ok(await asyncio.to_thread(traceview.view, path, query))
+        except FileNotFoundError:  # rotated away meanwhile
+            raise HttpError(404, "no such file") from None
 
     async def meter(self, request: Request) -> Response:
         if self.c.config.connection(request.params["id"]) is None:

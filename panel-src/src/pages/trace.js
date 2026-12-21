@@ -206,6 +206,7 @@ export class TracePage extends Page {
                 <td data-l=${t("connTh")}>${f.connection && name(f.connection) ? html`<a href="#/trace/${f.connection}">${name(f.connection)}</a>` : html`<span class="hint">${t("noConnection")}</span>`}${writing.has(f.name) ? html`<span class="chip info">${t("recordingShort")}</span>` : ""}${isIncident(f.name) ? html`<span class="chip warn">${t("incChip")}${f.trigger ? `: ${t(`incT_${f.trigger}`)}` : ""}</span>` : ""}</td>
                 <td data-l=${t("changedTh")}>${fmtTime(f.modified)}</td><td data-l=${t("sizeTh")} style="text-align:right">${fmtBytes(f.size)}</td>
                 <td><div class="acts">
+                  ${f.name.includes(".log") ? html`<a class="iconbtn" href="#/trace/${f.connection || "-"}/${encodeURIComponent(f.name)}" title=${t("tfView")} aria-label="${f.name} ${t("tfView")}">${icon("eye", 18)}</a>` : ""}
                   <a class="iconbtn" href=${url(`api/trace/${encodeURIComponent(f.name)}`)} download title=${t("download")} aria-label="${f.name} ${t("download")}">${icon("download", 18)}</a>
                   <button class="iconbtn del" ?disabled=${capturing} title=${capturing ? t("eoI_capture") : t("delete")} aria-label="${f.name} ${t("delete")}" @click=${() => this._delete(f.name)}>${icon("trash", 18)}</button></div></td></tr>`; })}</tbody></table></div>`
               : html`<p class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("noFiles")}</p>`}
