@@ -14,6 +14,7 @@
 
 ### Neu
 
+- **Aufzeichnung als Gerät abspielen:** Eine Modbus-Aufzeichnung antwortet auf einem eigenen Port wie das Gerät, auf Wunsch mit seinen Antwortzeiten und Aussetzern. Ans echte Gerät geht nichts.
 - **Mitschnitt bei Fehlern:** Je Verbindung auf der Seite Mitschnitt einschaltbar: Die App sichert, was vor und nach einem Fehler darüberging (Gerät fehlt oder nicht erreichbar, Modbus ohne Antwort, Leitungsfehler, keine Daten und mehr), oder von Hand mit „Jetzt sichern“. Kein Client wird getrennt.
 - **Aufzeichnungen ansehen:** Aufzeichnungen und Mitschnitte öffnen sich in der Oberfläche als Zeitleiste aus Frames und Ereignissen, mit Suche und Filtern nach Richtung, Client, Unit und Fehlern.
 - **Modbus-Clients:** Die Tabelle zeigt je Client die Anfragen der letzten Minute und die Verteilung der Antwortzeiten.

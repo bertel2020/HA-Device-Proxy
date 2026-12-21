@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import diagnostics, ha_registry, http_view, pcap, traceview, zwave
+from . import diagnostics, exchanges, ha_registry, http_view, pcap, traceview, zwave
 from .clients import (
     named_hosts,
     parse_connection_names,
@@ -223,6 +223,8 @@ class WebServer:
         self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/incident", self.incident)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/view", self.trace_view)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/pcap", self.trace_pcap)
+        self._route("POST", r"api/trace/(?P<name>[^/]+)/replay", self.start_replay)
+        self._route("DELETE", r"api/replay", self.stop_replay)
         self._route("GET", r"api/trace/(?P<name>[^/]+)", self.trace_file)
         self._route("DELETE", r"api/trace/(?P<name>[^/]+)", self.delete_trace)
         self._route("GET", r"api/tools/(?P<id>[0-9a-f]{8})/meter", self.meter)
@@ -922,6 +924,35 @@ class WebServer:
             "application/vnd.tcpdump.pcap",
             {"Content-Disposition": f'attachment; filename="{name}"'},
         )
+
+    async def start_replay(self, request: Request) -> Response:
+        """A Modbus recording answers as the device, on a port of its own."""
+        path = self._trace_path(request.params["name"])
+        if ".log" not in path.name:
+            raise HttpError(400, "not a recording")
+        data = request.json()
+        port, faults = data.get("port"), data.get("faults", True)
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise HttpError(400, "port: between 1 and 65535")
+        if not isinstance(faults, bool):
+            raise HttpError(400, "faults: true or false")
+        found = await self._exchanges(path)
+        try:
+            return ok(await self.c.start_replay(path.name, found, port, faults=faults))
+        except ValueError as err:
+            raise HttpError(409, str(err)) from None
+
+    async def stop_replay(self, request: Request) -> Response:
+        await self.c.stop_replay()
+        return ok({"stopped": True})
+
+    async def _exchanges(self, path: Path) -> list[exchanges.Exchange]:
+        try:
+            async with self._viewing:
+                entries, _cut = await asyncio.to_thread(traceview.load, path)
+                return await asyncio.to_thread(exchanges.modbus, entries)
+        except FileNotFoundError:
+            raise HttpError(404, "no such file") from None
 
     def _file_events(self, name: str, span: tuple[float, float] | None) -> list[traceview.Entry]:
         """A recording has the frames only: the app's events of its time, from the history.

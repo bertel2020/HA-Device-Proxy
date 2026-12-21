@@ -193,6 +193,8 @@ MESSAGES = {
     "capture_started": "Recording into {file}",
     "capture_locked": "Recording into {file}, only {peer} may send",
     "capture_stopped": "Recording ended: {file}, {frames} frames",
+    "replay_started": "Playing back {file} as a device on port {port}",
+    "replay_stopped": "Playback of {file} ended: {requests} requests, {unknown} not recorded",
     "listen_failed": "Port {port} cannot be opened: {error}",
     "client_refused": "Client refused, all places taken: {address}",
     "client_refused_network": "Client refused, not from an allowed network: {address}",

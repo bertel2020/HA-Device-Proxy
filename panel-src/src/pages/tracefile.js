@@ -8,7 +8,7 @@ import { dirLabel, icon } from "../ui.js";
 const EMPTY = { q: "", kind: "", client: "", unit: "", faults: false };
 
 export class TraceFilePage extends Page {
-  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true } };
+  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true }, port: { state: true }, faults: { state: true } };
 
   static styles = [...Page.styles, css`
     .filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
@@ -40,6 +40,8 @@ export class TraceFilePage extends Page {
     this.filter = { ...EMPTY };
     this.data = null;
     this.failed = "";
+    this.port = 1502;
+    this.faults = true;
   }
 
   disconnectedCallback() {
@@ -81,6 +83,28 @@ export class TraceFilePage extends Page {
     else this._load();
   }
 
+  async _replay(start) {
+    try {
+      if (start) await api(`api/trace/${encodeURIComponent(this.file)}/replay`, { method: "POST", body: { port: this.port, faults: this.faults } });
+      else await api("api/replay", { method: "DELETE" });
+      this.refresh();
+    } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
+  }
+
+  _replayCard() {
+    const r = this.state.replay;
+    return html`<section class="card" aria-labelledby="t-replay">
+      <div><h2 id="t-replay">${t("rpTitle")}</h2><p class="hint" style="margin:4px 0 0">${t("rpHint")}</p></div>
+      ${r ? html`<div class="row"><div><strong style="overflow-wrap:anywhere">${t("rpRuns", { file: r.file, port: r.port })}</strong>
+          <p class="hint" style="margin:4px 0 0">${t("rpStats", { known: r.known, n: r.requests, u: r.unknown, c: r.clients })}</p></div>
+        <button class="btn btn-s" @click=${() => this._replay(false)}>${t("rpStop")}</button></div>` : ""}
+      ${r?.file === this.file ? "" : html`<div class="filters">
+        <label class="fld"><span class="lbl">${t("rpPort")}</span><input class="inp" type="number" min="1" max="65535" .value=${String(this.port)} @input=${(e) => { this.port = Number(e.target.value); }}></label>
+        <label class="check"><input type="checkbox" .checked=${this.faults} @change=${(e) => { this.faults = e.target.checked; }}> ${t("rpFaults")}</label>
+        <button class="btn btn-s" @click=${() => this._replay(true)}>${t("rpStart")}</button></div>`}
+    </section>`;
+  }
+
   _row(e, kind) {
     const time = html`<td class="fit" style="color:#8f9ba8" title=${e.stamp}>${e.stamp.slice(11)}</td>`;
     if (e.kind === "rx" || e.kind === "tx") {
@@ -108,6 +132,7 @@ export class TraceFilePage extends Page {
           <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
           ${kind === "modbus" || kind === "tcp" ? html`<a class="btn btn-g" href=${url(`api/trace/${encodeURIComponent(this.file)}/pcap`)} download title=${t("tfPcapHint")}>${t("tfPcap")}</a>` : ""}
           <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
+      ${kind === "modbus" || (!connection && d?.units.length) ? this._replayCard() : ""}
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${t("tfSearch")}</span>
           <input class="inp" type="search" maxlength="100" placeholder=${t("tfSearchHint")} .value=${f.q} @input=${(e) => this._set({ q: e.target.value }, true)}></label>

@@ -787,6 +787,22 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
 - **FTDI-Latenz**: FTDI-Adapter warten 16 ms, bevor sie Daten weitergeben; „niedrige Latenz“
   setzt 1 ms (besser für Z-Wave). Lässt das System die App das nicht ändern, sagt die App das.
 
+### Eine Aufzeichnung als Gerät abspielen
+
+In der Ansicht einer Modbus-Aufzeichnung startet **Als Gerät abspielen** auf einem freien Port
+einen Modbus-TCP-Server, der wie das aufgezeichnete Gerät antwortet. So lässt sich ein Fehler
+ohne die Hardware nachstellen oder ein Programm ausprobieren, während das echte Gerät
+weiterläuft. An ein Gerät geht dabei nichts.
+
+- Jede Anfrage (Unit und Inhalt) bekommt ihre aufgezeichneten Antworten der Reihe nach, dann
+  wieder von vorn. Mit **Mit Antwortzeiten und fehlenden Antworten** wartet die App wie das
+  Gerät und schweigt, wo es geschwiegen hat.
+- Nicht Aufgezeichnetes: Schreiben (Funktion 5, 6, 15, 16) wird bestätigt, sonst kommt eine
+  Modbus-Exception; eine unbekannte Unit meldet „Gerät antwortet nicht“ (0x0B). Ein Lesen
+  muss genau so aufgezeichnet sein, ein Teilbereich zählt nicht.
+- Verbinden darf, wer nach den Einstellungen verbinden darf. Es läuft immer nur eines, und
+  nach einer Stunde endet es von selbst.
+
 ## Werkzeuge für Zähler
 
 In den Details einer Verbindung:

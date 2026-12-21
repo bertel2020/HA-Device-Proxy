@@ -739,6 +739,21 @@ Both are also buttons in Home Assistant (see below).
 - **FTDI latency**: FTDI adapters wait 16 ms before passing data on; "low latency" sets 1 ms
   (better for Z-Wave). If the system does not let the app change it, the app says so.
 
+### Playing a recording back as a device
+
+In the view of a Modbus recording, **Play back as a device** starts a Modbus TCP server on a
+free port that answers as the recorded device did. This lets you reproduce a fault without the
+hardware, or try a program while the real device runs on. Nothing reaches a device.
+
+- Each request (unit and content) gets its recorded answers in their order, then from the start
+  again. With **With answer times and missing answers** the app waits as the device did and
+  stays silent where it did.
+- What was not recorded: a write (functions 5, 6, 15, 16) is acknowledged, anything else gets a
+  Modbus exception; an unknown unit answers "target device failed to respond" (0x0B). A read
+  has to be recorded exactly as asked, a part of a range does not count.
+- Who may connect is who may connect by the settings. Only one playback runs at a time, and it
+  ends by itself after an hour.
+
 ## Tools for smart meters
 
 On a connection's details:

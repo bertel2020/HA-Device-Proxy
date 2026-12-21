@@ -68,6 +68,7 @@ from .enocean import EnOceanProxy, hardware_key
 from .enocean_ha import EnOceanHa
 from .enocean_tools import Capture, Captures, parse_frame, sendable
 from .events import Event, EventLog
+from .exchanges import Exchange
 from .ha_mqtt import HaBridge
 from .importer import ImportResult, ReadError, conflicts, merge, read, read_file
 from .kinds import PROXIED, AppProxy
@@ -98,6 +99,7 @@ from .notify import SHOWN_FILE, Notifier, set_switch
 from .onewire import OneWireProxy
 from .onewire_bus import parse_names as parse_onewire_names
 from .process import Ser2Net
+from .replay import Replay
 from .sessions import ClientSessions
 from .store import PASSWORD_KEPT, Change, SaveError, Store, hidden, quiet, summary
 from .tcp import TcpProxy
@@ -263,6 +265,7 @@ class Controller:
         self.captures = Captures(self.trace.record_dir)
         self.captures.on_full = self._capture_full
         self.captures.on_failed = self._capture_failed
+        self.replay: Replay | None = None
         self._mqtt_task: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
         self.last_change: dict[str, object] | None = None  # see apply()
@@ -393,6 +396,7 @@ class Controller:
             for task in self._proxy_tasks.values():
                 task.cancel()
             await asyncio.gather(*self._proxy_tasks.values(), return_exceptions=True)
+            await self._end_replay()
             self.sessions.shutdown()
             for connection_id in list(self.incidents):
                 await self._save_incident(connection_id, now_over=True)
@@ -2018,6 +2022,58 @@ class Controller:
         )
         return result
 
+    # a recording played back as a device
+
+    async def start_replay(
+        self, file: str, exchanges: list[Exchange], port: int, *, faults: bool
+    ) -> dict[str, Any]:
+        """One at a time: a new one ends the one that runs. ValueError: why it cannot."""
+        replay = Replay(exchanges, faults=faults)
+        if not replay.known:
+            raise ValueError("no Modbus request with an answer in this file")
+        async with self._lock:
+            used = dict(model.RESERVED_PORTS)
+            used[self.config.settings.enocean_status_port] = "the EnOcean status"
+            for c in self.config.connections:
+                used[c.port] = c.name
+                if c.kind == "onewire" and c.http_port:
+                    used[c.http_port] = c.name
+            if port in used:
+                raise ValueError(f"port {port} is used by {used[port]}")
+            await self._end_replay()
+            replay.file = file
+            try:
+                await replay.start(port, self.config.settings.access)
+            except OSError as err:
+                raise ValueError(f"port {port} cannot be opened: {err.strerror or err}") from None
+            replay.on_end = self._replay_over
+            self.replay = replay
+            self.events.emit("info", "replay_started", file=file, port=port)
+            return replay.to_dict()
+
+    def _replay_over(self) -> None:
+        """Its time is up."""
+        task = asyncio.create_task(self.stop_replay())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def stop_replay(self) -> None:
+        async with self._lock:
+            await self._end_replay()
+
+    async def _end_replay(self) -> None:
+        replay, self.replay = self.replay, None
+        if replay is None:
+            return
+        await replay.stop()
+        self.events.emit(
+            "info",
+            "replay_stopped",
+            file=replay.file,
+            requests=replay.requests,
+            unknown=replay.unknown,
+        )
+
     def start_capture(self, connection_id: str, exclusive_peer: str | None) -> dict[str, object]:
         proxy = self._enocean(connection_id)
         capture = self.captures.start(proxy, exclusive_peer, self._file_names().get(proxy.c.id))
@@ -2349,6 +2405,7 @@ class Controller:
             "trace_files": self._trace_files(),
             "mqtt": self.mqtt.state,
             "capture": self.captures.current.to_dict() if self.captures.current else None,
+            "replay": self.replay.to_dict() if self.replay else None,
             "enocean_status": self.enocean_ha.state(),
             "last_change": self.last_change,
         }
