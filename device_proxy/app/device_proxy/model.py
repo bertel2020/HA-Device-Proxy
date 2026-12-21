@@ -584,7 +584,10 @@ class Connection:
     def _validate_host(self, e: dict[str, str]) -> None:
         if not HOST.fullmatch(self.host) or len(self.host) > 253:
             e["host"] = "a host name or IP address"
-        elif self.host in ("127.0.0.1", "localhost", "::1") and self.host_port == self.port:
+        elif self.host_port == self.port and self.host in (
+            *("127.0.0.1", "localhost", "::1"),
+            *("0.0.0.0", "::"),
+        ):
             e["host_port"] = "is this connection's own port"
         elif not 1 <= self.host_port <= 65535:
             e["host_port"] = "between 1 and 65535"

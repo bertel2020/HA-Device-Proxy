@@ -14,7 +14,7 @@ import time
 from typing import Any
 
 from . import esp
-from .http_view import redact
+from .http_view import Redactor
 from .model import Connection
 from .trace import Chunk
 
@@ -68,6 +68,13 @@ def anonymise(protocol: str, frames: list[bytes], base_id: str | None) -> list[b
     return result
 
 
+def _without_client(kind: str, info: str) -> str:
+    if kind == "tcp":  # a piece without an HTTP line has the client only
+        said, _, last = info.rpartition(" · ")
+        return said if last.startswith("tcp ") else info
+    return said if kind in ("modbus", "onewire") else ""
+
+
 def build(
     c: Connection, chunks: list[Chunk], *, base_id: str | None, anonymised: bool
 ) -> dict[str, Any]:
@@ -76,7 +83,8 @@ def build(
     if anonymised and c.kind == "enocean":
         data = anonymise(c.esp_protocol, data, base_id)
     if c.kind == "tcp":
-        data = [redact(d) for d in data]
+        redact = Redactor()
+        data = [redact(ch.direction, ch.info, d) for ch, d in zip(frames, data, strict=True)]
     start = frames[0].ts if frames else time.time()
     connection: dict[str, Any] = {"kind": c.kind}
     if c.kind == "enocean":
@@ -97,9 +105,7 @@ def build(
                 "dir": ch.direction,
                 "hex": raw.hex(),
                 # without the client
-                "info": ch.info.rsplit(" · ", 1)[0]
-                if c.kind in ("modbus", "onewire", "tcp")
-                else "",
+                "info": _without_client(c.kind, ch.info),
             }
             for ch, raw in zip(frames, data, strict=True)
         ],

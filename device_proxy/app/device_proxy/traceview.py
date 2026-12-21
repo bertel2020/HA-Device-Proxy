@@ -59,6 +59,8 @@ class Entry:
     @property
     def fault(self) -> bool:
         if self.kind in ("rx", "tx"):
+            if self.kind == "tx" and self.info.rsplit(" · ", 1)[-1].startswith("tcp "):
+                return False  # a request: an address with "error" in it is none
             return bool(FAULT.search(self.info))
         if self.event is not None:
             return self.event.get("level") in FAULT_LEVELS
@@ -175,16 +177,24 @@ def decode_zwave(entries: list[Entry]) -> None:
         e.info = e.info or line
 
 
+def is_tcp(entries: list[Entry]) -> bool:
+    """A TCP forwarder's recording, by its lines: the connection may be renamed or gone."""
+    return any(
+        e.kind in ("rx", "tx") and e.info.rsplit(" · ", 1)[-1].startswith("tcp ") for e in entries
+    )
+
+
 def decode_tcp(entries: list[Entry]) -> None:
     """A TCP forwarder's frames as text where they are text, passwords and tokens hidden."""
+    redact = http_view.Redactor()
     for e in entries:
         if e.kind not in ("rx", "tx") or not e.hex:
             continue
-        data = bytes.fromhex(e.hex.replace(" ", ""))
-        if (text := http_view.shown(data)) is not None:
+        hidden = redact(e.kind, e.info, bytes.fromhex(e.hex.replace(" ", "")))
+        if (text := http_view.shown(hidden)) is not None:
             e.text, e.hex = text, ""
         else:
-            e.hex = http_view.redact(data).hex(" ").upper()
+            e.hex = hidden.hex(" ").upper()
 
 
 def view(

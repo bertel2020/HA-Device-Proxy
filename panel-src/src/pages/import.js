@@ -213,6 +213,7 @@ export class ImportDialog extends Page {
     if (c.kind === "modbus") return t(`link_${c.link}`);
     if (c.kind === "enocean") return `${c.esp_protocol.toUpperCase()} · ${t(`eolink_${c.link}`)}`;
     if (c.kind === "onewire") return "owserver";
+    if (c.kind === "tcp") return c.tcp_decode === "http" ? "HTTP" : "TCP";
     return `${fmtSerial(c)} · ${c.mode === "raw" ? t("modeRaw") : c.mode === "rfc2217" ? "RFC 2217" : c.mode}`;
   }
 

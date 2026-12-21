@@ -676,11 +676,16 @@ der des Geräts ein.
 - Mit **HTTP** (Vorgabe) zeigt der Mitschnitt je Anfrage Methode und Adresse und je Antwort
   Status, Dauer und Größe, darunter Header und Body als Text. Mit **Nur Bytes** geht jedes
   andere TCP-Protokoll. **HTTPS** wird durchgereicht, bleibt aber unlesbar.
-- **Passwörter und Tokens** (Authorization, Cookie und Token in der Adresse) zeigt die App als
-  Sternchen. **In der Aufzeichnungsdatei und im pcap-Export stehen sie im Klartext:** Gib solche
+- **Passwörter und Tokens** zeigt die App als Sternchen: in den Headern Authorization, Cookie
+  und API-Key sowie unter den üblichen Namen (`password`, `pwd`, `pass`, `token`, `apikey`,
+  Sitzungs-IDs und ähnliche) in Adresse, Formular und JSON; außerdem Benutzer und Passwort vor dem
+  Host einer Adresse und lange Schlüssel nach `/api/`. Ein Geheimnis unter einem anderen
+  Namen oder in gepacktem Inhalt erkennt sie nicht. **In der Aufzeichnungsdatei und im pcap-Export stehen sie im Klartext:** Gib solche
   Dateien nicht ungeprüft weiter.
 - **Mitschnitt bei Fehlern** startet, wenn das Gerät nicht erreichbar ist, die Verbindung abbricht,
   mit HTTP auch, wenn eine Antwort ausbleibt oder mit 5xx kommt.
+- Hat eine Seite alles gesendet und kommen 60 Sekunden lang keine Bytes mehr, beendet die App
+  die Verbindung.
 - Ob das Gerät erreichbar ist, weiß die App erst, wenn ein Programm sich verbindet: Sie fragt
   selbst nicht an. Ein Gerät, das nachts abschaltet, meldet sich deshalb täglich als nicht
   erreichbar.

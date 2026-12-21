@@ -637,11 +637,16 @@ that port in the program (for example in the integration) instead of the device'
 - With **HTTP** (the default) the trace shows method and address of each request and status,
   time and size of each answer, with headers and body as text below. With **Bytes only** any
   other TCP protocol works. **HTTPS** passes through but stays unreadable.
-- **Passwords and tokens** (Authorization, Cookie and tokens in the address) are shown as
-  asterisks. **The recording file and the pcap export hold them in clear text:** check such files
+- **Passwords and tokens** are shown as asterisks: in the Authorization, Cookie and API key
+  headers and under the usual names (`password`, `pwd`, `pass`, `token`, `apikey`, session ids
+  and the like) in address, form and JSON; also user and password before the host of an address and
+  long keys after `/api/`. A secret under another name or in compressed content
+  is not recognised. **The recording file and the pcap export hold them in clear text:** check such files
   before passing them on.
 - **Capture on faults** starts when the device is not reachable or breaks the connection, with
   HTTP also when an answer does not come or says 5xx.
+- Once one side has sent all it has and no bytes come for 60 seconds, the app ends the
+  connection.
 - The app knows whether the device is reachable only once a program connects: it does not ask by
   itself. A device that switches off at night is therefore reported unreachable every day.
 - A request's `Host` header names the app instead of the device, and a redirect by the device to

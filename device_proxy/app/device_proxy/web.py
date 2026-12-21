@@ -39,6 +39,7 @@ from .enocean_tools import senders_csv
 from .importer import ReadError, read_file
 from .modbus import check_access, write_pdu
 from .model import (
+    HTTP_PORT,
     INGRESS_PORT,
     KINDS,
     AppConfig,
@@ -52,7 +53,7 @@ from .mqtt import Broker, check_broker, supervisor_broker
 from .notify import notify_services, switch_entities
 from .onewire_bus import parse_names as parse_onewire_names
 from .store import PASSWORD_KEPT, QUIET_SETTINGS, VIEW_SETTINGS, SaveError, hidden
-from .trace import INCIDENT_NAME
+from .trace import INCIDENT_NAME, Chunk
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,6 +73,34 @@ STATIC = {
     "": ("index.html", "text/html; charset=utf-8"),
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
+
+
+# a forwarder passes on streams: what one answer of the live view holds of them
+LIVE_CHUNK = 4096  # bytes shown of one piece
+LIVE_BYTES = 512 * 1024  # of all new pieces, the newest ones
+
+
+def _live_tcp(heard: list[Chunk], after: int) -> list[dict[str, object]]:
+    budget, first = LIVE_BYTES, len(heard)
+    while first and budget > 0 and heard[first - 1].seq > after:
+        first -= 1
+        budget -= min(len(heard[first].data), LIVE_CHUNK)
+    redact = http_view.Redactor()
+    chunks = []
+    for index, ch in enumerate(heard):
+        if index < first:  # not sent: only what a secret may begin in
+            redact.note(ch.direction, ch.info, ch.data)
+            continue
+        hidden = redact(ch.direction, ch.info, ch.data, LIVE_CHUNK)
+        cut = len(ch.data) > LIVE_CHUNK
+        chunk = replace(ch, data=b"").to_dict()
+        if (text := http_view.shown(hidden)) is not None:
+            chunk["text"], chunk["hex"] = text + (" …" if cut else ""), ""
+        else:
+            chunk["text"] = hidden.decode("latin-1")
+            chunk["hex"] = hidden.hex(" ").upper() + (" …" if cut else "")
+        chunks.append(chunk)
+    return chunks
 
 
 class HttpError(Exception):
@@ -408,19 +437,13 @@ class WebServer:
     async def live(self, request: Request) -> Response:
         after = _number(request.query, "after", 0, int)
         heard = self.c.live(request.params["id"], limit=400)
+        if self._is_tcp(request.params["id"]):
+            return ok(_live_tcp(heard, after))
         chunks = [ch.to_dict() for ch in heard]
         if self._is_zwave(request.params["id"]):
             lines = zwave.annotate([(ch.ts, ch.direction, ch.data) for ch in heard])
             for chunk, line in zip(chunks, lines, strict=True):
                 chunk["info"] = chunk["info"] or line
-        if self._is_tcp(request.params["id"]):
-            for chunk, ch in zip(chunks, heard, strict=True):
-                if (text := http_view.shown(ch.data)) is not None:
-                    chunk["text"], chunk["hex"] = text, ""
-                else:
-                    hidden = http_view.redact(ch.data)
-                    chunk["text"] = hidden.decode("latin-1")
-                    chunk["hex"] = hidden.hex(" ").upper()
         return ok([ch for ch in chunks if int(str(ch["seq"])) > after])
 
     def _is_zwave(self, connection_id: str) -> bool:
@@ -862,7 +885,7 @@ class WebServer:
                 owner = self.c.trace_connection(path.name)
                 if owner and self._is_zwave(owner):
                     await asyncio.to_thread(traceview.decode_zwave, entries)
-                if owner and self._is_tcp(owner):
+                if traceview.is_tcp(entries):
                     await asyncio.to_thread(traceview.decode_tcp, entries)
                 extra = self._file_events(path.name, traceview.span(entries))
                 found = await asyncio.to_thread(
@@ -882,7 +905,11 @@ class WebServer:
         try:
             async with self._viewing:
                 entries, _cut = await asyncio.to_thread(traceview.load, path)
-                stream = connection.host_port if connection and connection.kind == "tcp" else 0
+                stream = 0
+                if traceview.is_tcp(entries):  # also of a connection renamed or deleted
+                    stream = HTTP_PORT
+                    if connection and connection.kind == "tcp":
+                        stream = connection.host_port
                 data = await asyncio.to_thread(pcap.pcap, entries, stream)
         except FileNotFoundError:
             raise HttpError(404, "no such file") from None

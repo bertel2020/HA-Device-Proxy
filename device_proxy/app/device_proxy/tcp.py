@@ -35,7 +35,11 @@ SWEEP = 10.0
 LISTEN_RETRY = 10.0
 CLOSE_TIMEOUT = 2.0
 CONNECTIONS_PER_HOST = 32
+# s without bytes after which a connection ends once one side has sent all it had: a client
+# that closed looks the same as one that only ended its direction, and a device may stay silent
+HALF_CLOSED_IDLE = 60.0
 BLOCK = 16384
+MARK = "tcp "  # before the client in a trace line (traceview.is_tcp)
 
 
 @dataclass
@@ -61,6 +65,7 @@ class _Host:
     since: float
     active: float  # loop time it was last seen, for IDLE_AFTER
     writers: set[asyncio.StreamWriter] = field(default_factory=set)
+    tasks: set[asyncio.Task[Any]] = field(default_factory=set)  # one per connection
     requests: int = 0
     errors: int = 0
     bytes_in: int = 0  # from the client
@@ -74,9 +79,11 @@ class _Link:
     """One client connection and its connection to the device."""
 
     client: _Host
-    name: str  # "192.168.1.20:51234", at the end of every trace line
+    name: str  # "tcp 192.168.1.20:51234", at the end of every trace line
     http: Exchange | None
     timer: asyncio.TimerHandle | None = None  # for the answer to the last request
+    active: float = 0.0  # loop time of the last bytes in either direction, for the idle limit
+    asked: str = ""  # the request line waiting for its answer
 
 
 def restart_key(c: Connection, listen: str) -> Connection:
@@ -147,9 +154,11 @@ class TcpProxy:
             self.listening = False
             if self._server is not None:
                 self._server.close()
+                tasks = [t for client in self.clients.values() for t in client.tasks]
                 for client in self.clients.values():
-                    for writer in list(client.writers):
-                        writer.transport.abort()
+                    self._end(client, abort=True)
+                if tasks:
+                    await asyncio.wait(tasks, timeout=CLOSE_TIMEOUT)
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(self._server.wait_closed(), CLOSE_TIMEOUT)
 
@@ -219,15 +228,21 @@ class TcpProxy:
         shown = f"[{client.address}]" if ":" in client.address else client.address
         link = _Link(
             client,
-            f"{shown}:{peer[1]}",
+            f"{MARK}{shown}:{peer[1]}",
             Exchange() if self.c.tcp_decode == "http" else None,
         )
         keepalive(writer.get_extra_info("socket"))
         client.writers.add(writer)
+        task = asyncio.current_task()
+        assert task is not None
+        client.tasks.add(task)
         self._open += 1
         try:
-            await self._forward(link, reader, writer)
+            # cancelled by _end: closed below like a connection that ended
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._forward(link, reader, writer)
         finally:
+            client.tasks.discard(task)
             if link.timer is not None:
                 link.timer.cancel()
             writer.close()
@@ -246,7 +261,13 @@ class TcpProxy:
             self._down("no answer" if isinstance(err, TimeoutError) else str(err))
             writer.transport.abort()  # as the device would: no answer, not an empty one
             return
+        if self._is_itself(upstream):
+            self._down("the target is this connection's own port")
+            upstream.close()
+            writer.transport.abort()
+            return
         self._up()
+        link.active = asyncio.get_running_loop().time()
         keepalive(upstream.get_extra_info("socket"))
         if link.http is None:
             self.stats.requests += 1
@@ -256,16 +277,33 @@ class TcpProxy:
             asyncio.create_task(self._pipe(link, up_reader, writer, to_device=False)),
         ]
         try:
+            loop = asyncio.get_running_loop()
             pending = set(pumps)
             while pending:
-                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                left = None
+                if len(pending) == 1:  # half closed
+                    left = max(link.active + HALF_CLOSED_IDLE - loop.time(), 0)
+                done, pending = await asyncio.wait(
+                    pending, timeout=left, return_when=asyncio.FIRST_COMPLETED
+                )
+                if not done and loop.time() - link.active >= HALF_CLOSED_IDLE:
+                    break
                 if any(not task.result() for task in done):  # broken, not just ended
                     break
         finally:
             for pump in pumps:
                 pump.cancel()
+            upstream.close()  # first: cancelled again, the wait below would not come back
             await asyncio.gather(*pumps, return_exceptions=True)
-            upstream.close()
+
+    def _is_itself(self, upstream: asyncio.StreamWriter) -> bool:
+        """Did the connection to the device arrive at this forwarder again (the host's own
+        address or name as the target)?"""
+        peer = upstream.get_extra_info("peername")
+        sock = upstream.get_extra_info("sockname")
+        if not peer or not sock or peer[1] != self.port or peer[0] != sock[0]:
+            return False
+        return not self.c.bind or self.c.bind == peer[0]
 
     async def _pipe(
         self,
@@ -277,10 +315,14 @@ class TcpProxy:
     ) -> bool:
         """One direction until its sender ends (True: the other one may go on) or the
         connection is over (False)."""
+        loop = asyncio.get_running_loop()
         while True:
+            left = link.active + self.c.timeout - loop.time() if self.c.timeout else None
             try:
-                data = await asyncio.wait_for(reader.read(BLOCK), self.c.timeout or None)
+                data = await asyncio.wait_for(reader.read(BLOCK), left)
             except TimeoutError:
+                if loop.time() - link.active < self.c.timeout:
+                    continue  # the other direction had something meanwhile
                 return False  # the connection's own idle limit
             except OSError as err:
                 if not to_device:
@@ -291,6 +333,7 @@ class TcpProxy:
                     if writer.can_write_eof():
                         writer.write_eof()
                 return True
+            link.active = loop.time()
             if to_device:
                 self._from_client(link, data)
             else:
@@ -298,6 +341,7 @@ class TcpProxy:
             try:
                 writer.write(data)
                 await writer.drain()  # a slow reader: read on only once it has this
+                link.active = loop.time()
             except OSError:
                 return False
 
@@ -313,7 +357,11 @@ class TcpProxy:
             self.stats.requests += count
             client.last_path = line
             if link.timer is None:
+                link.asked = line
                 self._expect(link, line)
+        elif link.timer is not None:  # more of the request: the answer is due after all of it
+            link.timer.cancel()
+            self._expect(link, link.asked)
         client.last_request = now
         self._trace("tx", data, line, link)
 
@@ -330,10 +378,12 @@ class TcpProxy:
     def _from_device(self, link: _Link, data: bytes) -> None:
         link.client.bytes_out += len(data)
         self.stats.bytes_from_device += len(data)
+        line = link.http.answer(data, time.time()) if link.http else ""
         if link.timer is not None:
             link.timer.cancel()
             link.timer = None
-        line = link.http.answer(data, time.time()) if link.http else ""
+            if link.http and link.http.interim:  # "go on": the answer is still to come
+                self._expect(link, link.asked)
         self._trace("rx", data, line, link)
         if link.http and link.http.status >= 500:
             self._fault(link, "http_error", line)
@@ -360,24 +410,25 @@ class TcpProxy:
             self.reachable, self.reachable_since = False, time.time()
             self.on_event("warning", "tcp_down", target=self.c.upstream, error=error)
 
-    def disconnect_clients(self, keep: str | None = None) -> int:
-        count = 0
-        for client in self.clients.values():
-            if client.address == keep:
-                continue
-            for writer in list(client.writers):
+    def _end(self, client: _Host, *, abort: bool = False) -> int:
+        """Close a host's connections, those to the device too: a device may never close its
+        side just because the client's ended."""
+        writers = list(client.writers)
+        for writer in writers:
+            if abort:
+                writer.transport.abort()
+            else:
                 writer.close()
-                count += 1
-        return count
+        for task in list(client.tasks):
+            task.cancel()
+        return len(writers)
+
+    def disconnect_clients(self, keep: str | None = None) -> int:
+        return sum(self._end(c) for c in list(self.clients.values()) if c.address != keep)
 
     def disconnect_host(self, host: str) -> int:
         client = self.clients.get(host)
-        if client is None:
-            return 0
-        writers = list(client.writers)
-        for writer in writers:
-            writer.close()
-        return len(writers)
+        return 0 if client is None else self._end(client)
 
     def acknowledge(self, what: str) -> None:
         s = self.stats

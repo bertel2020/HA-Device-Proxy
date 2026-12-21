@@ -8,10 +8,11 @@ from typing import Any
 
 import pytest
 
-from device_proxy import http_view, pcap, traceview
+from device_proxy import http_view, pcap, tcp, testcase, traceview, web
 from device_proxy.model import Connection, ValidationError
 from device_proxy.tcp import TcpProxy
 from device_proxy.trace import Chunk
+from device_proxy.web import _live_tcp
 
 REQUEST = (
     b"GET /index.fhtml?token=abc123 HTTP/1.1\r\nHost: x\r\n"
@@ -85,8 +86,8 @@ async def test_the_bytes_pass_unchanged_and_the_trace_says_what_they_are() -> No
         assert await _ask(proxy.port) == ANSWER
         assert [c.data for c in seen.chunks] == [REQUEST, ANSWER]
         request, answer = (c.info for c in seen.chunks)
-        assert request.startswith("GET /index.fhtml?token=****** · 127.0.0.1:")
-        assert answer.startswith("200 · ") and " ms · 2 B · 127.0.0.1:" in answer
+        assert request.startswith("GET /index.fhtml?token=****** · tcp 127.0.0.1:")
+        assert answer.startswith("200 · ") and " ms · 2 B · tcp 127.0.0.1:" in answer
         assert proxy.stats.requests == 1 and proxy.reachable
         assert seen.kinds() == ["client_connected"] and seen.faults == []
         assert await _ask(proxy.port) == ANSWER  # the same host: no new client
@@ -105,7 +106,7 @@ async def test_without_http_any_protocol_passes_and_half_closed_too() -> None:
         writer.write_eof()
         assert await asyncio.wait_for(reader.read(), 5) == b"\x03\x02\x01"
         writer.close()
-        assert seen.chunks[0].info.startswith("127.0.0.1:") and proxy.stats.requests == 1
+        assert seen.chunks[0].info.startswith("tcp 127.0.0.1:") and proxy.stats.requests == 1
 
 
 async def test_a_device_that_is_gone_is_said_once_and_again_when_back() -> None:
@@ -149,15 +150,70 @@ async def test_who_may_connect_and_how_many() -> None:
 
 
 def test_passwords_and_tokens_are_hidden_for_display_only() -> None:
-    shown = http_view.shown(REQUEST)
-    assert shown is not None
-    assert "cHZzZXJ2ZXI6c2VjcmV0" not in shown and "abc123" not in shown
-    assert "Authorization: ****" in shown and len(http_view.redact(REQUEST)) == len(REQUEST)
-    assert "id=42" not in (http_view.shown(ANSWER) or "")
+    hidden = http_view.redact(REQUEST)
+    assert b"cHZzZXJ2ZXI6c2VjcmV0" not in hidden and b"abc123" not in hidden
+    assert b"Authorization: ****" in hidden and len(hidden) == len(REQUEST)
+    assert b"id=42" not in http_view.redact(ANSWER)
+    for secret in (
+        b"GET /a?usr=x&pwd=S3CRET HTTP/1.1",
+        b"GET /a?pass=S3CRET HTTP/1.1",
+        b"GET /a;jsessionid=S3CRET HTTP/1.1",
+        b"\r\n\r\npassword=S3CRET&x=1",
+        b'{"access_token": "S3CRET"}',
+        b'{"password":"S3CRET',
+    ):
+        assert b"S3CRET" not in http_view.redact(secret), secret
+    assert http_view.redact(b"?author=me&monkey=1") == b"?author=me&monkey=1"
     assert http_view.shown(bytes(range(32))) is None
     entry = traceview.Entry("", "tx", hex=REQUEST.hex(" ").upper())
     traceview.decode_tcp([entry])
-    assert not entry.hex and "secret" not in entry.text and entry.matches("index.fhtml")
+    assert not entry.hex and "cHZz" not in entry.text and entry.matches("index.fhtml")
+
+
+def test_a_secret_cut_anywhere_stays_hidden() -> None:
+    data = b"GET / HTTP/1.1\r\nAuthorization: Bearer SECRETTOKEN\r\n\r\n"
+    for cut in range(1, len(data)):
+        redact = http_view.Redactor()
+        first, second = redact("tx", "a", data[:cut]), redact("tx", "a", data[cut:])
+        assert b"SECRET" not in first + second and b"TOKEN" not in first + second, cut
+        redact = http_view.Redactor()
+        redact.note("tx", "a", data[:cut])
+        assert b"TOKEN" not in redact("tx", "a", data[cut:]), cut
+
+
+async def test_disconnecting_and_stopping_close_the_device_side_too() -> None:
+    closed: list[int] = []
+
+    async def stays(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read()  # the client's end, or the forwarder's
+        with contextlib.suppress(OSError):
+            while not writer.is_closing():  # a device that does not close by itself
+                writer.write(b".")
+                await writer.drain()
+                await asyncio.sleep(0.02)
+        closed.append(1)
+
+    async with forwarder(stays) as (proxy, _seen):
+        _reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        writer.write(b"x")
+        await asyncio.sleep(0.1)
+        assert proxy.disconnect_clients() == 1
+        await asyncio.sleep(0.2)
+        assert proxy.state()["connections"] == 0 and closed == [1]
+        writer.close()
+
+
+async def test_the_idle_limit_leaves_a_transfer_in_one_direction_alone() -> None:
+    async def stream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read(1)
+        for _ in range(8):
+            writer.write(b"frame")
+            await writer.drain()
+            await asyncio.sleep(0.3)
+        writer.close()
+
+    async with forwarder(stream, timeout=1) as (proxy, _seen):
+        assert await _ask(proxy.port, b"x") == b"frame" * 8
 
 
 def test_requests_and_answers_split_and_in_a_row() -> None:
@@ -195,3 +251,91 @@ def test_pcap_holds_the_bytes_as_they_were() -> None:
     )
     data = pcap.pcap([entry], 8080)
     assert data is not None and data.endswith(REQUEST) and (8080).to_bytes(2, "big") in data
+
+
+def test_a_recording_is_known_without_its_connection() -> None:
+    line = traceview.Entry("", "tx", info="GET /a · tcp 192.168.1.2:5000")
+    assert traceview.is_tcp([line])
+    assert not traceview.is_tcp([traceview.Entry("", "tx", info="read · 192.168.1.2:5000")])
+
+
+async def test_a_closed_client_does_not_leave_the_device_side_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def deaf(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read()
+        await asyncio.sleep(30)  # never closes by itself, never sends
+
+    monkeypatch.setattr(tcp, "HALF_CLOSED_IDLE", 0.2)
+    async with forwarder(deaf) as (proxy, _seen):
+        _reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        writer.write(b"x")
+        writer.close()
+        await asyncio.sleep(0.6)
+        assert proxy.state()["connections"] == 0
+
+
+def test_a_broken_content_length_and_early_hints() -> None:
+    for length in (b"\xb2", b"9" * 5000):
+        head = b"HTTP/1.1 200 OK\r\nContent-Length: " + length + b"\r\n\r\n"
+        assert http_view.Exchange().answer(head, 1.0).startswith("200") or len(head) > 1000
+    http = http_view.Exchange()
+    assert http.request(b"GE", 1.0) == ""
+    assert http.request(b"T /a HTTP/1.1\r\n\r\nHEAD /b HTTP/1.1\r\n\r\n", 1.0) == "GET /a, HEAD /b"
+    assert http.answer(b"HTTP/1.1 103 Early Hints\r\n\r\n", 1.0) == "" and http.interim
+    assert len(http.waiting) == 2
+
+
+def test_passwords_in_addresses_and_keys_in_paths_are_hidden() -> None:
+    for line in (
+        b"GET http://admin:S3CRET@host/a HTTP/1.1",
+        b"GET /api/S3CRETabcdefghijklmnopqrstuvwx/lights HTTP/1.1",
+        b"POST /api/webhook/S3CRETabcdefghijklmnopqrstuvwx HTTP/1.1",
+    ):
+        hidden = http_view.redact(line)
+        assert b"S3CRET" not in hidden and len(hidden) == len(line), line
+    assert http_view.redact(b"GET /api/states/sensor.a HTTP/1.1").count(b"*") == 0
+    assert not traceview.Entry("", "tx", info="GET /error · tcp 1.2.3.4:5").fault
+
+
+async def test_a_slow_upload_is_not_an_unanswered_request() -> None:
+    async def device(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        await reader.readexactly(5)
+        writer.write(ANSWER)
+        writer.close()
+
+    async with forwarder(device, tcp_decode="http", request_timeout_ms=300) as (proxy, seen):
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        writer.write(b"POST /u HTTP/1.1\r\nContent-Length: 5\r\n\r\n")
+        for _ in range(5):
+            await asyncio.sleep(0.15)
+            writer.write(b"x")
+        await asyncio.wait_for(reader.read(), 5)
+        writer.close()
+        assert seen.faults == []
+
+
+async def test_the_live_view_holds_only_so_much_of_a_stream() -> None:
+    chunks = [Chunk(0, "rx", bytes(16384), seq=n, info="tcp a:1") for n in range(1, 401)]
+    sent = _live_tcp(chunks, 0)
+    assert len(sent) == web.LIVE_BYTES // web.LIVE_CHUNK and sent[-1]["seq"] == 400
+    assert str(sent[-1]["hex"]).endswith(" …")
+    assert [c["seq"] for c in _live_tcp(chunks, 399)] == [400]
+
+
+def test_a_window_that_begins_inside_a_secret_hides_that_line() -> None:
+    for start in (b"rer SECRET\r\n\r\n", b"orization: Bearer SECRET\r\nHost: x\r\n\r\n"):
+        assert b"SECRET" not in http_view.Redactor()("tx", "a", start), start
+    for plain in (ANSWER, b"hello\nworld\n", b'{"key": "temperature", "pin": 5}'):
+        assert http_view.Redactor()("rx", "a", plain) == http_view.redact(plain)
+    assert (
+        http_view.redact(b'{"key": "temperature", "pin": 5}') == b'{"key": "temperature", "pin": 5}'
+    )
+
+
+def test_a_test_case_is_without_the_client() -> None:
+    c = _blank({"kind": "tcp", "host": "192.168.1.5"})
+    chunks = [Chunk(1.0, "tx", b"x", info=i) for i in ("GET /a · tcp 1.2.3.4:5", "tcp 1.2.3.4:5")]
+    case = testcase.build(c, chunks, base_id=None, anonymised=True)
+    assert [f["info"] for f in case["frames"]] == ["GET /a", ""]
