@@ -43,6 +43,7 @@ export class DeviceProxyApp extends LitElement {
     nav a { display: inline-flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 14px; font-weight: 500; color: var(--muted); text-decoration: none; white-space: nowrap;
       border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s, border-color .15s; }
     nav a:hover { color: var(--text); }
+    nav a:focus-visible { outline-offset: -3px; } /* the row clips what stands outside a tab */
     nav a[aria-current="page"] { color: var(--accent-hover); border-bottom-color: var(--accent); }
     nav a svg { opacity: .85; }
     nav .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--warn-soft); color: var(--warn);

@@ -77,7 +77,7 @@
     "eoSendersNone": "No radio telegram yet.",
     "eoSendersOpen": "Loading …",
     "maint": "Maintenance",
-    "maintSub": "one computer alone",
+    "maintSub": "access for one computer only",
     "maintText": "Only one computer may connect for a while, e.g. for the vendor's service program or a firmware update over RFC2217. All other clients, Home Assistant too, are disconnected and refused. Afterwards, at the latest when the app restarts, everything is as before.",
     "maintHost": "The computer's IP address",
     "maintMinutes": "For",

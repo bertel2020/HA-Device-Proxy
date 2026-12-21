@@ -198,6 +198,9 @@ ${CARDS("table.cards.wide")}  }
   .switch span { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .15s; }
   .switch[aria-checked="true"] span { left: 24px; }
   .switch[disabled] { opacity: .5; cursor: default; }
+  /* the small button behind a client's name, on every page that shows one */
+  button.iconbtn.tap { display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+  button.iconbtn.tap:hover { background: var(--accent-soft); color: var(--accent-hover); }
   button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
     outline: 3px solid var(--focus); outline-offset: 2px; }
   /* a dialog box takes the focus when it opens (tabindex -1); it is not a control, so no ring around the whole box */
@@ -223,5 +226,7 @@ ${CARDS("table.cards.wide")}  }
   @media (max-width: 600px), (pointer: coarse) {
     a:where(:not(.btn, .iconbtn, .act, nav a)), button.chip, button.tap, button.seen { position: relative; }
     a:where(:not(.btn, .iconbtn, .act, nav a))::after, button.chip::after, button.tap::after, button.seen::after { content: ""; position: absolute; inset: -10px 0; }
+    button.iconbtn.tap::after { inset: -9px; }
+    .switch::after { content: ""; position: absolute; inset: -6px 0; }
   }
 `;

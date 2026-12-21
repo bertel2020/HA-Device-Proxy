@@ -198,7 +198,11 @@ export function wholeNumber(e, old) {
 
 /** Where a proxy's device is: the serial device or host:port. */
 /** Items joined sixteen to a line, so hex and ASCII break at the same bytes. */
-export const lines16 = (items, sep) => Array.from({ length: Math.ceil(items.length / 16) }, (_, i) => items.slice(i * 16, i * 16 + 16).join(sep)).join("\n");
+/** Bytes in lines of 16, on a phone of 8: hex and ASCII then fit side by side. */
+export const hexLines = (items, sep) => {
+  const n = matchMedia("(max-width: 600px)").matches ? 8 : 16;
+  return Array.from({ length: Math.ceil(items.length / n) }, (_, i) => items.slice(i * n, i * n + n).join(sep)).join("\n");
+};
 
 /** The badge word of a live line: the direction as seen from the device, or the Modbus request/answer. */
 export const dirLabel = (direction, kind) => (direction === "rx" || direction === "tx" ? t(`${kind === "modbus" || kind === "onewire" ? "dirmb" : "dir"}_${direction}`) : direction.toUpperCase());

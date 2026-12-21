@@ -10,6 +10,20 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
+## Unreleased
+
+### Changed
+
+- **Phone:** the live view shows 8 bytes per line with ASCII beside them, the filters on Connections are one row that scrolls, and the level labels under Events are as narrow as their text.
+- **Touch:** filters, switches and the pencils are larger to tap.
+- **Looks:** Live / History under Events looks like the other switches, the four choices under "Who may connect?" stand two by two, and the maintenance card's short text is clearer.
+
+### Fixed
+
+- **Charts on a connection's page:** the curve now spans the whole card, so it matches the times written below it.
+- **Keyboard:** the focus frame around the sections in the header is no longer cut off.
+- **Rename a client:** the pencil beside a client's name no longer has a grey box around it.
+
 ## 1.18.0 - 2026-12-21
 
 ### New

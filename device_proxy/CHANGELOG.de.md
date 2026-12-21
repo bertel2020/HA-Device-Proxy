@@ -10,6 +10,20 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Geändert
+
+- **Handy:** Die Live-Ansicht zeigt 8 Bytes je Zeile mit ASCII daneben, die Filter unter Verbindungen stehen in einer scrollbaren Zeile, und die Stufen unter Ereignisse sind nur so breit wie ihr Text.
+- **Touch:** Filter, Schalter und Stifte lassen sich leichter antippen.
+- **Aussehen:** „Live / Verlauf und Stabilität“ sieht aus wie die übrigen Umschalter, die vier Möglichkeiten unter „Wer darf sich verbinden?“ stehen zu zweit nebeneinander, und der Kurztext der Wartung ist verständlicher.
+
+### Behoben
+
+- **Diagramme auf der Seite einer Verbindung:** Die Kurve reicht jetzt über die ganze Karte und passt damit zu den Zeiten darunter.
+- **Tastatur:** Der Fokusrahmen um die Bereiche in der Kopfzeile wird nicht mehr abgeschnitten.
+- **Client umbenennen:** Der Stift neben dem Namen hat keinen grauen Kasten mehr.
+
 ## 1.18.0 - 2026-12-21
 
 ### Neu

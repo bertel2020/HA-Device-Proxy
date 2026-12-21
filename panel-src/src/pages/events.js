@@ -13,9 +13,7 @@ export class EventsPage extends Page {
   };
 
   static styles = [...Page.styles, css`
-    .tabs { display: inline-flex; background: var(--line); border-radius: calc(var(--control-radius) + 4px); padding: 4px; }
-    .tabs button { min-height: 40px; padding: 0 18px; border: none; border-radius: var(--control-radius); cursor: pointer; font: inherit; font-weight: 500; background: transparent; color: var(--muted); }
-    .tabs button[aria-selected="true"] { background: var(--surface); color: var(--accent-hover); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+    .head .seg { align-self: auto; }
     .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 20px; }
     .lv { min-height: 40px; padding: 0 14px; border-radius: var(--control-radius); cursor: pointer; font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 500; border: 1px solid var(--input-line); background: var(--surface); color: var(--muted); }
     .lv[aria-pressed="true"].info { background: var(--accent-soft); color: var(--accent-hover); border-color: var(--accent); }
@@ -27,7 +25,7 @@ export class EventsPage extends Page {
     .name { font-weight: 500; color: inherit; text-decoration: none; }
     a.name:hover { text-decoration: underline; }
     .line { display: grid; grid-template-columns: 130px 78px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 16px; border-bottom: 1px solid var(--line-2); }
-    @media (max-width: 600px) { .line { grid-template-columns: auto auto; } .line > :last-child { grid-column: 1 / -1; } }
+    @media (max-width: 600px) { .line { grid-template-columns: auto auto; } .line > :last-child { grid-column: 1 / -1; } .line > .chip { justify-self: start; } }
     .statcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
     .fig { font-size: calc(var(--num-l) * var(--fs, 1)); font-weight: 300; letter-spacing: -.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
     .bars { display: flex; align-items: flex-end; gap: 2px; height: 36px; }
@@ -150,11 +148,11 @@ export class EventsPage extends Page {
 
   render() {
     const live = this.tab === "live";
-    const tabButton = (key, label) => html`<button role="tab" aria-selected=${this.tab === key ? "true" : "false"}
+    const tabButton = (key, label) => html`<button type="button" aria-pressed=${this.tab === key ? "true" : "false"}
       @click=${() => { this.tab = key; if (key === "history") this._loadHistory(); }}>${t(label)}</button>`;
     return html`
       <div class="head"><div><h1>${t("eventsTitle")}</h1><p class="sub">${live ? t("eventsSub") : tn("eventsSubHistory", this.state.settings.history_days, { d: this.state.settings.history_days })}</p></div>
-        <div class="tabs" role="tablist">${tabButton("live", "tabLive")}${tabButton("history", "tabHistory")}</div></div>
+        <div class="seg" role="group" aria-label=${t("eventsTitle")}>${tabButton("live", "tabLive")}${tabButton("history", "tabHistory")}</div></div>
       <div class="filters">
         <label class="fld"><span class="lbl">${t("navConnections")}</span>
           <select class="inp" @change=${(e) => { this.conn = e.target.value; if (this.tab === "history") this._loadHistory(); }}>

@@ -63,6 +63,8 @@ export class SettingsPage extends Page {
     .cl-tile b { font-weight: 500; font-size: calc(15px * var(--fs, 1)); overflow-wrap: anywhere; }
     .cl-sec { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 500; }
     .cl-seg { flex: none; }
+    .choices.quad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 600px) { .choices.quad { grid-template-columns: minmax(0, 1fr); } }
     .cl-seg button { min-height: 30px; padding: 0 12px; }
     .cl-lane { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); align-items: center; gap: 10px; margin-bottom: 6px; }
     .cl-lane > span { font-size: calc(13px * var(--fs, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -743,7 +745,7 @@ export class SettingsPage extends Page {
       <div class="content">
         <section id="net" class="card" aria-labelledby="t-net">
           <div><h2 id="t-net">${t("sNet")}</h2><p class="hint" style="margin-top:4px">${t("sNetSub")}</p></div>
-          <div class="choices" role="radiogroup" aria-labelledby="t-net" @keydown=${radioKeys}>${["local", "apps", "lan", "all"].map((v) => html`<button type="button" class="choice" role="radio"
+          <div class="choices quad" role="radiogroup" aria-labelledby="t-net" @keydown=${radioKeys}>${["local", "apps", "lan", "all"].map((v) => html`<button type="button" class="choice" role="radio"
             aria-checked=${s.settings.listen === v ? "true" : "false"} tabindex=${radioTab(s.settings.listen === v)} @click=${() => this._changeListen(v)}>
             <b style="font-weight:500">${t(`net_${v}`)}${v === "lan" ? html` <span class="chip" style="min-height:20px;padding:0 8px;font-size: max(10.5px, calc(12px * var(--fs, 1)))">${t("netDefault")}</span>` : ""}</b><span class="hint">${v === "lan" ? lanSub : t(`netsub_${v}`)}</span></button>`)}</div>
           ${s.settings.listen === "lan" ? html`<div class="grp" style="gap:12px">

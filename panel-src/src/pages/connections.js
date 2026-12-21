@@ -78,6 +78,17 @@ export class ConnectionsPage extends Page {
     .grip:hover, .grip:focus-visible, .kchip.moving .grip { opacity: 1; color: var(--text); background: var(--line); }
     .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .kchip.moving { opacity: .6; } .kchip.moving .grip { cursor: grabbing; }
+    @media (max-width: 600px), (pointer: coarse) {
+      .filters button { min-height: 42px; border-radius: 22px; }
+      .kchip { border-radius: 22px; }
+      .grip { width: 32px; height: 40px; border-radius: 20px; }
+      .iconbtn { width: 44px; height: 44px; }
+    }
+    /* phones: the filters in one row that scrolls, as the sections of the settings */
+    @media (max-width: 600px) {
+      .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 12px; padding: 4px 16px; }
+      .filters > * { flex: none; }
+    }
   `];
 
   constructor() {

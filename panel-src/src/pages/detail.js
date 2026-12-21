@@ -5,7 +5,7 @@ import { issues, issuesCard, mainOf, meterCards, statusCard } from "../enocean.j
 import { clientsTable as owClients, linkName, oneWireCard, writesCard as owWrites } from "../onewire.js";
 import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, rows as decodeRows, sensorYaml, swapsFor, timingTips, width } from "../modbus.js";
 import { clientName, eventText, has, lang, retriesText, t, tn } from "../i18n.js";
-import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtSerial, fmtTime, icon, jumpTo, lastErrorNote, lines16, proxyTarget, seenButton, toggle, wholeNumber } from "../ui.js";
+import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtSerial, fmtTime, icon, jumpTo, lastErrorNote, hexLines, proxyTarget, seenButton, toggle, wholeNumber } from "../ui.js";
 
 const LIVE_MS = 1000;
 // the proxy's words for frames that are no radio telegram
@@ -60,6 +60,14 @@ export class DetailPage extends Page {
     .live td.fit { width: 1%; }
     .live td.frame { white-space: normal; overflow-wrap: anywhere; }
     .live td.frame .info { display: inline-block; margin-right: 16px; }
+    @media (max-width: 600px) {
+      .live table, .live tbody { display: block; }
+      .live tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; padding: 5px 8px; }
+      .live td { padding: 0; }
+      .live td.fit { width: auto; }
+      .live td.hex { grid-column: 1 / 3; }
+      .live td.frame { grid-column: 1 / -1; }
+    }
     .dir { display: inline-block; min-width: 78px; white-space: nowrap; text-align: center; border-radius: 6px; padding: 0 6px; }
     .rx { background: #1f3a52; color: #9ccbf0; } .tx { background: #4a3a1c; color: #f4c77d; } .mark { background: #2a3038; color: #c5ccd5; }
     ol { list-style: none; margin: 0; padding: 0; }
@@ -699,10 +707,10 @@ export class DetailPage extends Page {
         ${rows.map((ch) => html`<tr>
           <td class="fit" style="color:#8f9ba8">${new Date(ch.ts * 1000).toLocaleTimeString(lang, { hour12: false })}.${String(Math.floor(ch.ts * 1000) % 1000).padStart(3, "0")}</td>
           <td class="fit"><span class="dir ${ch.direction === "rx" ? "rx" : ch.direction === "tx" ? "tx" : "mark"}">${dirLabel(ch.direction, asked ? "modbus" : kind)}</span></td>
-          <td class=${ch.info ? "frame" : ""}>${ch.info ? html`<div class="info" style="color:#9fb3c8">${enocean && sender(ch.info) ? html`<a href="#" style="color:inherit" title=${t("eoOnlySender")}
-            @click=${(e) => { e.preventDefault(); this.search = sender(ch.info); }}>${ch.info}</a>` : eoInfo(infoOf(ch))}</div>` : ""}${ch.direction === "open" || ch.direction === "close" ? ch.text : ch.hex ? (ch.info ? ch.hex : lines16(ch.hex.split(" "), " ")) : html`<div style="white-space:pre-wrap;overflow-wrap:anywhere">${ch.text}</div>`}${enocean ? html`<div style="display:flex;gap:4px;margin-top:2px"><button class="btn btn-g" style="min-height:24px;padding:0 6px;font-size: max(10.5px, calc(12px * var(--fs, 1)));color:#9ccbf0" @click=${() => this._copy(`f${ch.seq}`, ch.hex)}>${this.copied === `f${ch.seq}` ? t("copied") : t("copy")}</button>
+          <td class=${ch.info ? "frame" : "hex"}>${ch.info ? html`<div class="info" style="color:#9fb3c8">${enocean && sender(ch.info) ? html`<a href="#" style="color:inherit" title=${t("eoOnlySender")}
+            @click=${(e) => { e.preventDefault(); this.search = sender(ch.info); }}>${ch.info}</a>` : eoInfo(infoOf(ch))}</div>` : ""}${ch.direction === "open" || ch.direction === "close" ? ch.text : ch.hex ? (ch.info ? ch.hex : hexLines(ch.hex.split(" "), " ")) : html`<div style="white-space:pre-wrap;overflow-wrap:anywhere">${ch.text}</div>`}${enocean ? html`<div style="display:flex;gap:4px;margin-top:2px"><button class="btn btn-g" style="min-height:24px;padding:0 6px;font-size: max(10.5px, calc(12px * var(--fs, 1)));color:#9ccbf0" @click=${() => this._copy(`f${ch.seq}`, ch.hex)}>${this.copied === `f${ch.seq}` ? t("copied") : t("copy")}</button>
             <button class="btn btn-g tap" style="min-height:24px;padding:0 6px;font-size: max(10.5px, calc(12px * var(--fs, 1)));color:#9ccbf0" @click=${() => this._take(ch.hex)}>${t("eoTake")}</button></div>` : ""}</td>
-          ${!ch.info && !enocean && kind !== "tcp" && this.ascii && ch.hex ? html`<td style="color:#9fb3c8">${lines16(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}
+          ${!ch.info && !enocean && kind !== "tcp" && this.ascii && ch.hex ? html`<td style="color:#9fb3c8">${hexLines(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}
         </tr>`)}</tbody></table></div>` : html`<div class="well hint" style="font-size: calc(14px * var(--fs, 1))">${t(enocean ? (all.length ? "eoNoMatch" : "liveEmptyEo") : modbus ? "liveEmptyMb" : onewire ? "liveEmptyOw" : "liveEmpty")}</div>`}
     </section>`;
   }
@@ -792,9 +800,9 @@ export class DetailPage extends Page {
     const max = Math.max(...values, 1);
     const step = 300 / (values.length - 1);
     const points = values.map((v, i) => `${(i * step).toFixed(1)},${(66 - (v / max) * 56).toFixed(1)}`);
-    return html`<svg viewBox="0 0 300 70" width="100%" height="70" role="img" aria-label=${label}>
+    return html`<svg viewBox="0 0 300 70" preserveAspectRatio="none" width="100%" height="70" role="img" aria-label=${label}>
       ${svg`<path d="M0,70 L${points.join(" L")} L300,70 Z" fill="var(--accent-soft)"></path>
-      <path d="M${points.join(" L")}" fill="none" stroke="var(--accent)" stroke-width="2"></path>`}</svg>`;
+      <path d="M${points.join(" L")}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"></path>`}</svg>`;
   }
 
   /** In the head: the fallback of this gateway, or whose fallback it is. */

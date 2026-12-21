@@ -2,7 +2,7 @@ import { css, html } from "lit";
 import { api, saveConnection, toConnection, url } from "../api.js";
 import { Page } from "../app.js";
 import { lang, t, tn } from "../i18n.js";
-import { confirmDialog, dirLabel, fmtBytes, fmtTime, icon, lines16, navigate, toggle } from "../ui.js";
+import { confirmDialog, dirLabel, fmtBytes, fmtTime, icon, hexLines, navigate, toggle } from "../ui.js";
 
 const MODES = ["off", "rx", "tx", "both"];
 const KEEP = 400;
@@ -59,6 +59,10 @@ export class TracePage extends Page {
       .view table.frames td.info { white-space: normal; overflow-wrap: anywhere; }
       .view table.frames td.hex, .view table.frames td.asc, .view table.frames td.long { grid-column: 1 / -1; min-width: 0; }
       .view table.frames .dir { min-width: 0; }
+      .view table:not(.frames), .view table:not(.frames) tbody { display: block; }
+      .view table:not(.frames) tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; padding: 5px 8px; }
+      .view table:not(.frames) td { padding: 0; width: auto; }
+      .view table:not(.frames) td.hex { grid-column: 1 / 3; }
     }
   `];
 
@@ -173,7 +177,7 @@ export class TracePage extends Page {
     const name = (id) => s.connections.find((c) => c.id === id)?.name;
     return html`
       <div class="head"><div><h1>${t("traceTitle")}</h1><p class="sub">${t("traceSub")}</p></div></div>
-      <label class="fld picker"><span class="lbl">${t("navConnections")}</span>
+      <label class="fld picker"><span class="lbl">${t("connTh")}</span>
         <select class="inp" @change=${(e) => navigate(`#/trace/${e.target.value}`)}>
           ${s.connections.map((c) => html`<option value=${c.id} .selected=${c.id === this.selected}>${c.trace === "off" ? c.name : `● ${c.name} · ${t("recording", { m: this._label(c, c.trace) })}`}</option>`)}</select></label>
       <div class="cols">
@@ -195,7 +199,7 @@ export class TracePage extends Page {
             ${rows.length ? html`<div class="code view" style="border-radius:0"><table class=${rows.some((ch) => ch.info) ? "frames" : ""}><tbody>${rows.slice().reverse().map((ch) => html`<tr>
               <td class="fit" style="color:#8f9ba8">${this._time(ch.ts)}</td>
               <td class="fit"><span class="dir ${ch.direction === "rx" ? "rx" : ch.direction === "tx" ? "tx" : "mark"}">${dirLabel(ch.direction, current && current.kind)}</span></td>
-              ${ch.info ? html`<td class="fit info ${ch.info.length > 21 ? "long" : ""}" style="color:#9fb3c8">${ch.info}</td>` : ""}<td class="hex ${ch.info ? "frame" : ""}">${ch.hex ? (ch.info ? ch.hex : lines16(ch.hex.split(" "), " ")) : current && current.kind === "tcp" ? html`<div style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:24ch">${ch.text}</div>` : ch.text}</td>${!ch.info && this.ascii && ch.hex && current?.kind !== "tcp" ? html`<td class="asc" style="color:#9fb3c8">${lines16(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}</tr>`)}</tbody></table></div>`
+              ${ch.info ? html`<td class="fit info ${ch.info.length > 21 ? "long" : ""}" style="color:#9fb3c8">${ch.info}</td>` : ""}<td class="hex ${ch.info ? "frame" : ""}">${ch.hex ? (ch.info ? ch.hex : hexLines(ch.hex.split(" "), " ")) : current && current.kind === "tcp" ? html`<div style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:24ch">${ch.text}</div>` : ch.text}</td>${!ch.info && this.ascii && ch.hex && current?.kind !== "tcp" ? html`<td class="asc" style="color:#9fb3c8">${hexLines(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}</tr>`)}</tbody></table></div>`
               : html`<p class="hint" style="padding:32px 20px;text-align:center;font-size: calc(14px * var(--fs, 1))">${t(current && current.kind === "modbus" ? "liveEmptyMb" : current && current.kind === "enocean" ? "liveEmptyEo" : current && current.kind === "onewire" ? "liveEmptyOw" : "liveEmpty")}</p>`}
           </section>
           ${current ? this._incidents(current, locked) : ""}

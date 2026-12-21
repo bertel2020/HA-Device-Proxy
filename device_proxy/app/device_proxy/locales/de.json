@@ -77,7 +77,7 @@
     "eoSendersNone": "Noch kein Funktelegramm.",
     "eoSendersOpen": "Lädt …",
     "maint": "Wartung",
-    "maintSub": "ein Rechner allein",
+    "maintSub": "Zugriff nur für einen Rechner",
     "maintText": "Nur ein Rechner darf sich für eine Weile verbinden, etwa für ein Service-Programm des Herstellers oder ein Firmware-Update über RFC2217. Alle anderen Clients, auch Home Assistant, werden getrennt und abgewiesen. Danach, spätestens bei einem Neustart der App, geht alles wieder wie vorher.",
     "maintHost": "IP-Adresse des Rechners",
     "maintMinutes": "Für",
