@@ -811,6 +811,22 @@ eine andere Datei wählen, am besten von einem Tag, an dem alles lief. Vergliche
 mehr gestellte Anfragen, langsamere Antworten (mehr als doppelt so lang und mindestens 20 ms
 mehr) und andere Werte, mit Adresse, altem und neuem Wert.
 
+### Wenn ein Gerät langsam schlechter wird
+
+Für jede Modbus-Verbindung merkt sich die App Stunde für Stunde, wie lange die Antworten dauern
+und wie viele Anfragen keine gute Antwort bekommen. Alle 5 Minuten hält sie die letzten 24
+Stunden gegen die zwei Wochen davor und meldet, wenn die Antworten mehr als doppelt so lang
+dauern (und mindestens 20 ms länger) oder der Anteil der Ausfälle um mehr als 5 Prozentpunkte
+höher ist. Oft stecken ein Kabel, ein Netzteil oder ein neuer Client dahinter.
+
+- Gemeldet wird als Ereignis und als Benachrichtigung (abschaltbar unter Einstellungen →
+  Benachrichtigungen: „Gerät wird langsamer oder fällt öfter aus“).
+- Es braucht Anfragen an mindestens 3 Tagen davor. Nach einem Update dauert es also ein paar
+  Tage, bis die App etwas sagen kann.
+- Bleibt es dauerhaft langsam, wird das nach zwei Wochen zum neuen Normalzustand.
+- Ein Gerät, das nicht erreichbar ist, zählt nicht mit; das meldet die App als Ausfall. Auf
+  Verbindungen, die nur mithören, wird nicht geachtet.
+
 ## Werkzeuge für Zähler
 
 In den Details einer Verbindung:

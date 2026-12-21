@@ -881,6 +881,7 @@
     "notifyNone": "Nicht aufs Handy",
     "notifyResolved": "Auf dem Handy auch melden, wenn es wieder in Ordnung ist",
     "notifyStuck": "Ein Client liest nicht mehr",
+    "notifyDegraded": "Gerät wird langsamer oder fällt öfter aus",
     "notifyLine": "Leitungsfehler steigen",
     "notifySer2net": "ser2net startet immer wieder neu",
     "notifyLanguage": "Sprache der Meldungen und Entitätsnamen",
@@ -1810,6 +1811,9 @@
     "capture_started": "Aufzeichnung in {file}",
     "capture_locked": "Aufzeichnung in {file}, nur {peer} darf senden",
     "capture_stopped": "Aufzeichnung beendet: {file}, {frames} Telegramme",
+    "response_slower": "Antworten langsamer als sonst: {ms} ms, sonst {usual} ms",
+    "response_failing": "Mehr Anfragen ohne gute Antwort als sonst: {share} %, sonst {usual} %",
+    "response_normal": "Antworten wieder wie gewohnt",
     "replay_started": "{file} wird auf Port {port} als Gerät abgespielt",
     "replay_stopped": "Abspielen von {file} beendet: {requests} Anfragen, {unknown} nicht aufgezeichnet",
     "enocean_failover": "Läuft über Ersatz {fallback} ({reason}), {unanswered} Befehle unbeantwortet",
@@ -1896,6 +1900,7 @@
     "notify_service": "notify-Dienst",
     "notify_resolved": "Behoben melden",
     "notify_stuck": "Client liest nicht mehr",
+    "notify_degraded": "Gerät schlechter als sonst",
     "notify_line_errors": "Leitungsfehler",
     "notify_ser2net": "ser2net-Neustarts",
     "notify_language": "Sprache der Meldungen",
@@ -2096,6 +2101,8 @@
       "Device Proxy: {name} – Client liest nicht",
       "{address} liest nicht mehr; alle Clients dieser Verbindung werden gebremst."
     ],
+    "slower": ["Device Proxy: {name} – langsamer als sonst", "Antworten dauern {ms} ms, sonst {usual} ms (letzte 24 Stunden). Kabel, Netzteil und neue Clients prüfen."],
+    "failing": ["Device Proxy: {name} – mehr Ausfälle als sonst", "{share} % der Anfragen ohne gute Antwort, sonst {usual} % (letzte 24 Stunden)."],
     "line_errors": [
       "Device Proxy: {name} – Leitungsfehler",
       "Die Leitungsfehler steigen ({count} seit Start) – Baudrate oder Format prüfen."

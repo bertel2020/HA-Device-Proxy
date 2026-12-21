@@ -14,6 +14,7 @@
 
 ### Neu
 
+- **Schleichende Verschlechterung melden:** Die App meldet, wenn ein Modbus-Gerät in den letzten 24 Stunden deutlich langsamer antwortet oder öfter ausfällt als in den zwei Wochen davor.
 - **Aufzeichnungen vergleichen:** Zeigt, was in einer Modbus-Aufzeichnung anders ist als in einer anderen: fehlende Antworten, Exceptions, neue Anfragen, langsamere Antworten und geänderte Werte.
 - **Aufzeichnung als Gerät abspielen:** Eine Modbus-Aufzeichnung antwortet auf einem eigenen Port wie das Gerät, auf Wunsch mit seinen Antwortzeiten und Aussetzern. Ans echte Gerät geht nichts.
 - **Mitschnitt bei Fehlern:** Je Verbindung auf der Seite Mitschnitt einschaltbar: Die App sichert, was vor und nach einem Fehler darüberging (Gerät fehlt oder nicht erreichbar, Modbus ohne Antwort, Leitungsfehler, keine Daten und mehr), oder von Hand mit „Jetzt sichern“. Kein Client wird getrennt.

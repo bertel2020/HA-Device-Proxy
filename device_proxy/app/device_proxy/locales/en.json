@@ -881,6 +881,7 @@
     "notifyNone": "Not to the phone",
     "notifyResolved": "Also tell the phone when it is OK again",
     "notifyStuck": "A client stops reading",
+    "notifyDegraded": "A device gets slower or fails more often",
     "notifyLine": "Line errors rise",
     "notifySer2net": "ser2net keeps restarting",
     "notifyLanguage": "Language of notifications and entity names",
@@ -1812,6 +1813,7 @@
     "notify_service": "notify service",
     "notify_resolved": "Report when over",
     "notify_stuck": "Client stops reading",
+    "notify_degraded": "Device worse than usual",
     "notify_line_errors": "Line errors",
     "notify_ser2net": "ser2net restarts",
     "notify_language": "Language of messages",
@@ -1862,6 +1864,8 @@
       "Device Proxy: {name} – client does not read",
       "{address} stopped reading; all clients of this connection are slowed down."
     ],
+    "slower": ["Device Proxy: {name} – slower than usual", "Answers take {ms} ms, usually {usual} ms (last 24 hours). Check cable, power supply and new clients."],
+    "failing": ["Device Proxy: {name} – more failures than usual", "{share} % of the requests got no good answer, usually {usual} % (last 24 hours)."],
     "line_errors": [
       "Device Proxy: {name} – line errors",
       "Line errors are rising ({count} since start) – check baud rate and format."

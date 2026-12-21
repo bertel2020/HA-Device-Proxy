@@ -14,6 +14,7 @@
 
 ### New
 
+- **Slow decline reported:** the app says when a Modbus device has answered markedly slower or failed more often in the last 24 hours than in the two weeks before.
 - **Compare recordings:** shows what is different in one Modbus recording compared with another: missing answers, exceptions, new requests, slower answers and changed values.
 - **Play back a recording as a device:** a Modbus recording answers as the device on a port of its own, with its answer times and gaps if you like. Nothing reaches the real device.
 - **Capture on faults:** switched on per connection on the Trace page, the app saves what went over it before and after a fault (device missing or not reachable, Modbus without answer, line errors, no data and more), or by hand with "Save now". No client is disconnected.

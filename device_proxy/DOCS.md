@@ -762,6 +762,22 @@ compared, the weightiest first: missing answers, new exceptions, requests that a
 longer made, slower answers (more than twice as long and at least 20 ms more) and other values,
 with address, old and new value.
 
+### When a device slowly gets worse
+
+For each Modbus connection the app remembers, hour by hour, how long the answers take and how
+many requests get no good answer. Every 5 minutes it holds the last 24 hours against the two
+weeks before them and reports when answers take more than twice as long (and at least 20 ms
+longer) or the share of failures is more than 5 percentage points higher. A cable, a power
+supply or a new client is often behind it.
+
+- Reported as an event and as a notification (switch off under Settings → Notifications:
+  "A device gets slower or fails more often").
+- It takes requests on at least 3 days before, so after an update a few days pass before the
+  app can say anything.
+- If it stays slow, that becomes the new normal after two weeks.
+- A device that is not reachable does not count; the app reports that as an outage. Connections
+  that only listen are not watched.
+
 ## Tools for smart meters
 
 On a connection's details:

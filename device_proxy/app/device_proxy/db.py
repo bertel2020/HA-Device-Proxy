@@ -57,6 +57,14 @@ CREATE TABLE IF NOT EXISTS client_sessions (
     updated REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS client_sessions_host ON client_sessions (host, start);
+CREATE TABLE IF NOT EXISTS response_hours (
+    connection TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    answered INTEGER NOT NULL,
+    seconds REAL NOT NULL,
+    failed INTEGER NOT NULL,
+    PRIMARY KEY (connection, hour)
+);
 """
 
 

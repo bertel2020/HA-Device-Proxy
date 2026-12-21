@@ -773,6 +773,7 @@ class Settings:
     notify_resolved: bool = False  # also tell the notify service when it is over
     notify_stuck: bool = True
     notify_line_errors: bool = False
+    notify_degraded: bool = True  # a device answers slower or worse than usual
     notify_ser2net: bool = True
     notify_language: str = "de"
     no_client_minutes: int = 2

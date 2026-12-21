@@ -12,7 +12,7 @@ const HISTORY_REFRESH = 30000; // ms, while a computer is open
 const NUMBERS = ["history_days", "trace_file_mb", "trace_keep", "debounce_count", "debounce_minutes"];
 // the settings saved with a section's button; the others take effect when chosen
 const ROWS = {
-  notify: ["notify_grace", "no_client_minutes", "notify_service", "notify_language", "notify_dismiss", "notify_resolved", "notify_stuck", "notify_line_errors", "notify_ser2net"],
+  notify: ["notify_grace", "no_client_minutes", "notify_service", "notify_language", "notify_dismiss", "notify_resolved", "notify_stuck", "notify_line_errors", "notify_degraded", "notify_ser2net"],
   mqtt: ["mqtt_enabled", "mqtt_prefix", "mqtt_base", "mqtt_interval", "mqtt_host", "mqtt_port", "mqtt_user", "mqtt_password", "mqtt_tls"],
   enocean: ["enocean_discovery", "enocean_status_port"],
   app: ["log_level", ...NUMBERS],
@@ -31,7 +31,7 @@ function lineDiff(before, after) {
 // the defaults of the settings shown as rows, as in Settings (model.py); a value that differs is marked
 // (test_web.py checks that they match)
 export const SETTING_DEFAULTS = {
-  notify_new_clients: true, notify_stuck: true, notify_line_errors: false, notify_ser2net: true, notify_grace: 30, no_client_minutes: 2,
+  notify_new_clients: true, notify_stuck: true, notify_line_errors: false, notify_degraded: true, notify_ser2net: true, notify_grace: 30, no_client_minutes: 2,
   notify_dismiss: true, notify_resolved: false, mqtt_enabled: true, mqtt_tls: false, mqtt_interval: 10, enocean_discovery: true,
   enocean_status_port: 9199, history_days: 30, trace_file_mb: 5, trace_keep: 3,
 };
@@ -804,7 +804,7 @@ export class SettingsPage extends Page {
           <div><h2 id="t-notify">${t("sNotify")}</h2><p class="hint" style="margin-top:4px">${t("sNotifySub")}</p></div>
           <div class="grp">
             <h3>${t("nWhat")}</h3>
-            <div class="rows">${[["notify_stuck", "notifyStuck"], ["notify_line_errors", "notifyLine"], ["notify_ser2net", "notifySer2net"]].map(([k, l]) => this._switch(k, t(l)))}</div>
+            <div class="rows">${[["notify_stuck", "notifyStuck"], ["notify_line_errors", "notifyLine"], ["notify_degraded", "notifyDegraded"], ["notify_ser2net", "notifySer2net"]].map(([k, l]) => this._switch(k, t(l)))}</div>
             <div class="pills">${[["notify_missing", "nMissing"], ["notify_no_client", "nNoClient"], ["silence_minutes", "nNoData"]].map(([k, l]) => {
               const n = conns.filter((c) => c[k]).length;
               return html`<span class="chip ${n ? "ok" : ""}">${t(l)} · ${t("nOf", { n, m: conns.length })}</span>`;

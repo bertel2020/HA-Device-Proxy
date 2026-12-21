@@ -112,12 +112,14 @@ from .trace import (
     recording_stem,
     write_incident,
 )
+from .trend import Counters, Trend, Verdict
 
 _LOGGER = logging.getLogger(__name__)
 
 DEVICE_POLL = 2  # seconds between device checks
 STATUS_POLL = 5  # seconds between status reads from ser2net
 HOUSEKEEPING = 6 * 3600  # seconds between history clean-ups
+TREND_POLL = 300  # seconds between looks at how the devices answer
 REFUSED_REASONS = {
     "client_refused": "full",
     "client_refused_network": "network",
@@ -266,6 +268,8 @@ class Controller:
         self.captures.on_full = self._capture_full
         self.captures.on_failed = self._capture_failed
         self.replay: Replay | None = None
+        self.trend = Trend(events.db)
+        self.degraded: dict[str, Verdict] = {}  # connection id → what is worse than usual
         self._mqtt_task: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
         self.last_change: dict[str, object] | None = None  # see apply()
@@ -385,6 +389,7 @@ class Controller:
                 self._loop(stop, STATUS_POLL, self._sessions_tick),
                 self._loop(stop, HOUSEKEEPING, self._housekeeping),
                 self._loop(stop, STATUS_POLL, self._report_problems),
+                self._loop(stop, TREND_POLL, self._trend_tick),
             )
         finally:
             # also when one of them failed: the others and MQTT end too, and the app exits
@@ -1161,6 +1166,41 @@ class Controller:
             return []
         return list(self.trace.live.get(c.alias, ()))[-limit:]
 
+    # devices that slowly get worse
+
+    async def _trend_tick(self) -> None:
+        self.watch_trend(time.time())
+
+    def watch_trend(self, now: float) -> None:
+        self.trend.prune(now)
+        for c in self.config.proxied:
+            proxy = self.proxies.get(c.id)
+            if not isinstance(proxy, ModbusProxy) or c.link == "rtu_listen":
+                continue  # listening asks nothing: no answer times of its own
+            stats = proxy.stats
+            counted = Counters(stats.timed, stats.time_sum, stats.timeouts + stats.errors)
+            away = proxy.reachable is False
+            self.trend.sample(c.id, stats, counted, now, keep=not away)
+            was = self.degraded.get(c.id, Verdict())
+            verdict = None if away else self.trend.judge(c.id, now, was)
+            if verdict is None:
+                continue  # too little to tell: what was said stays
+            self.degraded[c.id] = verdict
+            self._say_trend(c, was, verdict)
+
+    def _say_trend(self, c: Connection, was: Verdict, now: Verdict) -> None:
+        def say(level: str, kind: str, **params: object) -> None:
+            self.events.emit(level, kind, connection=c.id, name=c.name, **params)
+
+        if now.slower and not was.slower:
+            ms, usual = now.slower
+            say("warning", "response_slower", ms=round(ms), usual=round(usual))
+        if now.failing and not was.failing:
+            share, usual = now.failing
+            say("warning", "response_failing", share=round(share * 100), usual=round(usual * 100))
+        if (was.slower or was.failing) and not (now.slower or now.failing):
+            say("info", "response_normal")
+
     # status and stuck clients
 
     async def read_status(self) -> None:
@@ -1286,6 +1326,25 @@ class Controller:
             proxy = self.proxies.get(c.id)
             if proxy is None:
                 continue
+            worse = self.degraded.get(c.id)
+            if settings.notify_degraded and worse and worse.slower:
+                ms, usual = worse.slower
+                add(
+                    f"device_proxy_{c.id}_slower",
+                    "slower",
+                    name=c.name,
+                    ms=round(ms),
+                    usual=round(usual),
+                )
+            if settings.notify_degraded and worse and worse.failing:
+                share, usual = worse.failing
+                add(
+                    f"device_proxy_{c.id}_failing",
+                    "failing",
+                    name=c.name,
+                    share=round(share * 100),
+                    usual=round(usual * 100),
+                )
             missing = c.uses_device and self.present.get(c.id) is False
             if c.notify_missing and (since := self._lasting(c.id, "missing", missing, now)):
                 add(

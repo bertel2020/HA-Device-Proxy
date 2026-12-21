@@ -749,6 +749,8 @@ class Stats:
     time_avg: float = 0.0  # seconds, moving average
     time_max: float = 0.0
     queue_max: int = 0
+    time_sum: float = 0.0  # seconds of all answers added up, with their number
+    timed: int = 0
     last_answer: float = 0.0
     last_error: str = ""
     last_error_at: float = 0.0
@@ -1374,6 +1376,8 @@ class ModbusProxy:
                     elapsed if not stats.time_avg else stats.time_avg * 0.9 + elapsed * 0.1
                 )
                 stats.time_max = max(stats.time_max, elapsed)
+                stats.time_sum += elapsed
+                stats.timed += 1
             if counted:
                 stats.answered += 1
                 client.time_avg = _moving(client.time_avg, elapsed)
