@@ -264,7 +264,7 @@ class IncidentBuffer:
         self._running: Incident | None = None
         self._after_bytes = 0
         self._until = 0.0
-        self._started: dict[str, float] = {}  # kind → when it last started an incident
+        self._seen: dict[str, float] = {}  # kind → when it last came up
 
     @property
     def capturing(self) -> bool:
@@ -289,21 +289,22 @@ class IncidentBuffer:
             self._pre_bytes -= _cost(self._pre.popleft())
 
     def trigger(self, kind: str, *, lead: list[Chunk] | None = None, force: bool = False) -> bool:
-        """False when nothing came of it: this kind started an incident a short while ago.
+        """False when nothing came of it: this kind came up a short while ago.
 
-        While a capture runs, every trigger is noted in it and makes it run on.
+        The lockout counts from the last time, not from the last capture: a fault that goes
+        on (a device that stays silent) gives one file, not one every few minutes that pushes
+        the others out. While a capture runs, every trigger is noted in it and makes it run on.
         force: asked for by hand, no lockout.
         lead: what to start with instead of the last seconds, e.g. the last frames heard
         before a long silence (as many of the newest as fit the size limit)."""
         now = self.clock()
+        last, self._seen[kind] = self._seen.get(kind), now
         if self._running is None:
-            last = self._started.get(kind)
             if not force and last is not None and now - last < self.lockout:
                 return False
             self._trim()
             self._running = Incident([], list(self._pre) if lead is None else self._newest(lead))
             self._after_bytes = 0
-            self._started[kind] = now
         if len(self._running.triggers) < TRIGGERS_NOTED:
             self._running.triggers.append((now, kind))
         first = self._running.triggers[0][0]
@@ -389,6 +390,8 @@ class TraceHub:
         self.fed: dict[str, list[Chunk]] = {}  # from the Modbus proxy, until the next poll
         self._not_recorded: set[str] = set()  # recordings that failed (the thread's own)
         self._switched_off: set[str] = set()  # the next recording begins a file (the thread's own)
+        # incident file → (mtime, trigger): files() runs with every status request
+        self._triggers: dict[str, tuple[float, str]] = {}
 
     def prepare(self) -> None:
         self.shm_dir.mkdir(parents=True, exist_ok=True)
@@ -479,6 +482,11 @@ class TraceHub:
                     "modified": stat.st_mtime,
                 }
                 if INCIDENT_NAME.search(p.name):
-                    entry["trigger"] = _incident_trigger(p)
+                    known = self._triggers.get(p.name)
+                    if known is None or known[0] != stat.st_mtime:
+                        known = self._triggers[p.name] = (stat.st_mtime, _incident_trigger(p))
+                    entry["trigger"] = known[1]
                 found.append(entry)
+        for name in self._triggers.keys() - {str(e["name"]) for e in found}:
+            del self._triggers[name]
         return found

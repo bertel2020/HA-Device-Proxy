@@ -459,7 +459,7 @@
     "extraHint": "One per line: name: value",
     "traceMode": "Record trace",
     "incTitle": "Capture on faults",
-    "incSub": "Saves by itself what went over the connection before and after a fault. Disconnects no client.",
+    "incSub": "Saves by itself what went over the connection before and after a fault. Disconnects no client. Before and after hold 256 KB each at most.",
     "incPre": "Before (seconds)",
     "incPost": "After (seconds)",
     "incTriggers": "Triggers",

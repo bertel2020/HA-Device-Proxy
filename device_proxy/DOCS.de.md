@@ -701,7 +701,9 @@ Strom trennen, z. B. eine schaltbare Steckdose am USB-Hub. Er wird unter **Strom
 Formular der Verbindung eingetragen (bei jeder Art von Verbindung). Neben **Neu starten**
 erscheint dann der Knopf **Stromzyklus**: Das Gerät wird geschlossen, der Schalter geht für
 5 Sekunden aus und wieder an, und das Gerät wird wieder geöffnet. Sind automatische Neustarts
-eingestellt, folgt nach den drei erfolglosen Neustarts einmal der Stromzyklus. Wähle einen
+eingestellt, folgt nach den drei erfolglosen Neustarts einmal der Stromzyklus. Fehlt das Gerät
+so lange, wie die Minuten ohne Daten betragen, wird ebenfalls einmal der Strom geschaltet, denn
+ein Neustart hilft da nicht. Wähle einen
 Schalter, an dem nichts anderes hängt, und niemals den, der Home Assistant selbst versorgt.
 
 Beides gibt es auch als Buttons in Home Assistant (siehe unten).
@@ -717,6 +719,18 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
   `/addon_configs/<…>_device_proxy/trace/<name>-<Startdatum>.log`, je Einschalten und bei Erreichen
   der Größe eine neue Datei, die ältesten über dem Limit werden gelöscht (**Einstellungen →
   Protokolle und Aufbewahrung**).
+- **Mitschnitt bei Fehlern** (auf der Seite **Mitschnitt**, je Verbindung, anfangs aus): Die App
+  hält die letzten 30 Sekunden vor und sichert sie mit den 10 Sekunden danach, wenn etwas
+  schiefgeht: Gerät fehlt oder ist nicht erreichbar, eine Modbus-Anfrage bekommt keine oder eine
+  fehlerhafte Antwort, Leitungsfehler, keine Daten für die Minuten bei „Warnen, wenn keine
+  Daten“, Neustart von ser2net oder des Proxys und weitere, die du auswählst. **Jetzt sichern**
+  macht es von Hand. Kein Client wird getrennt. Die Datei (`<name>-incident-<Datum>.log`, in der
+  Liste bei den Aufzeichnungen) enthält die Frames und dazwischen die Ereignisse der App. Vorlauf
+  und Nachlauf fassen je höchstens 256 KB, auf einer sehr vollen Leitung reicht die Datei also
+  weniger weit zurück als eingestellt. Ein Fehler derselben Art beginnt erst wieder eine neue
+  Datei, wenn er 5 Minuten lang nicht aufgetreten ist, ein dauerhaft stummes Gerät ergibt so
+  eine Datei; je Verbindung bleiben höchstens 20. Wie Aufzeichnungen enthalten sie die Daten und
+  die Adressen der Clients und sind nicht in den Backups von Home Assistant.
 - **Leitungsfehler** (Frame, Parität, Überlauf, Break) kommen vom Treiber des Adapters, solange
   das Gerät offen ist. Steigende Zahlen bedeuten meist eine falsche Baudrate oder ein falsches
   Format. Nicht jeder Treiber zählt sie. Ist die Ursache behoben, lässt „Gesehen“ sie auf der

@@ -661,7 +661,8 @@ cut the power, e.g. a switchable socket on the USB hub. Enter it under **Power**
 connection's form (for every kind of connection). A button **Power cycle** then appears next to
 **Restart**: the device is closed, the switch goes off for 5 seconds and on again, and the
 device is opened again. With automatic restarts set up, one power cycle follows the three
-restarts that did not help. Choose a switch that nothing else depends on, and never the one that
+restarts that did not help. A device that stays missing as long as the minutes without data
+gets its power cycled once too, since restarts cannot help there. Choose a switch that nothing else depends on, and never the one that
 feeds Home Assistant itself.
 
 Both are also buttons in Home Assistant (see below).
@@ -683,8 +684,10 @@ Both are also buttons in Home Assistant (see below).
   errors, no data for the minutes set under "Warn when no data for", a restart of ser2net or
   the proxy, and others you choose. **Save now** does it by hand. No client is disconnected.
   The file (`<name>-incident-<date>.log`, listed with the recordings) holds the frames and the
-  app's events between them. Another fault of the same kind starts a new file after 5 minutes at
-  the earliest; at most 20 are kept per connection. Like recordings they contain the data and
+  app's events between them. Before and after hold 256 KB each at most, so on a very busy line
+  the file reaches back less far than set. A fault of the same kind starts a new file only once it
+  has not come up for 5 minutes, so a device that stays silent gives one file; at most 20 are
+  kept per connection. Like recordings they contain the data and
   the clients' addresses, and they are not in Home Assistant's backups.
 - **Line errors** (frame, parity, overrun, break) come from the adapter's driver while the
   device is open. Rising numbers usually mean a wrong baud rate or format. Not every driver

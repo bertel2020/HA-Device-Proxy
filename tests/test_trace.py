@@ -266,7 +266,19 @@ def test_the_same_kind_is_locked_out_for_a_while() -> None:
     assert buffer.trigger("line_errors")  # another kind has its own
     assert buffer.take(now_over=True) is not None
     now[0] = 1300
+    assert not buffer.trigger("modbus_down")  # 200 s after it last came up
+    now[0] = 1600
     assert buffer.trigger("modbus_down")
+
+
+def test_a_fault_that_goes_on_gives_one_incident() -> None:
+    buffer, now = _buffer(lockout=300)
+    captures = 0
+    for step in range(360):  # an hour of one timeout every 10 s
+        now[0] = 1000 + step * 10
+        buffer.trigger("modbus_timeout")
+        captures += buffer.take() is not None
+    assert captures == 1
 
 
 def test_incident_files_are_written_cleaned_up_and_kept_apart(tmp_path: Path) -> None:

@@ -459,7 +459,7 @@
     "extraHint": "Eine pro Zeile: name: wert",
     "traceMode": "Mitschnitt aufzeichnen",
     "incTitle": "Mitschnitt bei Fehlern",
-    "incSub": "Sichert von selbst, was vor und nach einem Fehler über die Verbindung ging. Trennt keinen Client.",
+    "incSub": "Sichert von selbst, was vor und nach einem Fehler über die Verbindung ging. Trennt keinen Client. Vorlauf und Nachlauf fassen je höchstens 256 KB.",
     "incPre": "Vorlauf (Sekunden)",
     "incPost": "Nachlauf (Sekunden)",
     "incTriggers": "Auslöser",
