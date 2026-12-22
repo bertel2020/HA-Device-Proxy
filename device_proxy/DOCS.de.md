@@ -30,12 +30,13 @@ Reiter „Dokumentation“ der App die englische Fassung an.
 ## Erste Schritte
 
 1. Die App installieren und starten; **Device Proxy** in der Seitenleiste öffnen.
-2. Entweder die vorhandene Konfiguration **importieren** (**Einstellungen → Sichern und
-   Übertragen → Importieren**: ser2net-4-`ser2net.yaml`, ser2net-3-`ser2net.conf` oder die
-   Optionen von ha-modbusproxy), oder **eine Verbindung hinzufügen**: serielles Gerät oder
-   Modbus-Gerät wählen; bei einem seriellen Gerät eine Vorlage (Zähler SML oder D0, Z-Wave- oder Zigbee-Stick,
-   allgemein), das Gerät aus der Liste und einen TCP-Port; bei einem Modbus-Gerät seine Adresse
-   (oder den RS485-Adapter) und den Port für die Clients.
+2. Entweder die vorhandene Konfiguration **importieren** (auf der Seite **Verbindungen** oder
+   beim Hinzufügen: ser2net-4-`ser2net.yaml`, ser2net-3-`ser2net.conf` oder die Optionen von
+   ha-modbusproxy), oder **eine Verbindung hinzufügen**, in drei Schritten: ein gefundenes Gerät
+   oder die Art wählen; die nötigen Angaben prüfen (Vorlage, Name, Gerät oder Adresse, Port, wer
+   sich verbinden darf; alles Weitere steht auf Standard und lässt sich je Bereich öffnen); **Anlegen
+   und starten**. Der dritte Schritt zeigt die Adresse zum Eintragen und wartet auf den ersten
+   Client.
 3. Die Clients auf die Adresse einstellen, die die Verbindung zeigt (**Übersicht → Adressen**):
 
 | Client | Adresse |
@@ -89,17 +90,15 @@ Art (an einem anderen USB-Port, in der VM unter einer anderen Nummer), sagen das
 die Seite der Verbindung, mit einem Button zum Übernehmen; bei mehreren solchen Adaptern wählst
 du den richtigen. Ein Adapter mit Seriennummer wird nur angeboten, wenn die Seriennummer passt.
 
-**Erweitert** enthält die Optionen von ser2net, alle optional: Flusskontrolle (RTS/CTS,
+Die Optionen von ser2net stehen in den Bereichen **Serielle Schnittstelle**, **Umgang mit Clients** und **Weitere Optionen**, alle optional: Flusskontrolle (RTS/CTS,
 XON/XOFF), Modemleitungen (`local`), DTR/RTS beim Öffnen, RS485, Timeout, Wiederholzeit,
 erlaubte Clients (`remaddr`), Banner, Texte beim Öffnen und Schließen, `nodelay`, eine
-Bind-Adresse, FTDI-Latenz und weitere ser2net-Optionen als Zeilen `name: wert`. Das Formular
-zeigt beim Tippen den entstehenden Teil der `ser2net.yaml`.
+Bind-Adresse, FTDI-Latenz und weitere ser2net-Optionen als Zeilen `name: wert`. Unter **Vorschau** steht der entstehende Teil der `ser2net.yaml`.
 
 Solche Einstellungen sind im ganzen Editor und auf der Einstellungsseite Zeilen: links Name und
 Erklärung, rechts ein schmales Feld mit Einheit oder ein Schalter. Wo 0 „aus“ oder „nie“ heißt,
 schaltet ein Schalter die Einstellung mit einem sinnvollen Wert ein. Ein Wert, der vom Standard
-abweicht, ist mit **geändert** markiert, mit einem Link zurück zum Standard, und ein zugeklapptes
-**Erweitert** sagt, wie viele abweichen (bei Modbus auch welche).
+abweicht, ist mit **geändert** markiert, mit einem Link zurück zum Standard. Ein zugeklappter Bereich zeigt in einer Zeile, was dort eingestellt ist.
 
 ### Die Seite einer Verbindung
 
@@ -118,7 +117,7 @@ darunter die abgeschlossenen, mit Filter nach Verbindung.
 | **Sender** (EnOcean) | wer gefunkt hat |
 | **Geräte** (1-Wire) | die Geräte am Bus, Schreibzugriffe |
 | **Werkzeuge** | die Werkzeuge der Art, **Neu starten**, **Wartung** (fehlt, wenn es dort nichts zu tun gibt) |
-| **Einstellungen** | wie die Verbindung eingerichtet ist, mit **Bearbeiten** |
+| **Einstellungen** | zeigt und ändert die Einrichtung: je Bereich eine Zeile mit dem, was gilt; **Ändern** öffnet seine Felder, **Speichern** und **Verwerfen** erscheinen, sobald etwas geändert ist; darunter **Löschen** |
 
 ### Wer sich verbinden darf
 
@@ -137,13 +136,12 @@ darunter die abgeschlossenen, mit Filter nach Verbindung.
   lesen und steuern.
 
 Ein **Z-Wave- oder Zigbee-Stick** beginnt mit einer eigenen Vorgabe, weil er ohne Anmeldung Befehle annimmt:
-nur Home Assistant und die Apps (`127.0.0.1, 172.30.32.0/23` unter **Erweitert → Erlaubte
-Clients**). Ist das Feld leer, entscheidet die Netzwerk-Einstellung.
+nur Home Assistant und die Apps (`127.0.0.1, 172.30.32.0/23` unter **Erlaubte Clients**). Ist das Feld leer, entscheidet die Netzwerk-Einstellung.
 
 Die Vorlage **Zigbee** erlaubt einen Client, denn ein Zigbee-Netz hat genau ein Programm, das den
 Koordinator führt. ZHA verbindet sich mit `socket://host:port`, Zigbee2MQTT mit `tcp://host:port`.
 Sie stellt 115200 Baud ein, das passt für die meisten Sticks; ein Stick, der Hardware-Flusskontrolle
-braucht, bekommt RTS/CTS unter **Erweitert**.
+braucht, bekommt RTS/CTS unter **Serielle Schnittstelle**.
 
 ### Mehrere Clients an einem Gerät
 
@@ -217,8 +215,7 @@ Die Tabelle zeigt außerdem die Anfragen der letzten Minute und wie sich die Ant
 **Einstellungen**: Port für die Clients (Standard 502; jede Verbindung braucht ihren eigenen),
 Anzahl der Clients, Antwort-Timeout, weitere Versuche, eine Pause nach dem Verbinden
 (`connection_time` von ha-modbusproxy, für Geräte, die einen Moment brauchen) und eine Pause
-zwischen Anfragen für langsame Geräte. Unter **Erweitert**: untätige Clients trennen und den
-ältesten Client ersetzen, wenn alle Plätze belegt sind. Erlaubte Clients und eine Bind-Adresse
+zwischen Anfragen für langsame Geräte. Unter **Umgang mit Clients**: untätige Clients trennen und den ältesten Client ersetzen, wenn alle Plätze belegt sind. Erlaubte Clients und eine Bind-Adresse
 stehen in der Karte **Zugriff im Netz** – die Netzwerk-Einstellung gilt wie bei seriellen Geräten.
 
 **Prüfabfrage**: auf Wunsch liest die App nach einer eingestellten Zeit ohne Anfragen ein
@@ -231,8 +228,7 @@ Prüfabfragen werden getrennt gezählt, nicht als Anfragen.
 SolarEdge-Integration …), lässt eine Speicherzeit von z. B. 500 ms das Gerät jeden Lesezugriff
 in dieser Zeit nur einmal beantworten; derselbe Lesezugriff, während einer unterwegs ist, wartet
 auf dessen Antwort. Zwischengespeichert werden nur Lesezugriffe (Funktionen 1–4), nie
-Fehlerantworten; ein Schreibzugriff leert den Speicher. Standardmäßig aus; eingeschaltet wird er
-unter **Erweitert → Lesewerte zwischenspeichern**. Ob er sich lohnt, misst der Proxy, solange er
+Fehlerantworten; ein Schreibzugriff leert den Speicher. Standardmäßig aus; eingeschaltet wird er unter **Zwischenspeicher → Lesewerte zwischenspeichern**. Ob er sich lohnt, misst der Proxy, solange er
 aus ist: wie viele Lesezugriffe ein anderer Client in der Sekunde davor genauso gestellt hat
 (siehe die Tipps unten).
 
@@ -271,7 +267,7 @@ die Laderegister setzen, während `127.0.0.1 *` Home Assistant freie Hand lässt
 Zeile gilt statt der allgemeinen Register. Eine Zeile erlaubt niemandem das Schreiben: Wer überhaupt
 schreiben darf, regelt weiter der Schreibzugriff. **Zugriff prüfen** nennt die Zeile, die gilt.
 
-**Units anderer Verbindungen** (unter **Erweitert**): ein Port für mehrere Geräte, denn viele
+**Units anderer Verbindungen** (unter **Units**): ein Port für mehrere Geräte, denn viele
 Energiemanager und evcc erwarten ein einziges Modbus-Gateway. Jede Zeile nennt eine hier
 gefragte Unit, eine andere Modbus-Verbindung der App und die Unit dort, z. B. Unit 2 → „Zähler“
 (Unit 1). Ein Client, der Unit 2 fragt, bekommt die Antwort vom Gerät dieser Verbindung, der
@@ -280,7 +276,7 @@ Verbindungen erlaubt sein (Schreibzugriff und Register). Nur eine Stufe: eine Ve
 Units woanders hingeleitet werden, leitet selbst keine weiter. Solange die andere Verbindung aus
 ist, bekommt der Client Fehler 0A.
 
-**Unit-IDs**: unter **Erweitert** lässt sich die Unit, die ein Client fragt, umschreiben
+**Unit-IDs**: unter **Units** lässt sich die Unit, die ein Client fragt, umschreiben
 (`client=gerät`, z. B. `1=3, 2=5`), für Clients, die immer Unit 1 fragen, während das Gerät auf
 einer anderen antwortet. Wird aus `unit_id_remapping` von modbus-proxy übernommen.
 
@@ -361,7 +357,7 @@ Gerät.
 **Register als Entitäten**: Für ein Gerät ohne Integration kann die App Register selbst lesen
 und als Sensoren über MQTT anbieten, ganz ohne YAML. Unter **Register lesen → Werte dekodieren**
 den richtigen Typ, Swap und Faktor finden, dem Wert Name, Einheit und Geräteklasse geben und
-**Als Entität anlegen** drücken. Die Liste steht unter **Erweitert → Register als Entitäten**, eine
+**Als Entität anlegen** drücken. Die Liste steht unter **Register als Entitäten**, eine
 Zeile je Entität (`Unit Funktion Adresse Typ Swap Faktor Einheit Klasse Name`, z. B.
 `1 3 40083 int16 none 0.1 W power AC-Leistung`, `-` für keine Einheit oder Klasse), höchstens 50,
 standardmäßig alle 30 Sekunden gelesen. Jedes Lesen geht der Reihe nach mit den Clients ans Gerät
@@ -661,7 +657,7 @@ Knopf in Home Assistant machen das von Hand; die Clients und was die App über d
 bleiben. Die owserver-Karte zeigt, ob owserver läuft, seine Neustarts und Resets und seine
 letzten Meldungen.
 
-Unter **Erweitert** legt **Messwerte zwischenspeichern** fest, wie lange der eigene owserver einen
+Unter **Quelle** legt **Messwerte zwischenspeichern** fest, wie lange der eigene owserver einen
 Wert aus seinem Zwischenspeicher beantwortet, statt den Bus zu fragen (Standard 15 s;
 ausgeschaltet geht jeder Lesezugriff an den Bus). Lesen mehrere Programme dieselben Sensoren, spart ein Wert um ihre Abfragezeit Buszeit;
 Lesen über `/uncached/` geht immer an den Bus.
@@ -877,7 +873,7 @@ Im Reiter **Werkzeuge** einer Verbindung:
   Minute): die Clients der Verbindung werden getrennt und verbinden sich danach neu. Ans Gerät
   wird nichts gesendet, es geht also mit Zählern, die ihre Daten von selbst schicken.
 
-**Zählerstände als Entitäten** (im Formular unter **Erweitert**, bei den eHZ-Vorlagen
+**Zählerstände als Entitäten** (im Reiter **Einstellungen** unter **App**, bei den eHZ-Vorlagen
 standardmäßig an): mit MQTT bekommt das Gerät der Verbindung in Home Assistant „Zählerstand
 Bezug“ und „Zählerstand Einspeisung“ in kWh und „Leistung“ in W, fertig für das
 Energie-Dashboard. Die App liest sie aus den Daten, die der Zähler ohnehin sendet (SML nur aus

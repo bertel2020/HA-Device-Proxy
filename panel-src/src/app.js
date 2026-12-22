@@ -125,9 +125,14 @@ export class DeviceProxyApp extends LitElement {
    *  id shows the recordings. */
   willUpdate() {
     const { page, id, search } = this.route;
-    if (page !== "trace" || !id || search || !this.state) return;
-    const known = this.state.connections.some((c) => c.id === id);
-    history.replaceState(null, "", known ? `#/connection/${id}/live` : "#/trace");
+    if (!this.state || !id) return;
+    const known = () => this.state.connections.some((c) => c.id === id);
+    let to = "";
+    if (page === "trace" && !search) to = known() ? `#/connection/${id}/live` : "#/trace";
+    // #/edit/<id> is the connection's "Settings" tab, #/edit/<id>/fallback with that section open
+    else if (page === "edit" && id !== "new") to = known() ? `#/connection/${id}/settings${search ? `/${search}` : ""}` : "#/edit/new";
+    if (!to) return;
+    history.replaceState(null, "", to);
     this._hash = location.hash;
     this.route = this._parse();
   }
@@ -140,7 +145,8 @@ export class DeviceProxyApp extends LitElement {
   async _leave() {
     if (this._asking) return;
     const page = this.renderRoot?.querySelector("main > *");
-    if (location.hash !== this._hash && page?._dirty?.()) {
+    // a link within the page shown keeps its form (a connection's tabs): nothing to ask
+    if (location.hash !== this._hash && !page?._keeps?.(location.hash) && page?._dirty?.()) {
       const target = location.hash;
       history.replaceState(null, "", this._hash || "#/");  // stay on the form while asking
       this._asking = true;
@@ -221,7 +227,7 @@ export class DeviceProxyApp extends LitElement {
     }
     let search = parts[2] || "";
     try { search = decodeURIComponent(search); } catch { /* a cut or typed address: as it is */ }
-    return { page: parts[0], id: parts[1] || "", search };
+    return { page: parts[0], id: parts[1] || "", search, sub: parts[3] || "" };
   }
 
   async _loadHistory() {
@@ -287,7 +293,7 @@ export class DeviceProxyApp extends LitElement {
       return skeleton(key, titles[key] ? t(titles[key]) : "");
     }
     switch (page) {
-      case "connection": return html`<dp-detail .state=${s} .events=${ev} .connectionId=${id} .tab=${this.route.search}></dp-detail>`;
+      case "connection": return html`<dp-detail .state=${s} .events=${ev} .connectionId=${id} .tab=${this.route.search} .sub=${this.route.sub}></dp-detail>`;
       case "edit": return html`<dp-edit .state=${s} .connectionId=${id}></dp-edit>`;
       case "events": return html`<dp-events .state=${s} .events=${ev} .preset=${id} .search=${this.route.search}></dp-events>`;
       case "trace": return this.route.search  // #/trace/<connection or "-">/<file>: one recording

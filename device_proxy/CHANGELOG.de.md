@@ -20,6 +20,8 @@
 
 ### Geändert
 
+- **Hinzufügen in drei Schritten:** Gerät oder Art wählen, nur das Nötige prüfen, dann die Adresse zum Eintragen sehen und auf den ersten Client warten; Importieren steht auch im ersten Schritt.
+- **Bearbeiten im Reiter Einstellungen:** Je Bereich eine Zeile mit dem, was gilt, zum Aufklappen; Speichern und Verwerfen erscheinen erst nach einer Änderung. Der Knopf „Bearbeiten“ im Kopf entfällt.
 - **Live und Mitschnitt an einem Ort:** Der Reiter der Verbindung hat die Live-Daten, die Aufzeichnung in eine Datei, den Mitschnitt bei Fehlern und ihre Dateien; aus dem Bereich „Mitschnitt“ wird „Aufzeichnungen“ mit allen Dateien, die gerade geschriebenen zuerst.
 - **Eine Aufzeichnung:** Abspielen und Vergleichen öffnen sich über Knöpfe oben.
 - **Reiter auf der Verbindungsseite:** Übersicht, Live, Register, Sender oder Geräte, Werkzeuge und Einstellungen statt einer langen Seite; die Live-Daten sind in ihrem Reiter offen, und jeder Reiter hat eine eigene Adresse.

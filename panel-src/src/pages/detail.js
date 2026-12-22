@@ -3,48 +3,23 @@ import { repeat } from "lit/directives/repeat.js";
 import { api, saveConnection, toConnection, url, useMovedDevice } from "../api.js";
 import { Page } from "../app.js";
 import { issues, issuesCard, mainOf, meterCards, statusCard } from "../enocean.js";
-import { clientsTable as owClients, linkName, oneWireCard, writesCard as owWrites } from "../onewire.js";
+import { clientsTable as owClients, oneWireCard, writesCard as owWrites } from "../onewire.js";
 import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, rows as decodeRows, sensorYaml, swapsFor, timingTips, width } from "../modbus.js";
-import { clientName, eventText, has, lang, retriesText, t, tn } from "../i18n.js";
+import { clientName, eventText, has, lang, t, tn } from "../i18n.js";
 import { modeLabel } from "../record.js";
-import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtSerial, fmtTime, icon, jumpTo, lastErrorNote, hexLines, proxyTarget, seenButton, toggle, wholeNumber } from "../ui.js";
+import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber } from "../ui.js";
 
 const LIVE_MS = 1000;
 // the proxy's words for frames that are no radio telegram
 const eoInfo = (info) => info.replace(/^(answer|bus|command)\b/, (w) => t(`eoKind_${w}`));
 const SAMPLES = 90; // 3 minutes of state polls
 
-/** Who may connect: the connection's own rule, else the network setting. */
-function who(c, s) {
-  const bind = c.bind ? `${t("bind")} ${c.bind} · ` : "";
-  const local = c.bind && (c.bind.startsWith("127.") || c.bind === "::1");
-  return bind + (c.remaddr ? t("whoOwn", { a: c.remaddr }) : local ? t("listen_local") : reach(c, s));
-}
-
-/** Who may write to a Modbus connection, as the proxy decides it (modbus.py may_write):
- *  "only these" with nobody listed lets nobody write, and the registers limit any rule. */
-function writeRule(c) {
-  const listed = c.write_access === "listed", empty = listed && !(c.write_clients || "").trim();
-  if (c.write_access === "none" || empty) return t(empty ? "waListedEmpty" : "wa_none");
-  const rule = listed ? html`${t("wa_listed")} · <span class="mono">${c.write_clients}</span>` : t("waAllEffective");
-  const limited = c.write_registers ? html`${rule} · ${t("mbWriteRegsShort", { r: c.write_registers })}` : rule;
-  const own = (c.write_rules || "").split("\n").filter((l) => l.trim()).length;
-  return own ? html`${limited} · ${t("mbWriteRulesShort", { n: own })}` : limited;
-}
-
-function reach(c, s) {
-  const { listen, lan_networks: list = "" } = s.settings, net = s.lan_net;
-  if (listen !== "lan") return t(`listen_${listen}`);
-  const nets = list.split(/[\s,;]+/).filter(Boolean).map((x) => (x === "own" ? net || t("lanOwn") : x));
-  return nets.length ? t("listen_lan_n", { nets: nets.join(", ") }) : t("listen_lan_none");
-}
-
 /** The line counters shown: [text key, field of line_errors]. */
 const LINE_ERRORS = [["frame", "frame"], ["parity", "parity"], ["overrun", "overrun"], ["brk", "break"], ["bufOverrun", "buffer_overrun"]];
 
 export class DetailPage extends Page {
   static properties = {
-    state: { attribute: false }, events: { attribute: false }, connectionId: {}, tab: { attribute: false },
+    state: { attribute: false }, events: { attribute: false }, connectionId: {}, tab: { attribute: false }, sub: { attribute: false },
     chunks: { state: true }, paused: { state: true }, ascii: { state: true }, copied: { state: true },
     meter: { state: true }, job: { state: true }, search: { state: true }, dir: { state: true },
     mbForm: { state: true }, mbResult: { state: true }, acForm: { state: true }, acResult: { state: true }, wrForm: { state: true }, wrResult: { state: true }, scan: { state: true }, scanForm: { state: true }, mbDecode: { state: true }, mbEntity: { state: true }, maint: { state: true }, restarting: { state: true },
@@ -140,6 +115,14 @@ export class DetailPage extends Page {
     this.tab = tab;  // at once, so updateComplete waits for the tab; the route follows
     history.replaceState(null, "", `#/connection/${this.connectionId}${tab === "overview" ? "" : `/${tab}`}`);
     this.dispatchEvent(new CustomEvent("dp-tab", { bubbles: true, composed: true }));
+  }
+
+  // the form of the "Settings" tab: leaving the connection asks first, its own tabs and links do not
+  _dirty() { return !!this.renderRoot.querySelector("dp-edit")?._dirty(); }
+  discard() { this.renderRoot.querySelector("dp-edit")?.discard(); }
+  _keeps(hash) {
+    const [page, id] = hash.replace(/^#\/?/, "").split("/");
+    return (page === "connection" || page === "edit") && id === this.connectionId;
   }
 
   /** A link to a card: its tab first, then the card (opened if it is folded). */
@@ -827,15 +810,6 @@ export class DetailPage extends Page {
     `, false, "addresses", !matchMedia("(max-width: 600px)").matches);
   }
 
-  /** Units sent on to another connection: a write must pass that connection's rule too. */
-  _routedWrites(c) {
-    const targets = [...new Set((c.unit_routes || "").split(/[,;\s]+/).filter(Boolean).map((item) => item.split("=")[1]?.split(":")[0]))];
-    return targets.map((id) => {
-      const other = this.state.connections.find((x) => x.id === id);
-      return other ? html`<br><span class="hint">${t("mbRouteWrite", { n: other.name })} ${writeRule(other)}</span>` : "";
-    });
-  }
-
   _modbusCard(m, c) {
     const tips = timingTips(c, m);
     const reach = m.reachable === true ? ["mbReachable", "ok"] : m.reachable === false ? ["mbUnreachable", "bad"] : ["mbUnknown", ""];
@@ -928,64 +902,6 @@ export class DetailPage extends Page {
     const modbus = c.kind === "modbus", m = c.modbus || {}, serial = c.kind === "serial";
     const enocean = c.kind === "enocean", eo = c.enocean || {};
     const onewire = c.kind === "onewire", tcp = c.kind === "tcp", tc = c.tcp || {};
-    const conf = html`
-          <section class="card" aria-labelledby="t-conf">
-            <div class="row"><h2 id="t-conf">${t("connectionCard")}</h2><a href="#/edit/${c.id}" style="font-size: calc(13px * var(--fs, 1))">${t("edit")}</a></div>
-            ${tcp ? html`<div class="kv">
-              <span>${t("mbAddrOfDevice")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${proxyTarget(c)}</span>
-              <span>${t("tcpDecode")}</span><span>${c.tcp_decode === "http" ? "HTTP" : t("tcpDecodeNone")}</span>
-              <span>${t("network")}</span><span>Port ${c.port}</span>
-              <span>${t("who")}</span><span>${who(c, s)}</span>
-              ${c.timeout ? html`<span>${t("rowIdle")}</span><span>${c.timeout} s</span>` : ""}
-            </div>` : enocean ? html`<div class="kv">
-              <span>${t("eoTemplate")}</span><span>${t(`tpl_${c.template}`)}</span>
-              <span>${t("eoGateway")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${c.esp_protocol.toUpperCase()} · ${proxyTarget(c)}${c.link === "serial" ? ` · ${c.baud}` : ""}</span>
-              ${c.link === "serial" ? html`<span>${t("resolved")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1))">${c.tty || "–"}</span>` : ""}
-              <span>${t("network")}</span><span>Port ${c.port}</span>
-              <span>${t("who")}</span><span>${who(c, s)}</span>
-              <span>${t("eoGap")}</span><span>${c.send_gap_ms} ms</span>
-              <span>${t("eoReplay")}</span><span>${t("eoReplayConf", { n: c.replay_size, m: Math.round(c.replay_max_age_s / 60) })}${c.replay_persist ? ` · ${t("eoPersisted")}` : ""}</span>
-            </div>` : onewire ? html`<div class="kv">
-              <span>${t("owSource")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${c.link === "usb" ? t("owLink_usb") : c.link === "link" ? `${t("owLink_link")} · ${linkName(c)} · ${proxyTarget(c)}` : `owserver · ${proxyTarget(c)}`}</span>
-              <span>${t("network")}</span><span>Port ${c.port}</span>
-              <span>${t("who")}</span><span>${who(c, s)}</span>
-              <span>${t("mbWrite")}</span><span>${writeRule(c)}</span>
-              ${c.timeout ? html`<span>${t("rowIdle")}</span><span>${c.timeout} s</span>` : ""}
-              ${c.link === "usb" || c.link === "link" ? html`<span>${t("owCache")}</span><span>${c.owserver_cache_s ? `${c.owserver_cache_s} s` : t("owCacheOff")}</span>` : ""}
-              ${c.http_port ? html`<span>${t("owHttpPort")}</span><span>${c.http_port}${c.write_access !== "all" ? ` · ${t("owHttpRo")}` : ""}</span>` : ""}
-            </div>` : modbus ? html`<div class="kv">
-              <span>${t("mbKind")}</span><span>${t(`link_${c.link}`)}</span>
-              <span>${t("mbAddrOfDevice")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${proxyTarget(c)}${c.link === "rtu" || c.link === "rtu_listen" ? ` · ${fmtSerial(c)}` : ""}</span>
-              ${c.link === "rtu" || c.link === "rtu_listen" ? html`<span>${t("resolved")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1))">${c.tty || "–"}</span>` : ""}
-              ${c.device_connections > 1 ? html`<span>${t("mbLinksShort")}</span><span>${t("mbLinksVal", { o: m.links_open ?? 0, n: c.device_connections })}</span>` : ""}
-              <span>${t("mbTimeLimit")}</span><span>${t("mbConf2", { s: Math.round(c.request_timeout_ms / 100) / 10, r: retriesText(c.retries) })}
-${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</span>
-              <span>${t("mbClientPort")}</span><span>${c.port}</span>
-              <span>${t("who")}</span><span>${who(c, s)}</span>
-              ${c.cache_ms ? html`<span>${t("mbCacheShort")}</span><span>${c.cache_ms} ms</span>` : ""}
-              ${c.unit_map ? html`<span>${t("mbUnitMapShort")}</span><span class="mono">${c.unit_map}</span>` : ""}
-              ${c.unit_routes ? html`<span>${t("mbRoutes")}</span><span>${c.unit_routes.split(/[,;\s]+/).filter(Boolean).map((item) => {
-                const [unit, rest] = item.split("="), [target, targetUnit] = (rest || "").split(":");
-                const other = this.state.connections.find((x) => x.id === target);
-                return t("mbRouteShort", { u: unit, n: other ? other.name : target, d: targetUnit || unit });
-              }).join(" · ")}</span>` : ""}
-
-              ${c.probe_seconds ? html`<span>${t("mbProbe")}</span><span>${t("mbProbeVal", { s: c.probe_seconds, u: c.probe_unit, f: c.probe_function, a: c.probe_address })}</span>` : ""}
-
-              <span>${t("mbWrite")}</span>
-<span>${writeRule(c)}${this._routedWrites(c)}</span>
-
-            </div>` : c.source === "tcp" ? html`<div class="kv">
-              <span>${t("dataSource")}</span><span>${t("source_tcp")} · <span class="mono">${c.host}:${c.host_port}</span></span>
-            </div>` : html`<div class="kv">
-              <span>${t("device")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${c.device}</span>
-              <span>${t("resolved")}</span><span class="mono" style="font-size: calc(13px * var(--fs, 1))">${c.tty || "–"}</span>
-              ${usb ? html`<span>${t("usb")}</span><span>${[usb.manufacturer, usb.product].filter(Boolean).join(" · ") || `${usb.vendor_id}:${usb.product_id}`}${usb.serial ? ` · ${t("serialNo")} ${usb.serial}` : ""}${usb.driver ? ` · ${usb.driver}` : ""}</span>` : ""}
-              <span>${t("interface")}</span><span>${fmtSerial(c)}${c.rtscts ? " · RTS/CTS" : ""}${c.xonxoff ? " · XON/XOFF" : ""}${c.local ? ` · ${t("ifLocal")}` : ""}</span>
-              <span>${t("network")}</span><span>${c.mode} · Port ${c.port}</span>
-              <span>${t("who")}</span><span>${who(c, s)}</span>
-            </div>`}
-          </section>`;
     const clientsCard =           html`<section class="card" aria-labelledby="t-clients">
             <div class="row"><h2 id="t-clients">${t("clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: c.max_clients })}</span>
               ${c.clients.length ? html`<button class="btn btn-g" style="min-height:32px" @click=${() => this._disconnect(c)}>${t("disconnectClients")}</button>` : ""}</span></div>
@@ -1091,7 +1007,7 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
         () => html`<dp-ow-devices .connection=${c} .settings=${s.settings}></dp-ow-devices>${owWrites(c, s.settings, (address) => clientLabel(this, address, c.id))}`] : null,
       // without the own ser2net.yaml's serial connections and switched-off ones there may be nothing to do
       (serial ? s.source !== "custom" : modbus || enocean || c.enabled) ? ["tools", t("tools"), "", toolsTab] : null,
-      ["settings", t("settingsTitle"), "", () => conf],
+      ["settings", t("settingsTitle"), "", () => html`<dp-edit .state=${s} .connectionId=${c.id} .sub=${this.tab === "settings" ? this.sub || "" : ""}></dp-edit>`],
     ].filter(Boolean);
     const keys = tabs.map(([key]) => key);
     const active = keys.includes(this.tab) ? this.tab : "overview";
@@ -1106,7 +1022,6 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
           ${c.trace !== "off" ? html`<a class="chip info" href="#/connection/${c.id}/live" style="text-decoration:none" title=${t("recording", { m: modeLabel(c, c.trace) })}><span class="dot"></span>${t("recordingShort")}</a>` : ""}
           ${enocean ? html`<span class="chip">${c.esp_protocol.toUpperCase()}</span>${eo.base_id ? html`<span class="chip info mono">Base-ID ${eo.base_id}</span>` : ""}${this._fallbackChip(c)}` : ""}</div>
         <div class="row">
-          <a class="btn btn-s" href="#/edit/${c.id}">${t("edit")}</a>
           ${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), s.source === "custom" && c.kind === "serial")}
         </div>
       </div>

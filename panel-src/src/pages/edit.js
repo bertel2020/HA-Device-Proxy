@@ -7,7 +7,7 @@ import { PROFILES } from "../modbus.js";
 import { DEFAULTS as ONEWIRE, LINK_PORT, OWSERVER_PORT } from "../onewire.js";
 import { deviceName, uniqueName } from "../names.js";
 import { pickDevice, usbKind } from "../usb.js";
-import { confirmDialog, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber } from "../ui.js";
+import { confirmDialog, copyText, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber } from "../ui.js";
 
 const DEFAULTS = {
   name: "", device: "", port: 3333, enabled: true, template: "generic", baud: 9600, data_bits: 8, parity: "n", stop_bits: 1,
@@ -32,8 +32,6 @@ const TCP = { kind: "tcp", template: "tcp", link: "tcp", tcp_decode: "http", hos
   keep_open: false, stuck_disconnect: false, silence_minutes: 0, silence_restart: "" };
 
 const LINKS = ["tcp", "rtu", "rtu_tcp", "rtu_listen"];
-/** How many of these settings differ from the default (the head of a folded section). */
-const changedCount = (d, keys) => keys.filter((k) => JSON.stringify(d[k] ?? "") !== JSON.stringify(DEFAULTS[k] ?? "")).length;
 const onBus = (d) => d.link === "rtu" || d.link === "rtu_listen"; // a serial adapter of this host
 // Z-Wave and Zigbee sticks have no login and take commands: by default only Home Assistant and the other apps
 // (ZWAVE_CLIENTS in model.py, for one that names nobody)
@@ -48,28 +46,32 @@ const TEMPLATES = {
   generic: { baud: 9600, data_bits: 8, parity: "n", stop_bits: 1, max_clients: 1, chardelay: true, nodelay: false, meter_entities: false },
 };
 const BAUDS = [300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
-const MODBUS_ADVANCED = ["kickolduser", "low_latency"];
-// Modbus: what is folded into "Erweitert" and counts when it differs from the default
-const MODBUS_TUNING = ["register_entities", "connect_delay_ms", "request_gap_ms", "cache_ms", "device_connections", "probe_seconds", "unit_map", "unit_routes", "timeout", "kickolduser", "low_latency"];
-const ENOCEAN_ADVANCED = ["kickolduser", "low_latency"];
-const ONEWIRE_ADVANCED = []; // only the idle time and the trace, counted below
 const ENOCEAN_BAUDS = [9600, 19200, 57600, 115200];
 const BUS_GATEWAYS = ["fam14", "fgw14_usb"]; // on the RS485 bus of the series 14, not radio only
-const ADVANCED = ["rtscts", "xonxoff", "hangup_when_done", "nobreak", "low_latency", "kickolduser", "nodelay", "keep_open"];
 
 const extraText = (pairs) => pairs.map(([k, v]) => `${k}: ${v}`).join("\n");
 const parseExtra = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
   const i = l.indexOf(":");
   return i < 0 ? [l, ""] : [l.slice(0, i).trim(), l.slice(i + 1).trim()];
 });
+/** Who may write to a Modbus or 1-Wire connection, as the proxy decides it (modbus.py may_write):
+ *  "only these" with nobody listed lets nobody write, and the registers limit any rule. */
+function writeRule(c) {
+  const listed = c.write_access === "listed", empty = listed && !(c.write_clients || "").trim();
+  if (c.write_access === "none" || empty) return t(empty ? "waListedEmpty" : "wa_none");
+  const rule = listed ? html`${t("wa_listed")} · <span class="mono">${c.write_clients}</span>` : t("waAllEffective");
+  const limited = c.write_registers ? html`${rule} · ${t("mbWriteRegsShort", { r: c.write_registers })}` : rule;
+  const own = (c.write_rules || "").split("\n").filter((l) => l.trim()).length;
+  return own ? html`${limited} · ${t("mbWriteRulesShort", { n: own })}` : limited;
+}
+
 const fieldErrors = (errors) => Object.fromEntries(Object.entries(errors || {}).map(([k, v]) => [k.replace(/^connections\.\d+\./, ""), v]));
 
 export class EditPage extends Page {
   static properties = {
-    switches: { state: true }, state: { attribute: false }, connectionId: {},
-    draft: { state: true }, errors: { state: true }, yaml: { state: true }, advanced: { state: true },
-    otherDevice: { state: true }, replayOpen: { state: true }, fbOpen: { state: true }, yamlOpen: { state: true }, tplOpen: { state: true }, saving: { state: true }, effects: { state: true }, extraRaw: { state: true }, touched: { state: true }, warnings: { state: true },
-
+    switches: { state: true }, state: { attribute: false }, connectionId: {}, sub: { attribute: false },
+    draft: { state: true }, errors: { state: true }, yaml: { state: true }, opened: { state: true }, step: { state: true }, made: { state: true }, copied: { state: true },
+    otherDevice: { state: true }, saving: { state: true }, effects: { state: true }, extraRaw: { state: true }, touched: { state: true }, warnings: { state: true },
   };
 
   static styles = [...Page.styles, css`
@@ -92,10 +94,39 @@ export class EditPage extends Page {
     fieldset { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
     legend { padding: 0; margin-bottom: 8px; font-size: calc(13px * var(--fs, 1)); font-weight: 500; }
     .opts { display: flex; flex-direction: column; container-type: inline-size; }
-    .toggle-head { display: flex; align-items: center; justify-content: space-between; width: 100%; background: none; border: none; padding: 0;
-      min-height: 44px; cursor: pointer; font: inherit; color: inherit; text-align: left; }
-    .toggle-head .chip::after, .arrow::after { content: "›"; font-size: calc(18px * var(--fs, 1)); line-height: 1; margin-left: 2px; transition: transform .15s; }
-    .toggle-head[aria-expanded="true"] .chip::after, .arrow[aria-expanded="true"]::after { transform: rotate(90deg); }
+    .grpcard { gap: 0; padding-top: 16px; padding-bottom: 8px; }
+    .grpcard > h2 { margin-bottom: 4px; }
+    .sec + .sec { border-top: 1px solid var(--line-2); }
+    .sec h3 { margin: 0; font-size: calc(14px * var(--fs, 1)); font-weight: 400; }
+    .sec-head { all: unset; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; align-items: center; gap: 2px 16px; width: 100%; min-height: 52px; padding: 8px 0; cursor: pointer; }
+    .sec-head:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+    .sec-head:hover .sec-act { text-decoration: underline; }
+    .sec-t { font-weight: 500; }
+    .sec-sum { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+    .sec-act { color: var(--accent); font-weight: 500; font-size: calc(13px * var(--fs, 1)); }
+    .sec-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 16px; }
+    .sec-body[hidden] { display: none; }
+    @media (max-width: 700px) {
+      .sec-head { grid-template-columns: minmax(0, 1fr) auto; }
+      .sec-t { grid-column: 1; grid-row: 1; } .sec-act { grid-column: 2; grid-row: 1 / span 2; } .sec-sum { grid-column: 1; grid-row: 2; }
+    }
+    .fact { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: calc(13px * var(--fs, 1)); overflow-wrap: anywhere; }
+    .fact > :first-child { color: var(--muted); }
+    .quick { display: flex; flex-wrap: wrap; gap: 8px; }
+    .quick.end { margin-left: auto; }
+    .steps { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+    .steps li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+    .steps li[aria-current="step"] { color: var(--text); font-weight: 500; }
+    .steps .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--input-line); font-size: calc(13px * var(--fs, 1)); }
+    .steps li[aria-current="step"] .num { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .steps li.done .num { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
+    .found { list-style: none; margin: 0; padding: 0; }
+    .found li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+    .found .what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1 1 260px; min-width: 0; }
+    .found .what b { font-weight: 500; }
+    .found .what .hint { flex-basis: 100%; overflow-wrap: anywhere; }
+    .chosen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
+    :host { max-width: 960px; }
     .flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 24px; }
     .flow li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
     .flow li { position: relative; }
@@ -114,6 +145,10 @@ export class EditPage extends Page {
       .actions .hint, .actions .chip { order: -1; flex: 1 1 100%; justify-content: flex-start; }
       .actions .chip { min-height: 0; padding: 0; background: none; }
       .actions:has(.hint:not(.quiet)) .chip { display: none; }
+      .btn, .seg button, .choice, .sec-head { min-height: 44px; }
+      /* a new connection: "create and start" first, the way back is the breadcrumb */
+      .actions .cancel { display: none; }
+      .actions .quick.end { flex: 1 1 100%; justify-content: flex-end; }
     }
   `];
 
@@ -143,6 +178,41 @@ export class EditPage extends Page {
 
   willUpdate(changed) {
     if (changed.has("connectionId") || (this.draft === undefined && this.state)) this._load();
+    else if (changed.has("sub") && this.sub) { this._open(this.sub); this._jump = this.sub; }
+    else if (changed.has("state")) this._sync();
+  }
+
+  /** The form lives on in the connection's tab while other things change the connection (the switch,
+   * recording, tools): what was not edited here follows, what was edited stays. */
+  _sync() {
+    const now = this.draft?.id && this.connection(this.draft.id);
+    if (!now) return;
+    const orig = JSON.parse(this._orig), draft = { ...this.draft };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    let changed = false;
+    for (const key of Object.keys(orig)) {
+      if (same(now[key], orig[key])) continue;
+      if (same(draft[key], orig[key])) {
+        draft[key] = now[key];
+        if (key === "extra") this.extraRaw = extraText(now.extra);
+        if (key === "device") this.otherDevice = !!now.device && !this.state.devices.some((d) => d.stable === now.device || d.by_id.includes(now.device) || d.by_path.includes(now.device));
+      }
+      orig[key] = now[key];
+      changed = true;
+    }
+    if (!changed) return;
+    this._orig = JSON.stringify(orig);
+    this.draft = draft;
+    this._preview();
+  }
+
+  /** "Discard" in the tab: back to what is saved. */
+  _reset() {
+    this.discard();
+    this.draft = undefined;
+    const opened = this.opened;
+    this._load();
+    this.opened = opened;
   }
 
   _load() {
@@ -158,14 +228,13 @@ export class EditPage extends Page {
     this.otherDevice = !!this.draft.device && !this.state.devices.some((d) => d.stable === this.draft.device || d.by_id.includes(this.draft.device) || d.by_path.includes(this.draft.device));
     this.errors = {};
     this.touched = new Set(existing ? Object.keys(DEFAULTS) : []);
-    const flags = { modbus: MODBUS_ADVANCED, enocean: ENOCEAN_ADVANCED, onewire: ONEWIRE_ADVANCED }[this.draft.kind] || ADVANCED;
-    this.advanced = this.draft.kind === "modbus" ? MODBUS_TUNING.concat("trace").some((k) => this.draft[k] !== (DEFAULTS[k] ?? "off"))
-      : flags.some((k) => this.draft[k]) || !!(this.draft.unit_map || this.draft.extra.length || this.draft.timeout || this.draft.trace !== "off");
-    this.replayOpen = this.draft.replay_size !== DEFAULTS.replay_size || this.draft.replay_max_age_s !== DEFAULTS.replay_max_age_s || this.draft.replay_persist;
-    this.fbOpen = this.draft.fallback_trigger !== DEFAULTS.fallback_trigger || this.draft.fallback_return !== DEFAULTS.fallback_return || this.draft.fallback_listen || ["fallback_probe_s", "fallback_misses", "fallback_stable_s"].some((k) => this.draft[k] !== DEFAULTS[k]);
-    this._jump = location.hash.endsWith("/fallback");
+    this.opened = new Set(this.sub ? [this.sub] : []);
+    this._jump = this.sub;
+    this._openedFor = "";
+    this._drafts = {};
+    this.step = 1;
+    this.picked = "";
     if (!existing) this._suggestName();
-    this.tplOpen = false;
     this._orig = JSON.stringify(this.draft);
     this._preview();
   }
@@ -242,12 +311,14 @@ export class EditPage extends Page {
   _kind(kind) {
     if (kind === this.draft.kind) return;
     this.otherDevice = false;
-    this._set({ ...DEFAULTS, ...this._fresh(kind), name: this.draft.name, enabled: this.draft.enabled });
-    if (!this.draft.id) {
-      this.touched = new Set(); // a new connection: no errors before typing
-      if (kind === "modbus" && this.draft.name === this._auto) this.draft = { ...this.draft, name: "" }; // a serial suggestion says nothing about it
-      this._suggestName();
-    }
+    // what was filled in for a kind comes back when it is chosen again
+    this._drafts[this.draft.kind] = this.draft;
+    const kept = this._drafts[kind];
+    this._set(kept || { ...DEFAULTS, ...this._fresh(kind), name: this.draft.name, enabled: this.draft.enabled });
+    this.touched = new Set(); // a new connection: no errors before typing
+    if (kept) return;
+    if (kind === "modbus" && this.draft.name === this._auto) this.draft = { ...this.draft, name: "" }; // a serial suggestion says nothing about it
+    this._suggestName();
   }
 
   _set(patch) {
@@ -279,17 +350,17 @@ export class EditPage extends Page {
   }
 
   updated() {
-    // an error in a field of the folded advanced part: the part opens, so the field and its label are on the page
-    // (once for each set of errors: closed again by hand, it stays closed)
+    // an error in a field of a closed section opens it (once for each set of errors: closed again by hand, it stays closed)
     const keys = Object.keys(this._shown()).join();
     if (keys !== this._openedFor) {
       this._openedFor = keys;
-      if (!this.advanced && Object.keys(this._shown()).some((k) => !this.renderRoot.querySelector(`#e-${k}`))) this.advanced = true;
+      const shut = Object.keys(this._shown()).map((k) => this.renderRoot.querySelector(`#e-${k}`)?.closest(".sec")?.dataset.sec).filter((k) => k && !this.opened.has(k));
+      if (shut.length) this.opened = new Set([...this.opened, ...shut]);
     }
     if (!this._jump) return;
-    const target = this.renderRoot.getElementById("fallback");
+    const target = this.renderRoot.querySelector(`[data-sec="${this._jump}"]`);
     if (!target) return;
-    this._jump = false;
+    this._jump = "";
     target.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -313,10 +384,11 @@ export class EditPage extends Page {
     return confirmDialog(this, `${t("fbConfirm", { a: d.name, b: b.name, p: b.port, clients, base })} ${integration}`, t("fbConfirmBtn"));
   }
 
-  async _save(e) {
+  async _save(e, enabled = true) {
     e.preventDefault();
     if (this.saving) return;  // a double click or a repeated Enter: one request, not two
     this.saving = true;
+    if (!this.draft.id && this.draft.enabled !== enabled) this.draft = { ...this.draft, enabled };
     if (!(await this._confirmFallback())) { this.saving = false; return; }
     this.touched = new Set(Object.keys(DEFAULTS));
     try {
@@ -326,7 +398,7 @@ export class EditPage extends Page {
       this.toast(text);
       this.refresh();
       this.discard(); // saved: leaving the form asks nothing
-      navigate(`#/connection/${this.draft.id || result.id}`);
+      if (!this.draft.id) { this.made = result.id; this._toStep(3); }
     } catch (err) {
       this.errors = fieldErrors(err.data.errors);
       this.toast(err.data.errors ? t("errorsBelow") : `${t("error")}: ${err.message}`);
@@ -365,10 +437,11 @@ export class EditPage extends Page {
       @click=${() => this._toField(k)}>${label(k)}</button>: ${fieldError(v)}</li>`)}</ul></div>`;
   }
 
-  /** To a field with an error: opens the advanced part when the field is in it, scrolls to it and focuses it. */
+  /** To a field with an error: opens its section, scrolls to it and focuses it. */
   async _toField(key) {
-    let at = this.renderRoot.querySelector(`#e-${key}`);
-    if (!at && !this.advanced) { this.advanced = true; await this.updateComplete; at = this.renderRoot.querySelector(`#e-${key}`); }
+    const at = this.renderRoot.querySelector(`#e-${key}`);
+    const sec = at?.closest(".sec")?.dataset.sec;
+    if (sec) { this._open(sec); await this.updateComplete; }
     const box = at?.closest(".fld") || at?.parentElement;
     if (!box) return;
     box.scrollIntoView({ block: "center" });
@@ -404,18 +477,6 @@ export class EditPage extends Page {
     return switchRow({ label, hint, checked: !!this.draft[key], base: !!DEFAULTS[key], onChange: (v) => this._set({ [key]: v }) });
   }
 
-  /** What differs from the default in Modbus: Erweitert, short, for its head. */
-  _mbChanged(d) {
-    const ms = (v) => `${v} ms`, s = (v) => `${v} s`;
-    const items = [
-      ["connect_delay_ms", "rowConnectDelay", ms], ["request_gap_ms", "rowGap", ms], ["cache_ms", "rowCache", ms],
-      ["device_connections", "mbLinks", String], ["timeout", "rowIdle", s], ["kickolduser", "rowKick", null],
-      ["low_latency", "rowLowLatency", null], ["unit_map", "mbUnitMap", null], ["unit_routes", "mbRoutes", null],
-      ["register_entities", "mbEntities", null], ["probe_seconds", "mbProbe", s], ["trace", "grpTrace", (v) => `· ${t(`trmb_${v}`)}`],
-    ];
-    return items.filter(([k]) => d[k] !== (DEFAULTS[k] ?? "off")).map(([k, label, fmt]) => (fmt ? `${t(label)} ${fmt(d[k])}` : t(label)));
-  }
-
   _trace() {
     const d = this.draft;
     return html`<label class="fld"><span class="lbl">${t("traceMode")}</span><select class="inp" @change=${(e) => this._set({ trace: e.target.value })}>
@@ -445,6 +506,15 @@ export class EditPage extends Page {
         save([...rows, { unit, target: others[0].id, targetUnit: "1" }]);
       }}>${t("mbRouteAdd")}</button></div>` : ""}
       ${this._err("unit_routes")}</div>`;
+  }
+
+  /** Units sent on to another connection: a write must pass that connection's rule too. */
+  _routedWrites(c) {
+    const targets = [...new Set((c.unit_routes || "").split(/[,;\s]+/).filter(Boolean).map((item) => item.split("=")[1]?.split(":")[0]))];
+    return targets.map((id) => {
+      const other = this.state.connections.find((x) => x.id === id);
+      return other ? html`<br>${t("mbRouteWrite", { n: other.name })} ${writeRule(other)}` : "";
+    });
   }
 
   /** A yes/no option as a row with a switch; ser2net's own options show their name below. */
@@ -484,92 +554,204 @@ export class EditPage extends Page {
         </div></label>`;
   }
 
-  _modbusSections(chosen) {
-    const d = this.draft;
-    const advancedCount = changedCount(d, MODBUS_TUNING.concat("trace"));
-    return html`
-      <section class="card" aria-labelledby="t-mdev">
-        <h2 id="t-mdev">${t("mbDevice")}</h2>
-        <div class="fld"><span class="lbl" id="l-link">${t("mbLink")}</span>
-          <div class="seg" role="group" aria-labelledby="l-link">${LINKS.map((l) => html`<button type="button" aria-pressed=${d.link === l ? "true" : "false"}
-            @click=${() => this._set(l === "rtu" || l === "rtu_listen" ? { link: l, device_connections: 1, device: d.device || this._autoPick("") } : { link: l })}>${t(`link_${l}`)}</button>`)}</div>
+  // ---- the pieces of the form -------------------------------------------------------------
 
-          <span class="hint">${t(`linksub_${d.link}`)}</span></div>
-        ${onBus(d) ? html`${this._devicePicker(chosen)}<div class="grid2">${this._serialFormat()}</div>` : html`<div class="grid2">
-          ${this._input("host", t("mbHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>`}
-        ${d.link === "rtu_listen" ? html`<div class="grid2">${this._input("listen_max_age_s", t("mbListenAge"), { number: true, hint: t("mbListenAgeHint") })}</div>` : html`<div class="grid2">
-          ${this._input("request_timeout_ms", t("mbTimeout"), { number: true, hint: t("mbTimeoutHint") })}
-          ${this._input("retries", t("mbRetries"), { number: true, hint: t("mbRetriesHint") })}
-        </div>`}
-      </section>
-
-      <section class="card" aria-labelledby="t-proxy">
-        <div><h2 id="t-proxy">${t("ifNetOnly")}</h2><p class="hint" style="margin-top:4px">${t("ifNetSub")}</p></div>
-        <div class="grid2">
-          ${this._input("port", t("mbPort"), { number: true, hint: t("mbPortHint") })}
-          ${this._input("max_clients", t("maxClients"), { number: true, hint: t("mbClientsHint") })}
-        </div>
-        ${this._input("remaddr", t("allowed"), { mono: true, hint: t("remaddrHint") })}
-        ${this._input("bind", t("bind"), { mono: true, hint: t("bindHint") })}
-        <span class="hint">${this._follows(d)}</span>${this._bindWarn(d)}
-      </section>
-
-      ${d.link === "rtu_listen" ? "" : html`<section class="card" aria-labelledby="t-write">
-
-        <div><h2 id="t-write">${t("mbWrite")}</h2><p class="hint" style="margin-top:4px">${t("mbWriteSub")}</p></div>
-        <div class="seg" role="group" aria-labelledby="t-write">${["all", "listed", "none"].map((v) => html`<button type="button" aria-pressed=${d.write_access === v ? "true" : "false"}
-          @click=${() => this._set({ write_access: v })}>${t(`wa_${v}`)}</button>`)}</div>
-        <span class="hint">${t(`wasub_${d.write_access}`)}</span>
-        ${d.write_access === "listed" ? this._input("write_clients", t("mbWriteClients"), { mono: true, hint: t("mbWriteClientsHint") }) : ""}
-        ${d.write_access === "none" ? "" : this._input("write_registers", t("mbWriteRegisters"), { mono: true, hint: t("mbWriteRegistersHint") })}
-        ${d.write_access === "none" ? "" : html`<label class="fld"><span class="lbl">${t("mbWriteRules")}</span>
-          <textarea class="inp mono" rows="3" spellcheck="false" aria-invalid=${this._shown().write_rules ? "true" : "false"} placeholder="192.168.1.20 40100-40120&#10;127.0.0.1 *" .value=${d.write_rules || ""} @input=${(e) => this._set({ write_rules: e.target.value })}></textarea>
-          ${this._err("write_rules")}<span class="hint">${t("mbWriteRulesHint")}</span></label>`}
-      </section>`}
-
-      <section class="card" aria-labelledby="t-adv">
-        <button type="button" class="toggle-head" aria-expanded=${this.advanced ? "true" : "false"} @click=${() => { this.advanced = !this.advanced; }}>
-          <span><h2 id="t-adv">${t("tuning")}</h2><span class="hint">${t("tuningSubMb")}</span></span>
-          <span class="chip">${advancedCount ? t("tuningSet", { n: advancedCount }) : t("tuningNone")} · ${this.advanced ? t("closeA") : t("open")}</span></button>
-        ${!this.advanced && advancedCount ? html`<div class="changed">${this._mbChanged(d).map((x) => html`<span class="chip info">${x}</span>`)}</div>` : ""}
-        ${this.advanced ? html`
-          <div class="grp"><h3>${t("grpPace")}</h3>
-            <div class="rows">
-              ${this._row("connect_delay_ms", t("rowConnectDelay"), { unit: "ms", hint: onBus(d) ? "" : t("mbConnectDelayHint") })}
-              ${this._row("request_gap_ms", t("rowGap"), { unit: "ms", hint: t("rowGapHint") })}
-              ${this._row("cache_ms", t("rowCache"), { unit: "ms", on: 1000, hint: t("rowCacheHint") })}
-              ${onBus(d) ? "" : this._row("device_connections", t("mbLinks"), { hint: t("mbLinksHint") })}
-              ${onBus(d) && (chosen && chosen.ftdi || d.low_latency) ? this._switchRow("low_latency", t("rowLowLatency"), t("rowLowLatencyHint")) : ""}
-            </div></div>
-          <div class="grp"><h3>${t("grpClients")}</h3>
-            <div class="rows">
-              ${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}
-              ${this._switchRow("kickolduser", t("rowKick"), t("rowKickHint"))}
-            </div></div>
-          <div class="grp"><h3>${t("grpUnits")}</h3>
-            ${this._input("unit_map", t("mbUnitMap"), { mono: true, hint: t("mbUnitMapHint") })}
-            ${this._routes(d)}</div>
-          <div class="grp"><h3>${t("mbEntities")}</h3><p class="hint">${t("mbEntitiesSub")}</p>
-            <label class="fld"><span class="lbl">${t("mbEntitiesField")}</span>
-              <textarea class="inp mono" rows="4" spellcheck="false" aria-invalid=${this._shown().register_entities ? "true" : "false"} placeholder="1 3 40083 int16 none 0.1 W power AC" .value=${d.register_entities || ""} @input=${(e) => this._set({ register_entities: e.target.value })}></textarea>
-              ${this._err("register_entities")}<span class="hint">${t("mbEntitiesHint")}</span></label>
-            <div class="rows">${this._row("entity_seconds", t("rowEntitySeconds"), { unit: "s", hint: t("mbEntitySecondsHint") })}</div></div>
-          <div class="grp"><h3>${t("mbProbe")}</h3>
-            <div class="rows">${this._row("probe_seconds", t("rowProbe"), { unit: "s", on: 60, hint: t("mbProbeSub") })}</div>
-            <div class="grid2">
-              ${d.probe_seconds ? html`${this._input("probe_unit", t("mbUnit"), { number: true })}
-                <label class="fld"><span class="lbl">${t("mbFunction")}</span><select class="inp" @change=${(e) => this._set({ probe_function: Number(e.target.value) })}>
-                  ${[3, 4].map((f) => html`<option value=${f} .selected=${d.probe_function === f}>${t(`fc_${f}`)}</option>`)}</select></label>
-                ${this._input("probe_address", t("mbAddress"), { number: true, hint: t("mbAddressHint") })}` : ""}
-            </div></div>
-          <div class="grp"><h3>${t("grpTrace")}</h3>${this._trace()}</div>` : ""}
-      </section>
-
-      <section class="card" aria-labelledby="t-app">
-        <h2 id="t-app">${t("alerts")}</h2>
-        <div class="opts">${this._check("notify_missing")}${this._check("notify_no_client")}</div>
-      </section>`;
+  /** One setting area as a row with its summary; its fields open below. They are always in the
+   * page (only hidden), so an error finds its field and nothing typed is lost. */
+  _sec(key, title, summary, body) {
+    const open = this.opened.has(key);
+    return html`<div class="sec" data-sec=${key}>
+      <h3><button type="button" class="sec-head" id="h-${key}" aria-expanded=${open ? "true" : "false"} aria-controls="s-${key}" @click=${() => this._open(key, !open)}>
+        <span class="sec-t">${title}</span><span class="sec-sum">${summary}</span><span class="sec-act">${open ? t("closeA") : t("changeBtn")}</span></button></h3>
+      <div class="sec-body" id="s-${key}" role="group" aria-labelledby="h-${key}" ?hidden=${!open}>${body}</div></div>`;
   }
+
+  _open(key, open = true) {
+    const next = new Set(this.opened);
+    if (open) next.add(key); else next.delete(key);
+    this.opened = next;
+  }
+
+  _group(title, ...rows) {
+    return html`<section class="card grpcard" aria-label=${title}><h2>${title}</h2>${rows}</section>`;
+  }
+
+  /** A read-only fact below a section's fields (what the app found, not a setting). */
+  _fact(label, value) {
+    return html`<p class="fact"><span>${label}</span><span>${value}</span></p>`;
+  }
+
+  /** What differs from the default among these, as words; "Standard" when nothing does. */
+  _diffs(items) {
+    const d = this.draft;
+    const out = items.filter(([k]) => JSON.stringify(d[k] ?? "") !== JSON.stringify(DEFAULTS[k] ?? ""))
+      .map(([k, label, fmt]) => (fmt ? `${t(label)} ${fmt(d[k])}` : t(label)));
+    return out.length ? out.join(" · ") : t("secStd");
+  }
+
+  _netSummary(d) {
+    return `${t("port")} ${d.port}${d.kind === "serial" ? ` · ${d.mode}` : ""} · ${this._who(d)}`;
+  }
+
+  /** Who may connect, in a few words. */
+  _who(d) {
+    const s = this.state.settings;
+    const bind = d.bind ? `${t("bind")} ${d.bind} · ` : "";
+    if (d.bind && (d.bind.startsWith("127.") || d.bind === "::1")) return bind + (d.remaddr ? t("whoOwn", { a: d.remaddr }) : t("listen_local"));
+    if (d.remaddr) return bind + t("whoOwn", { a: d.remaddr });
+    if (s.listen !== "lan") return bind + t(`listen_${s.listen}`);
+    const nets = (s.lan_networks || "").split(/[\s,;]+/).filter(Boolean).map((x) => (x === "own" ? this.state.lan_net || t("lanOwn") : x));
+    return bind + (nets.length ? t("listen_lan_n", { nets: nets.join(", ") }) : t("listen_lan_none"));
+  }
+
+  /** The allowed clients with their shortcuts, and what the network setting makes of an empty field. */
+  _remaddrField() {
+    const d = this.draft, resting = d.kind === "enocean" && !!this._mainOf();
+    const hint = d.kind === "enocean" ? t("eoAllowedHint") : d.kind === "serial" && STICKS.includes(d.template) ? `${t("remaddrHint")} ${t("remaddrZwave")}` : t("remaddrHint");
+    const quick = (d.kind === "enocean" && !resting) || d.kind === "onewire";
+    return html`${this._input("remaddr", t("allowed"), { mono: true, hint, disabled: resting })}
+      ${quick && (d.remaddr !== HA_ONLY || d.remaddr) ? html`<div class="quick">
+        ${d.remaddr !== HA_ONLY ? html`<button type="button" class="btn btn-g" @click=${() => this._set({ remaddr: HA_ONLY })}>${t("eoHaOnly")}</button>` : ""}
+        ${d.remaddr ? html`<button type="button" class="btn btn-g" @click=${() => this._set({ remaddr: "" })}>${t("eoFollowGlobal")}</button>` : ""}</div>` : ""}`;
+  }
+
+  _followsNote() {
+    return html`<span class="hint">${this._follows(this.draft)}</span>${this._bindWarn(this.draft)}`;
+  }
+
+  _bindField() {
+    return this._input("bind", t("bind"), { mono: true, hint: t("bindHint"), disabled: this.draft.kind === "enocean" && !!this._mainOf() });
+  }
+
+  _portField() {
+    const d = this.draft;
+    const [label, hint] = { modbus: ["mbPort", "mbPortHint"], enocean: ["eoPort", "eoPortHint"], onewire: ["owPort", "owPortHint"] }[d.kind] || ["port", "portHint"];
+    return this._input("port", t(label), { number: true, hint: t(hint), disabled: d.kind === "enocean" && !!this._mainOf() });
+  }
+
+  _maxField() {
+    const d = this.draft;
+    const [label, hint] = { modbus: ["maxClients", "mbClientsHint"], enocean: ["maxClients", "eoClientsHint"], onewire: ["owMaxClients", "owMaxClientsHint"], tcp: ["maxClients", "tcpMaxHint"] }[d.kind] || ["maxClients", "maxClientsHint"];
+    return this._input("max_clients", t(label), { number: true, hint: t(hint), disabled: d.kind === "enocean" && !!this._mainOf() });
+  }
+
+  _powerFields() {
+    const d = this.draft;
+    return html`<p class="hint">${t("powerSub")}</p>
+      <label class="fld"><span class="lbl">${t("powerSwitch")}</span>
+        <input class="inp mono" list="dp-switches" placeholder="switch.usb_hub" aria-invalid=${this._shown().power_switch ? "true" : "false"} .value=${d.power_switch || ""} @input=${(e) => this._set({ power_switch: e.target.value.trim() })}>
+        <datalist id="dp-switches">${(this.switches || []).map((s) => html`<option value=${s}></option>`)}</datalist>
+        ${this._err("power_switch")}<span class="hint">${t("powerSwitchHint")}</span></label>`;
+  }
+
+  _watchGroup(chosen) {
+    const d = this.draft;
+    const serial = d.kind === "serial";
+    const alerts = [["notify_missing", "o_notify_missing"], ["notify_no_client", "o_notify_no_client"], ...(serial ? [["stuck_disconnect", "o_stuck_disconnect"]] : [])]
+      .filter(([k]) => d[k]).map(([, label]) => t(label));
+    if (serial && d.silence_minutes) alerts.push(`${t("rowSilence")} ${d.silence_minutes} min`);
+    return this._group(t("grpWatch"),
+      this._sec("alerts", t("alerts"), alerts.length ? alerts.join(" · ") : t("secNone"), html`
+        <div class="opts">${this._check("notify_missing")}${this._check("notify_no_client")}${serial ? this._check("stuck_disconnect") : ""}</div>
+        ${serial ? html`<div class="opts">${this._row("silence_minutes", t("rowSilence"), { unit: "min", on: 30, hint: t("rowSilenceHint") })}</div>
+          ${d.silence_minutes || d.silence_restart ? html`<div class="grid2">
+          <label class="fld"><span class="lbl">${t("silenceRestart")}</span><select class="inp" aria-invalid=${this._shown().silence_restart ? "true" : "false"} @change=${(e) => this._set({ silence_restart: e.target.value })}>
+            ${["", "restart", ...(d.source === "device" || d.silence_restart === "usb" ? ["usb"] : [])].map((v) => html`<option value=${v} .selected=${(d.silence_restart || "") === v}>${t(`silenceRestart_${v || "off"}`)}</option>`)}</select>
+            ${this._err("silence_restart")}<span class="hint">${t("silenceRestartHint")}</span></label></div>` : ""}` : ""}`),
+      d.kind === "onewire" ? "" : this._sec("power", t("powerTitle"), d.power_switch || t("secNoSwitch"), this._powerFields()),
+      // an existing connection records on its "Live and recording" tab; there is none for it with the own ser2net.yaml
+      d.id && !(serial && this.state.source === "custom") ? "" : this._sec("trace", t("grpTrace"), t(d.kind === "modbus" || d.kind === "onewire" ? `trmb_${d.trace}` : `tr_${d.trace}`), this._trace()));
+  }
+
+  _clientHandling(d, rows) {
+    const summary = this._diffs([["timeout", "rowIdle", (v) => `${v} s`], ["kickolduser", "rowKick"], ...(d.kind === "serial" ? [["connector_retry_time", "rowRetry", (v) => `${v} s`], ["chardelay", "o_chardelay"], ["nodelay", "o_nodelay"], ["banner", "banner"], ["openstr", "openstr"], ["closestr", "closestr"]] : [])]);
+    return this._sec("clients", t("secClients"), summary, rows);
+  }
+
+  /** Name, and for a new connection nothing else: the template stands above. */
+  _nameSection(title, templates) {
+    const d = this.draft, tpl = d.template ? t(`tpl_${d.template}`) : t("tplNone");
+    return this._sec("name", title, templates ? `${d.name} · ${t("tplCurrent", { t: tpl })}` : d.name, html`
+      ${this._input("name", t("name"), d.kind === "serial" ? { hint: t("deviceSub") } : {})}${templates || ""}`);
+  }
+
+  // ---- Modbus -----------------------------------------------------------------------------
+
+  _mbTarget(chosen) {
+    const d = this.draft;
+    return html`<div class="fld"><span class="lbl" id="l-link">${t("mbLink")}</span>
+        <div class="seg" role="group" aria-labelledby="l-link">${LINKS.map((l) => html`<button type="button" aria-pressed=${d.link === l ? "true" : "false"}
+          @click=${() => this._set(l === "rtu" || l === "rtu_listen" ? { link: l, device_connections: 1, device: d.device || this._autoPick("") } : { link: l })}>${t(`link_${l}`)}</button>`)}</div>
+        <span class="hint">${t(`linksub_${d.link}`)}</span></div>
+      ${onBus(d) ? html`${this._devicePicker(chosen)}<div class="grid2">${this._serialFormat()}</div>` : html`<div class="grid2">
+        ${this._input("host", t("mbHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>`}`;
+  }
+
+  _modbusGroups(chosen, live) {
+    const d = this.draft, c = this.connection(this.connectionId);
+    const target = onBus(d) ? `${d.device || "–"} · ${d.baud} ${d.data_bits}${d.parity.toUpperCase()}${d.stop_bits}` : `${d.host || "–"}:${d.host_port}`;
+    const pace = [d.link === "rtu_listen" ? `${t("mbListenAge")} ${d.listen_max_age_s} s` : t("mbConf2", { s: Math.round(d.request_timeout_ms / 100) / 10, r: retriesText(d.retries) }),
+      d.request_gap_ms ? t("mbGapShort", { ms: d.request_gap_ms }) : "", d.connect_delay_ms ? `${t("rowConnectDelay")} ${d.connect_delay_ms} ms` : "",
+      d.device_connections > 1 ? `${t("mbLinks")} ${d.device_connections}` : ""].filter(Boolean).join(" · ");
+    const listen = d.link === "rtu_listen";
+    const units = [d.unit_map ? `${t("mbUnitMapShort")} ${d.unit_map}` : "", d.unit_routes ? `${t("mbRoutes")} ${d.unit_routes.split(/[,;\s]+/).filter(Boolean).length}` : ""].filter(Boolean).join(" · ");
+    const entities = (d.register_entities || "").split("\n").filter((l) => l.trim()).length;
+    return html`
+      ${this._group(t("grpDevice"),
+        live ? this._nameSection(t("secNameProfile"), this._mbProfiles()) : "",
+        this._sec("device", t("mbDevice"), `${t(`link_${d.link}`)}${live ? ` · ${target}` : ""}`, html`
+          ${live ? this._mbTarget(chosen) : ""}
+          ${onBus(d) && c?.tty ? this._fact(t("resolved"), c.tty) : ""}`),
+        this._sec("pace", t("secPace"), pace, html`
+          ${listen ? html`<div class="grid2">${this._input("listen_max_age_s", t("mbListenAge"), { number: true, hint: t("mbListenAgeHint") })}</div>` : html`<div class="grid2">
+            ${this._input("request_timeout_ms", t("mbTimeout"), { number: true, hint: t("mbTimeoutHint") })}
+            ${this._input("retries", t("mbRetries"), { number: true, hint: t("mbRetriesHint") })}</div>`}
+          <div class="rows">
+            ${this._row("connect_delay_ms", t("rowConnectDelay"), { unit: "ms", hint: onBus(d) ? "" : t("mbConnectDelayHint") })}
+            ${this._row("request_gap_ms", t("rowGap"), { unit: "ms", hint: t("rowGapHint") })}
+            ${onBus(d) ? "" : this._row("device_connections", t("mbLinks"), { hint: t("mbLinksHint") })}
+            ${onBus(d) && (chosen && chosen.ftdi || d.low_latency) ? this._switchRow("low_latency", t("rowLowLatency"), t("rowLowLatencyHint")) : ""}
+          </div>
+          ${c?.device_connections > 1 ? this._fact(t("mbLinksShort"), t("mbLinksVal", { o: c.modbus?.links_open ?? 0, n: c.device_connections })) : ""}`),
+        this._sec("cache", t("secCache"), d.cache_ms ? `${d.cache_ms} ms` : t("off"), html`<div class="rows">${this._row("cache_ms", t("rowCache"), { unit: "ms", on: 1000, hint: t("rowCacheHint") })}</div>`))}
+
+      ${this._group(t("grpAccess"),
+        this._sec("net", t("secNet"), this._netSummary(d), html`<p class="hint">${t("ifNetSub")}</p>
+          <div class="grid2">${live ? this._portField() : ""}${this._maxField()}</div>
+          ${live ? this._remaddrField() : ""}${this._bindField()}${this._followsNote()}`),
+        listen ? "" : this._sec("write", t("mbWrite"), html`${writeRule(d)}${this._routedWrites(d)}`, html`
+          <p class="hint">${t("mbWriteSub")}</p>
+          <div class="seg" role="group" aria-label=${t("mbWrite")}>${["all", "listed", "none"].map((v) => html`<button type="button" aria-pressed=${d.write_access === v ? "true" : "false"}
+            @click=${() => this._set({ write_access: v })}>${t(`wa_${v}`)}</button>`)}</div>
+          <span class="hint">${t(`wasub_${d.write_access}`)}</span>
+          ${d.write_access === "listed" ? this._input("write_clients", t("mbWriteClients"), { mono: true, hint: t("mbWriteClientsHint") }) : ""}
+          ${d.write_access === "none" ? "" : this._input("write_registers", t("mbWriteRegisters"), { mono: true, hint: t("mbWriteRegistersHint") })}
+          ${d.write_access === "none" ? "" : html`<label class="fld"><span class="lbl">${t("mbWriteRules")}</span>
+            <textarea class="inp mono" rows="3" spellcheck="false" aria-invalid=${this._shown().write_rules ? "true" : "false"} placeholder="192.168.1.20 40100-40120&#10;127.0.0.1 *" .value=${d.write_rules || ""} @input=${(e) => this._set({ write_rules: e.target.value })}></textarea>
+            ${this._err("write_rules")}<span class="hint">${t("mbWriteRulesHint")}</span></label>`}`),
+        this._clientHandling(d, html`<div class="rows">
+          ${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}
+          ${this._switchRow("kickolduser", t("rowKick"), t("rowKickHint"))}</div>`))}
+
+      ${this._group(t("grpData"),
+        this._sec("units", t("grpUnits"), units || t("secUnitsSame"), html`
+          ${this._input("unit_map", t("mbUnitMap"), { mono: true, hint: t("mbUnitMapHint") })}
+          ${this._routes(d)}`),
+        this._sec("entities", t("mbEntities"), entities ? tn("secEntitiesN", entities, { n: entities }) : t("secNone"), html`
+          <p class="hint">${t("mbEntitiesSub")}</p>
+          <label class="fld"><span class="lbl">${t("mbEntitiesField")}</span>
+            <textarea class="inp mono" rows="4" spellcheck="false" aria-invalid=${this._shown().register_entities ? "true" : "false"} placeholder="1 3 40083 int16 none 0.1 W power AC" .value=${d.register_entities || ""} @input=${(e) => this._set({ register_entities: e.target.value })}></textarea>
+            ${this._err("register_entities")}<span class="hint">${t("mbEntitiesHint")}</span></label>
+          <div class="rows">${this._row("entity_seconds", t("rowEntitySeconds"), { unit: "s", hint: t("mbEntitySecondsHint") })}</div>`),
+        this._sec("probe", t("mbProbe"), d.probe_seconds ? t("mbProbeVal", { s: d.probe_seconds, u: d.probe_unit, f: d.probe_function, a: d.probe_address }) : t("off"), html`
+          <div class="rows">${this._row("probe_seconds", t("rowProbe"), { unit: "s", on: 60, hint: t("mbProbeSub") })}</div>
+          <div class="grid2">${d.probe_seconds ? html`${this._input("probe_unit", t("mbUnit"), { number: true })}
+            <label class="fld"><span class="lbl">${t("mbFunction")}</span><select class="inp" @change=${(e) => this._set({ probe_function: Number(e.target.value) })}>
+              ${[3, 4].map((f) => html`<option value=${f} .selected=${d.probe_function === f}>${t(`fc_${f}`)}</option>`)}</select></label>
+            ${this._input("probe_address", t("mbAddress"), { number: true, hint: t("mbAddressHint") })}` : ""}</div>`))}`;
+  }
+
+  // ---- templates --------------------------------------------------------------------------
 
   _eoTemplate(k) {
     const d = this.draft, tpl = EO_TEMPLATES[k];
@@ -586,121 +768,99 @@ export class EditPage extends Page {
     if (!d.id) this._suggestName();
   }
 
-  /** The template card: the choices for a new connection; for an existing one folded, and a pick asks first because it overwrites fields. */
-  _tplCard(id, title, sub, keys, apply) {
+  /** The template choices; for an existing connection a pick asks first because it overwrites fields. */
+  _tplChoices(title, sub, keys, apply) {
     const d = this.draft, existing = !!d.id;
-    if (existing && !this.tplOpen) {
-      return html`<section class="card" aria-labelledby=${id}>
-        <div class="fold"><div><h2 id=${id}>${title}</h2><p class="hint" style="margin-top:4px">${t("tplCurrent", { t: d.template ? t(`tpl_${d.template}`) : t("tplNone") })}</p></div>
-          <button type="button" class="btn btn-g" @click=${() => { this.tplOpen = true; }}>${t("changeBtn")}</button></div>
-      </section>`;
-    }
     const pick = async (k) => {
       if (existing && !(await confirmDialog(this, t("tplConfirm"), t("tplApply")))) return;
       apply(k);
     };
-    return html`<section class="card" aria-labelledby=${id}>
-      <div><h2 id=${id}>${title}</h2><p class="hint" style="margin-top:4px">${sub}</p></div>
+    // step 2 of a new connection: one line, the fields below stay in view
+    if (!existing) {
+      const known = keys.includes(d.template);
+      return html`<label class="fld"><span class="lbl">${title}</span><select class="inp" @change=${(e) => { if (e.target.value) apply(e.target.value); }}>
+        ${known ? "" : html`<option value="" selected>${t("tplNone")}</option>`}
+        ${keys.map((k) => html`<option value=${k} .selected=${d.template === k}>${t(`tpl_${k}`)} · ${t(`tplsub_${k}`)}</option>`)}</select>
+        <span class="hint">${sub}</span></label>`;
+    }
+    return html`<fieldset><legend>${title}</legend><span class="hint">${sub}</span>
       <div class="choices">${keys.map((k) => html`<button type="button" class="choice" aria-pressed=${d.template === k ? "true" : "false"}
-        @click=${() => pick(k)}><b style="font-weight:500">${t(`tpl_${k}`)}</b><span class="hint">${t(`tplsub_${k}`)}</span></button>`)}</div>
-    </section>`;
+        @click=${() => pick(k)}><b style="font-weight:500">${t(`tpl_${k}`)}</b><span class="hint">${t(`tplsub_${k}`)}</span></button>`)}</div></fieldset>`;
   }
 
   _mbProfiles() {
-    return this._tplCard("t-mbtpl", t("mbProfile"), t("mbProfileSub"), Object.keys(PROFILES), (k) => this._set({ template: k, link: "tcp", device_connections: 1, ...PROFILES[k] }));
+    return this._tplChoices(t("mbProfile"), t("mbProfileSub"), Object.keys(PROFILES), (k) => this._set({ template: k, link: "tcp", device_connections: 1, ...PROFILES[k] }));
   }
 
   _eoTemplates() {
-    return this._tplCard("t-eotpl", t("eoTemplate"), t("eoTemplateSub"), Object.keys(EO_TEMPLATES), (k) => this._eoTemplate(k));
+    return this._tplChoices(t("eoTemplate"), t("eoTemplateSub"), Object.keys(EO_TEMPLATES), (k) => this._eoTemplate(k));
   }
 
-  _enoceanSections(chosen) {
+  _serialTemplates() {
+    return this._tplChoices(t("template"), t("templateSub"), Object.keys(TEMPLATES), (k) => this._serialTemplate(k));
+  }
+
+  // ---- EnOcean ----------------------------------------------------------------------------
+
+  _eoTarget(chosen) {
     const d = this.draft;
+    return html`<div class="fld"><span class="lbl" id="l-eolink">${t("eoLink")}</span>
+        <div class="seg" role="group" aria-labelledby="l-eolink">${["serial", "tcp"].map((l) => html`<button type="button" aria-pressed=${d.link === l ? "true" : "false"}
+          @click=${() => this._set(l === "serial" ? { link: l, device: d.device || this._autoPick("enocean") } : { link: l })}>${t(`eolink_${l}`)}</button>`)}</div>
+        ${this._err("link")}</div>
+      ${d.link === "serial" ? this._devicePicker(chosen) : html`<div class="grid2">
+        ${this._input("host", t("mbHost"), { mono: true, hint: t("eoHostHint") })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>`}`;
+  }
+
+  _enoceanGroups(chosen, live) {
+    const d = this.draft, c = this.connection(this.connectionId);
     const resting = !!this._mainOf(); // a fallback: its port and clients rest
     const serial = d.link === "serial";
-    const advancedCount = changedCount(d, [...ENOCEAN_ADVANCED, "timeout", "trace"]);
+    const fallback = this.state.connections.find((x) => x.id === d.fallback);
+    const main = this._mainOf();
     return html`
-      <section class="card" aria-labelledby="t-eogw">
-        <h2 id="t-eogw">${t("eoGateway")}</h2>
-        <div class="grid2">
-          <div class="fld"><span class="lbl" id="l-eolink">${t("eoLink")}</span>
-            <div class="seg" role="group" aria-labelledby="l-eolink">${["serial", "tcp"].map((l) => html`<button type="button" aria-pressed=${d.link === l ? "true" : "false"}
-              @click=${() => this._set(l === "serial" ? { link: l, device: d.device || this._autoPick("enocean") } : { link: l })}>${t(`eolink_${l}`)}</button>`)}</div>
-            ${this._err("link")}</div>
+      ${this._group(t("grpDevice"),
+        live ? this._nameSection(t("secNameTpl"), this._eoTemplates()) : "",
+        this._sec("device", t("eoGateway"), `${d.esp_protocol.toUpperCase()}${live ? ` · ${serial ? d.device || "–" : `${d.host || "–"}:${d.host_port}`}` : ""}${serial ? ` · ${d.baud}` : ""} · ${t("eoGap")} ${d.send_gap_ms} ms`, html`
+          ${live ? this._eoTarget(chosen) : ""}
           <div class="fld"><span class="lbl" id="l-eoproto">${t("eoProtocol")}</span>
             <div class="seg" role="group" aria-labelledby="l-eoproto">${["esp2", "esp3"].map((p) => html`<button type="button" aria-pressed=${d.esp_protocol === p ? "true" : "false"}
               @click=${() => this._set({ esp_protocol: p, ...(d.model && MODELS[d.model] !== p ? { model: "" } : {}) })}>${p.toUpperCase()}</button>`)}</div>
             <span class="hint">${t(`eoproto_${d.esp_protocol}`)}</span></div>
-        </div>
-        <label class="fld"><span class="lbl">${t("eoModel")}</span><select class="inp" aria-invalid=${this._shown().model ? "true" : "false"} aria-describedby="e-model" @change=${(e) => this._set({ model: e.target.value })}>
-          <option value="" .selected=${!d.model}>${t("eoModelNone")}</option>
-          ${Object.keys(MODELS).filter((m) => MODELS[m] === d.esp_protocol || m === d.model).map((m) => html`<option value=${m} .selected=${m === d.model}>${t(`eomodel_${m}`)}</option>`)}</select>
-          ${this._err("model")}<span class="hint">${t("eoModelHint")}</span></label>
-        ${serial ? html`${this._devicePicker(chosen)}
-          <label class="fld"><span class="lbl">${t("baud")}</span><select class="inp" @change=${(e) => this._set({ baud: Number(e.target.value) })}>
-            ${[...new Set([...ENOCEAN_BAUDS, d.baud])].sort((a, b) => a - b).map((b) => html`<option value=${b} .selected=${b === d.baud}>${b}</option>`)}</select>
-            ${this._err("baud")}</label>` : html`<div class="grid2">
-          ${this._input("host", t("mbHost"), { mono: true, hint: t("eoHostHint") })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>`}
-        <div class="grid2">${this._input("send_gap_ms", t("eoGap"), { number: true, hint: t("eoGapHint") })}</div>
-      </section>
-
-      ${this._fallbackSection()}
-
-      <section class="card" aria-labelledby="t-eoproxy">
-        <div><h2 id="t-eoproxy">${t("ifNetOnly")}</h2><p class="hint" style="margin-top:4px">${t("ifNetSub")}</p></div>
-        ${this._mainOf() ? html`<div class="note info">${t("fbPortNote", { a: this._mainOf().name })}</div>` : ""}
-        <div class="grid2">
-          ${this._input("port", t("eoPort"), { number: true, hint: t("eoPortHint"), disabled: resting })}
-          ${this._input("max_clients", t("maxClients"), { number: true, hint: t("eoClientsHint"), disabled: resting })}
-        </div>
-        ${this._input("remaddr", t("allowed"), { mono: true, hint: t("eoAllowedHint"), disabled: resting })}
-        ${!resting && (d.remaddr !== HA_ONLY || d.remaddr) ? html`<div style="display:flex;flex-wrap:wrap;gap:8px">
-          ${d.remaddr !== HA_ONLY ? html`<button type="button" class="btn btn-g" @click=${() => this._set({ remaddr: HA_ONLY })}>${t("eoHaOnly")}</button>` : ""}
-          ${d.remaddr ? html`<button type="button" class="btn btn-g" @click=${() => this._set({ remaddr: "" })}>${t("eoFollowGlobal")}</button>` : ""}</div>` : ""}
-        ${this._input("bind", t("bind"), { mono: true, hint: t("bindHint"), disabled: resting })}
-        <span class="hint">${this._follows(d)}</span>${this._bindWarn(d)}
-      </section>
-
-      <section class="card" aria-labelledby="t-eoreplay">
-        <div class="fold"><div><h2 id="t-eoreplay">${t("eoReplay")}</h2><p class="hint" style="margin-top:4px">${t("eoReplaySum", { n: d.replay_size, m: Math.round(d.replay_max_age_s / 60), p: d.replay_persist ? t("eoReplayDisk") : t("eoReplayMem") })}</p></div>
-          <button type="button" class="btn btn-g" aria-expanded=${this.replayOpen ? "true" : "false"} @click=${() => { this.replayOpen = !this.replayOpen; }}>${this.replayOpen ? t("closeA") : t("changeBtn")}</button></div>
-        ${this.replayOpen ? html`<p class="hint">${t("eoReplaySub")}</p>
-        <div class="rows">
-          ${this._row("replay_size", t("rowReplaySize"), { unit: t("unitTelegrams") })}
-          ${settingRow({ id: "f-replay_max_age_s", label: t("rowReplayAge"), unit: "min", value: Math.round(d.replay_max_age_s / 60), base: Math.round(DEFAULTS.replay_max_age_s / 60),
-            onValue: (v) => this._set({ replay_max_age_s: v * 60 }), err: this._err("replay_max_age_s"), invalid: !!this._shown().replay_max_age_s, describedBy: "e-replay_max_age_s" })}
-          ${this._switchRow("replay_persist", t("eoPersist"), t("eoPersistHint"))}
-        </div>` : ""}
-      </section>
-
-      <section class="card" aria-labelledby="t-adv">
-        <button type="button" class="toggle-head" aria-expanded=${this.advanced ? "true" : "false"} @click=${() => { this.advanced = !this.advanced; }}>
-          <span><h2 id="t-adv">${t("eoAccess")}</h2><span class="hint">${t("eoAccessSub")}</span></span>
-          <span class="chip">${advancedCount ? t("tuningSet", { n: advancedCount }) : t("tuningNone")} · ${this.advanced ? t("closeA") : t("open")}</span></button>
-        ${this.advanced ? html`
+          <label class="fld"><span class="lbl">${t("eoModel")}</span><select class="inp" aria-invalid=${this._shown().model ? "true" : "false"} aria-describedby="e-model" @change=${(e) => this._set({ model: e.target.value })}>
+            <option value="" .selected=${!d.model}>${t("eoModelNone")}</option>
+            ${Object.keys(MODELS).filter((m) => MODELS[m] === d.esp_protocol || m === d.model).map((m) => html`<option value=${m} .selected=${m === d.model}>${t(`eomodel_${m}`)}</option>`)}</select>
+            ${this._err("model")}<span class="hint">${t("eoModelHint")}</span></label>
+          ${serial ? html`<label class="fld"><span class="lbl">${t("baud")}</span><select class="inp" @change=${(e) => this._set({ baud: Number(e.target.value) })}>
+              ${[...new Set([...ENOCEAN_BAUDS, d.baud])].sort((a, b) => a - b).map((b) => html`<option value=${b} .selected=${b === d.baud}>${b}</option>`)}</select>
+              ${this._err("baud")}</label>` : ""}
+          <div class="grid2">${this._input("send_gap_ms", t("eoGap"), { number: true, hint: t("eoGapHint") })}</div>
+          ${serial && c?.tty ? this._fact(t("resolved"), c.tty) : ""}`),
+        this._sec("fallback", t("fbTitle"), main ? t("fbIsFallback", { a: main.name }) : fallback ? fallback.name : t("fbNone"), this._fallbackFields()),
+        this._sec("replay", t("eoReplay"), t("eoReplaySum", { n: d.replay_size, m: Math.round(d.replay_max_age_s / 60), p: d.replay_persist ? t("eoReplayDisk") : t("eoReplayMem") }), html`
+          <p class="hint">${t("eoReplaySub")}</p>
           <div class="rows">
-            ${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}
-            ${this._switchRow("kickolduser", t("rowKick"), t("rowKickHint"))}
-            ${serial && (chosen && chosen.ftdi || d.low_latency) ? this._switchRow("low_latency", t("rowLowLatency"), t("rowLowLatencyHint")) : ""}
-          </div>
-          ${this._trace()}` : ""}
-      </section>
+            ${this._row("replay_size", t("rowReplaySize"), { unit: t("unitTelegrams") })}
+            ${settingRow({ id: "f-replay_max_age_s", label: t("rowReplayAge"), unit: "min", value: Math.round(d.replay_max_age_s / 60), base: Math.round(DEFAULTS.replay_max_age_s / 60),
+              onValue: (v) => this._set({ replay_max_age_s: v * 60 }), err: this._err("replay_max_age_s"), invalid: !!this._shown().replay_max_age_s, describedBy: "e-replay_max_age_s" })}
+            ${this._switchRow("replay_persist", t("eoPersist"), t("eoPersistHint"))}
+          </div>`))}
 
-      <section class="card" aria-labelledby="t-app">
-        <h2 id="t-app">${t("alerts")}</h2>
-        <div class="opts">${this._check("notify_missing")}${this._check("notify_no_client")}</div>
-      </section>`;
+      ${this._group(t("grpAccess"),
+        this._sec("net", t("secNet"), this._netSummary(d), html`<p class="hint">${t("ifNetSub")}</p>
+          ${resting ? html`<div class="note info">${t("fbPortNote", { a: this._mainOf().name })}</div>` : ""}
+          <div class="grid2">${live ? this._portField() : ""}${this._maxField()}</div>
+          ${live ? this._remaddrField() : ""}${this._bindField()}${this._followsNote()}`),
+        this._clientHandling(d, html`<div class="rows">
+          ${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}
+          ${this._switchRow("kickolduser", t("rowKick"), t("rowKickHint"))}
+          ${serial && (chosen && chosen.ftdi || d.low_latency) ? this._switchRow("low_latency", t("rowLowLatency"), t("rowLowLatencyHint")) : ""}</div>`))}`;
   }
 
   /** EnOcean: the fallback gateway, picked from the other EnOcean connections. */
-  _fallbackSection() {
+  _fallbackFields() {
     const d = this.draft, main = this._mainOf();
-    if (main) {
-      return html`<section class="card" id="fallback" aria-labelledby="t-fb">
-        <h2 id="t-fb">${t("fbTitle")}</h2>
-        <div class="note info">${t("fbIsFallback", { a: main.name })} <a href="#/connection/${main.id}">${t("fbToMain", { a: main.name })}</a></div>
-      </section>`;
-    }
+    if (main) return html`<div class="note info">${t("fbIsFallback", { a: main.name })} <a href="#/connection/${main.id}">${t("fbToMain", { a: main.name })}</a></div>`;
     const all = this.state.connections;
     const taken = new Set(all.filter((c) => c.kind === "enocean" && c.fallback && c.id !== d.id).map((c) => c.fallback));
     const candidates = all.filter((c) => c.kind === "enocean" && c.id !== d.id && c.esp_protocol === d.esp_protocol && !c.fallback && !taken.has(c.id));
@@ -709,8 +869,7 @@ export class EditPage extends Page {
     const base = !chosen ? "" : mine && theirs ? (mine === theirs ? ["ok", t("fbBaseSame", { id: mine })] : ["bad", t("fbBaseDiffers", { b: chosen.name, theirs, mine })]) : ["info", t("fbBaseUnknown")];
     const seg = (key, values) => html`<div class="seg" role="group" aria-labelledby="l-${key}">${values.map((v) => html`<button type="button" aria-pressed=${d[key] === v ? "true" : "false"}
       @click=${() => this._set({ [key]: v })}>${t(`${key === "fallback_trigger" ? "fbtrig" : "fbret"}_${v}`)}</button>`)}</div>`;
-    return html`<section class="card" id="fallback" aria-labelledby="t-fb">
-      <div><h2 id="t-fb">${t("fbTitle")}</h2><p class="hint" style="margin-top:4px">${t("fbSub")}</p></div>
+    return html`<p class="hint">${t("fbSub")}</p>
       ${candidates.length || chosen ? html`<label class="fld"><span class="lbl">${t("fbPick")}</span>
         <select class="inp" aria-invalid=${this._shown().fallback ? "true" : "false"} @change=${(e) => this._set({ fallback: e.target.value })}>
           <option value="" .selected=${!d.fallback}>${t("fbNone")}</option>
@@ -720,77 +879,57 @@ export class EditPage extends Page {
       ${base ? html`<div class="note ${base[0]}">${base[1]}</div>` : ""}
       ${BUS_GATEWAYS.includes(d.template) ? html`<div class="note warn">${t("fbBusMain", { t: t(`tpl_${d.template}`) })}</div>` : ""}
       ${chosen && BUS_GATEWAYS.includes(chosen.template) ? html`<div class="note warn">${t("fbBusFallback", { b: chosen.name, t: t(`tpl_${chosen.template}`) })}</div>` : ""}
-      ${d.fallback ? html`<div class="fold"><div><b style="font-weight:500">${t("fbSwitching")}</b><p class="hint" style="margin-top:4px">${t("fbSwitchingSub")}</p></div>
-          <button type="button" class="btn btn-g" aria-expanded=${this.fbOpen ? "true" : "false"} @click=${() => { this.fbOpen = !this.fbOpen; }}>${this.fbOpen ? t("closeA") : t("changeBtn")}</button></div>
-        ${this.fbOpen ? html`<div class="grid2">
+      ${d.fallback ? html`<div><b style="font-weight:500">${t("fbSwitching")}</b><p class="hint">${t("fbSwitchingSub")}</p></div>
+        <div class="grid2">
           <div class="fld"><span class="lbl" id="l-fallback_trigger">${t("fbTrigger")}</span>${seg("fallback_trigger", ["probe", "disconnect"])}<span class="hint">${t(`fbtrigsub_${d.fallback_trigger}`, { s: d.fallback_probe_s, n: d.fallback_misses })}</span></div>
           <div class="fld"><span class="lbl" id="l-fallback_return">${t("fbReturn")}</span>${seg("fallback_return", ["auto", "manual"])}<span class="hint">${t(`fbretsub_${d.fallback_return}`, { s: d.fallback_stable_s })}</span></div></div>
-          <div class="rows">
-            ${d.fallback_trigger === "probe" ? html`${this._row("fallback_probe_s", t("rowFbProbe"), { unit: "s", hint: t("fbProbeHint") })}
-              ${this._row("fallback_misses", t("fbMisses"), { unit: "×", hint: t("fbMissesHint", { t: d.fallback_probe_s * d.fallback_misses }) })}` : ""}
-            ${d.fallback_return === "auto" ? this._row("fallback_stable_s", t("rowFbStable"), { unit: "s", hint: t("fbStableHint") }) : ""}
-            ${this._switchRow("fallback_listen", t("fbListen"), t("fbListenHint"))}
-          </div>` : ""}` : ""}
-    </section>`;
+        <div class="rows">
+          ${d.fallback_trigger === "probe" ? html`${this._row("fallback_probe_s", t("rowFbProbe"), { unit: "s", hint: t("fbProbeHint") })}
+            ${this._row("fallback_misses", t("fbMisses"), { unit: "×", hint: t("fbMissesHint", { t: d.fallback_probe_s * d.fallback_misses }) })}` : ""}
+          ${d.fallback_return === "auto" ? this._row("fallback_stable_s", t("rowFbStable"), { unit: "s", hint: t("fbStableHint") }) : ""}
+          ${this._switchRow("fallback_listen", t("fbListen"), t("fbListenHint"))}
+        </div>` : ""}`;
   }
 
-  /** 1-Wire: the owserver to share, the port for the programs, who may write. */
-  _onewireSections() {
+  // ---- 1-Wire -----------------------------------------------------------------------------
+
+  _owTarget() {
     const d = this.draft;
-    const own = d.link === "usb" || d.link === "link"; // the app's own owserver
-    const advancedCount = changedCount(d, ["timeout", "trace", ...(own ? ["owserver_cache_s"] : [])]);
-    return html`
-      <section class="card" aria-labelledby="t-owsrc">
-        <h2 id="t-owsrc">${t("owSource")}</h2>
+    return html`<div class="fld"><span class="lbl" id="t-owsrc">${t("owSource")}</span>
         <div class="seg" role="group" aria-labelledby="t-owsrc">${["owserver", "usb", "link"].map((v) => html`<button type="button" aria-pressed=${d.link === v ? "true" : "false"}
           @click=${() => this._set({ link: v, ...this._owPort(v) })}>${t(`owLink_${v}`)}</button>`)}</div>
-        <span class="hint">${t(`owLinkSub_${d.link}`)}</span>${this._err("link")}
-        ${d.link === "usb" ? this._owAdapters() : d.link === "link" ? html`<div class="grid2">${this._input("host", t("owLinkHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owLinkHostPort"), { number: true, hint: t("owLinkHostPortHint") })}</div>
-          <span class="hint" id="t-owproto">${t("owProto")}</span>
-          <div class="seg" role="group" aria-labelledby="t-owproto">${["link", "ds2480b"].map((v) => html`<button type="button" aria-pressed=${(d.link_protocol || "link") === v ? "true" : "false"}
-            @click=${() => this._set({ link_protocol: v })}>${t(`owProto_${v}`)}</button>`)}</div>
-          <span class="hint">${t(`owProtoSub_${d.link_protocol || "link"}`)}</span>${this._err("link_protocol")}`
-          : html`<div class="grid2">${this._input("host", t("owHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owHostPort"), { number: true, hint: t("owHostPortHint") })}</div>`}
-      </section>
+        <span class="hint">${t(`owLinkSub_${d.link}`)}</span>${this._err("link")}</div>
+      ${d.link === "usb" ? this._owAdapters() : d.link === "link" ? html`<div class="grid2">${this._input("host", t("owLinkHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owLinkHostPort"), { number: true, hint: t("owLinkHostPortHint") })}</div>
+        <div class="fld"><span class="lbl" id="t-owproto">${t("owProto")}</span>
+        <div class="seg" role="group" aria-labelledby="t-owproto">${["link", "ds2480b"].map((v) => html`<button type="button" aria-pressed=${(d.link_protocol || "link") === v ? "true" : "false"}
+          @click=${() => this._set({ link_protocol: v })}>${t(`owProto_${v}`)}</button>`)}</div>
+        <span class="hint">${t(`owProtoSub_${d.link_protocol || "link"}`)}</span>${this._err("link_protocol")}</div>`
+        : html`<div class="grid2">${this._input("host", t("owHost"), { mono: true, hint: t("mbHostHint") })}${this._input("host_port", t("owHostPort"), { number: true, hint: t("owHostPortHint") })}</div>`}`;
+  }
 
-      <section class="card" aria-labelledby="t-owproxy">
-        <div><h2 id="t-owproxy">${t("ifNetOnly")}</h2><p class="hint" style="margin-top:4px">${t("owNetSub")}</p></div>
-        <div class="grid2">
-          ${this._input("port", t("owPort"), { number: true, hint: t("owPortHint") })}
-          ${this._input("max_clients", t("owMaxClients"), { number: true, hint: t("owMaxClientsHint") })}
-        </div>
-        ${this._input("http_port", t("owHttpPort"), { number: true, hint: d.http_port && d.write_access !== "all" ? `${t("owHttpPortHint")} ${t("owHttpReadonly")}` : t("owHttpPortHint") })}
-        ${this._input("remaddr", t("allowed"), { mono: true, hint: t("remaddrHint") })}
-        ${d.remaddr !== HA_ONLY ? html`<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn btn-g" @click=${() => this._set({ remaddr: HA_ONLY })}>${t("eoHaOnly")}</button>
-          ${d.remaddr ? html`<button type="button" class="btn btn-g" @click=${() => this._set({ remaddr: "" })}>${t("eoFollowGlobal")}</button>` : ""}</div>` : html`<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn btn-g" @click=${() => this._set({ remaddr: "" })}>${t("eoFollowGlobal")}</button></div>`}
-        ${this._input("bind", t("bind"), { mono: true, hint: t("bindHint") })}
-        <span class="hint">${this._follows(d)}</span>${this._bindWarn(d)}
-      </section>
+  _onewireGroups(live) {
+    const d = this.draft;
+    const own = d.link === "usb" || d.link === "link"; // the app's own owserver
+    const source = d.link === "usb" ? t("owLink_usb") : `${t(`owLink_${d.link}`)} · ${d.host || "–"}:${d.host_port}`;
+    return html`
+      ${this._group(t("grpDevice"),
+        live ? this._nameSection(t("secName")) : "",
+        live || own ? this._sec("device", t("owSource"), live ? source : d.owserver_cache_s ? `${t("owCache")} ${d.owserver_cache_s} s` : `${t("owCache")} ${t("owCacheOff")}`, html`
+          ${live ? this._owTarget() : ""}
+          ${own ? html`<div class="rows">${this._row("owserver_cache_s", t("rowOwCache"), { unit: "s", on: 15, hint: t("owCacheHint") })}</div>` : ""}`) : "")}
 
-      <section class="card" aria-labelledby="t-write">
-        <div><h2 id="t-write">${t("mbWrite")}</h2><p class="hint" style="margin-top:4px">${t("owWriteSub")}</p></div>
-        <div class="seg" role="group" aria-labelledby="t-write">${["all", "listed", "none"].map((v) => html`<button type="button" aria-pressed=${d.write_access === v ? "true" : "false"}
-          @click=${() => this._set(v === "listed" && !d.write_clients ? { write_access: v, write_clients: HA_ONLY } : { write_access: v })}>${t(`wa_${v}`)}</button>`)}</div>
-        <span class="hint">${t(`owwasub_${d.write_access}`)}</span>
-        ${d.write_access === "listed" ? this._input("write_clients", t("mbWriteClients"), { mono: true, hint: t("mbWriteClientsHint") }) : ""}
-      </section>
-
-      <section class="card" aria-labelledby="t-adv">
-        <button type="button" class="toggle-head" aria-expanded=${this.advanced ? "true" : "false"} @click=${() => { this.advanced = !this.advanced; }}>
-          <span><h2 id="t-adv">${t("tuning")}</h2><span class="hint">${t("owTuningSub")}</span></span>
-          <span class="chip">${advancedCount ? t("tuningSet", { n: advancedCount }) : t("tuningNone")} · ${this.advanced ? t("closeA") : t("open")}</span></button>
-        ${this.advanced ? html`
-          <div class="rows">
-            ${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("owIdleHint") })}
-            ${own ? this._row("owserver_cache_s", t("rowOwCache"), { unit: "s", on: 15, hint: t("owCacheHint") }) : ""}
-          </div>
-          ${this._trace()}` : ""}
-      </section>
-
-      <section class="card" aria-labelledby="t-app">
-        <h2 id="t-app">${t("alerts")}</h2>
-        <div class="opts">${this._check("notify_missing")}${this._check("notify_no_client")}</div>
-      </section>`;
+      ${this._group(t("grpAccess"),
+        this._sec("net", t("secNet"), this._netSummary(d), html`<p class="hint">${t("owNetSub")}</p>
+          <div class="grid2">${live ? this._portField() : ""}${this._maxField()}</div>
+          ${this._input("http_port", t("owHttpPort"), { number: true, hint: d.http_port && d.write_access !== "all" ? `${t("owHttpPortHint")} ${t("owHttpReadonly")}` : t("owHttpPortHint") })}
+          ${live ? this._remaddrField() : ""}${this._bindField()}${this._followsNote()}`),
+        this._sec("write", t("mbWrite"), writeRule(d), html`
+          <p class="hint">${t("owWriteSub")}</p>
+          <div class="seg" role="group" aria-label=${t("mbWrite")}>${["all", "listed", "none"].map((v) => html`<button type="button" aria-pressed=${d.write_access === v ? "true" : "false"}
+            @click=${() => this._set(v === "listed" && !d.write_clients ? { write_access: v, write_clients: HA_ONLY } : { write_access: v })}>${t(`wa_${v}`)}</button>`)}</div>
+          <span class="hint">${t(`owwasub_${d.write_access}`)}</span>
+          ${d.write_access === "listed" ? this._input("write_clients", t("mbWriteClients"), { mono: true, hint: t("mbWriteClientsHint") }) : ""}`),
+        this._clientHandling(d, html`<div class="rows">${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("owIdleHint") })}</div>`))}`;
   }
 
   /** The usual port when the source changes: an owserver's 4304, a serial bridge's 10001
@@ -808,83 +947,146 @@ export class EditPage extends Page {
       ${!i && a.driver && a.driver !== "usbfs" ? html`<br><span class="hint">${t("owKernelDriver", { d: a.driver })}</span>` : ""}</div>`)}`;
   }
 
-  _onewirePreview() {
-    const d = this.draft;
-    return html`<section class="card" aria-labelledby="t-prev">
-      <div><h2 id="t-prev">${t("mbPreview")}</h2><p class="hint" style="margin-top:4px">${t("owPreviewSub")}</p></div>
-      <ol class="flow">
-        <li><b>${tn("mbFlowClients", d.max_clients, { n: d.max_clients })}</b><span class="hint">${t("owFlowClients", { p: d.port })}</span></li>
-        <li><b>${t("owFlowProxy")}</b><span class="hint">${t(`owFlowWrite_${d.write_access}`)}</span></li>
-        <li><b>owserver</b><span class="hint mono" style="overflow-wrap:anywhere">${d.link === "usb" ? t("owFlowUsb") : d.link === "link" ? t(d.link_protocol === "ds2480b" ? "owFlowDs2480b" : "owFlowLink", { a: `${d.host || "–"}:${d.host_port}` }) : `${d.host || "–"}:${d.host_port}`}</span></li>
-      </ol>
-      ${this._follows(d) ? html`<div class="note info">${this._follows(d)}</div>` : ""}
-      ${this._errorList()}
-    </section>`;
+  // ---- TCP forwarder ----------------------------------------------------------------------
+
+  _tcpTarget() {
+    return html`<div class="grid2">${this._input("host", t("mbHost"), { mono: true })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>`;
   }
 
-  _enoceanPreview() {
+  _tcpGroups(live) {
     const d = this.draft;
-    const target = d.link === "serial" ? `${d.device || "–"} · ${d.baud}` : `${d.host || "–"}:${d.host_port}`;
-    return html`<section class="card" aria-labelledby="t-prev">
-      <div><h2 id="t-prev">${t("mbPreview")}</h2><p class="hint" style="margin-top:4px">${t("eoPreviewSub")}</p></div>
-      <ol class="flow">
-        <li><b>${tn("mbFlowClients", d.max_clients, { n: d.max_clients })}</b><span class="hint">${t("eoFlowClients", { p: d.port })}</span></li>
-        <li><b>${t("eoFlowQueue")}</b><span class="hint">${t("eoFlowQueueSub", { ms: d.send_gap_ms })}</span></li>
-        <li><b>${d.esp_protocol.toUpperCase()} · ${t(`eolink_${d.link}`)}</b><span class="hint mono" style="overflow-wrap:anywhere">${target}</span></li>
-      </ol>
-      ${d.bind && d.bind.startsWith("127.") ? html`<div class="note info">${this._follows(d)}</div>`
-        : html`<div class="note ${d.remaddr && d.remaddr !== HA_ONLY ? "warn" : "info"}">${!d.remaddr ? this._follows(d) : d.remaddr === HA_ONLY ? t("eoHaOnlyNote") : t("eoLanNote", { a: d.remaddr })}</div>`}
-      ${this._errorList()}
-    </section>`;
+    return html`
+      ${this._group(t("grpDevice"),
+        live ? this._nameSection(t("secName")) : "",
+        this._sec("device", t("tcpDevice"), `${live ? `${d.host || "–"}:${d.host_port} · ` : ""}${d.tcp_decode === "http" ? "HTTP" : t("tcpDecodeNone")}`, html`
+          <p class="hint">${t("tcpDeviceSub")}</p>
+          ${live ? this._tcpTarget() : ""}
+          <div class="fld"><span class="lbl" id="l-decode">${t("tcpDecode")}</span>
+            <div class="seg" role="group" aria-labelledby="l-decode">${[["http", "HTTP"], ["", t("tcpDecodeNone")]].map(([v, l]) => html`<button type="button" aria-pressed=${d.tcp_decode === v ? "true" : "false"} @click=${() => this._set({ tcp_decode: v })}>${l}</button>`)}</div>
+            <span class="hint">${t(d.tcp_decode === "http" ? "tcpDecodeHttpHint" : "tcpDecodeNoneHint")}</span>${this._err("tcp_decode")}</div>
+          ${d.tcp_decode === "http" ? this._input("request_timeout_ms", t("tcpTimeout"), { number: true, hint: t("tcpTimeoutHint") }) : ""}`))}
+
+      ${this._group(t("grpAccess"),
+        this._sec("net", t("secNet"), this._netSummary(d), html`<p class="hint">${t("ifNetSub")}</p>
+          <div class="grid2">${live ? this._portField() : ""}${this._maxField()}</div>
+          ${live ? this._remaddrField() : ""}${this._bindField()}${this._followsNote()}`),
+        this._clientHandling(d, html`<div class="rows">${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}</div>`))}`;
   }
 
-  /** TCP forwarder: the device, the port for the programs, what the trace reads. */
-  _tcpSections() {
+  // ---- serial -----------------------------------------------------------------------------
+
+  _serialTarget(chosen) {
     const d = this.draft;
-    return html`<section class="card" aria-labelledby="t-tcp">
-        <div><h2 id="t-tcp">${t("tcpDevice")}</h2><p class="hint" style="margin-top:4px">${t("tcpDeviceSub")}</p></div>
-        <div class="grid2">${this._input("host", t("mbHost"), { mono: true })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>
-        <div class="fld"><span class="lbl" id="l-decode">${t("tcpDecode")}</span>
-          <div class="seg" role="group" aria-labelledby="l-decode">${[["http", "HTTP"], ["", t("tcpDecodeNone")]].map(([v, l]) => html`<button type="button" aria-pressed=${d.tcp_decode === v ? "true" : "false"} @click=${() => this._set({ tcp_decode: v })}>${l}</button>`)}</div>
-          <span class="hint">${t(d.tcp_decode === "http" ? "tcpDecodeHttpHint" : "tcpDecodeNoneHint")}</span>${this._err("tcp_decode")}</div>
-        ${d.tcp_decode === "http" ? this._input("request_timeout_ms", t("tcpTimeout"), { number: true, hint: t("tcpTimeoutHint") }) : ""}
-      </section>
-      <section class="card" aria-labelledby="t-net">
-        <div><h2 id="t-net">${t("ifNetOnly")}</h2><p class="hint" style="margin-top:4px">${t("ifNetSub")}</p></div>
-        <div class="grid2">${this._input("port", t("port"), { number: true, hint: t("portHint") })}${this._input("max_clients", t("maxClients"), { number: true, hint: t("tcpMaxHint") })}</div>
-        ${this._input("remaddr", t("allowed"), { mono: true, hint: t("remaddrHint") })}
-        ${this._input("bind", t("bind"), { mono: true, hint: t("bindHint") })}
-        <span class="hint">${this._follows(d)}</span>${this._bindWarn(d)}
-        <div class="opts">${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}</div>
-        <div class="opts">${this._check("notify_missing")}${this._check("notify_no_client")}</div>
-        ${this._trace()}
-      </section>`;
+    return html`<div class="fld"><span class="lbl" id="l-source">${t("dataSource")}</span>
+        <div class="seg" role="group" aria-labelledby="l-source">${["device", "tcp"].map((v) => html`<button type="button" aria-pressed=${d.source === v ? "true" : "false"}
+          @click=${() => this._set(v === "device" ? { source: v, device: d.device || this._autoPick(STICKS.includes(d.template) ? d.template : "") } : { source: v, host_port: d.host_port === 502 ? 8888 : d.host_port })}>${t(`source_${v}`)}</button>`)}</div>
+        <span class="hint">${t(`sourcesub_${d.source}`)}</span>${this._err("source")}</div>
+      ${d.source === "tcp" ? this._tcpTarget() : this._devicePicker(chosen)}`;
   }
 
-  _tcpPreview() {
-    const d = this.draft;
-    return html`<section class="card" aria-labelledby="t-prev">
-      <div><h2 id="t-prev">${t("mbPreview")}</h2></div>
-      <ol class="flow">
-        <li><b>${tn("mbFlowClients", d.max_clients, { n: d.max_clients })}</b><span class="hint">TCP → ${t("port")} ${d.port}</span></li>
-        <li><b>${d.tcp_decode === "http" ? "HTTP" : "TCP"}</b><span class="hint mono" style="overflow-wrap:anywhere">${d.host || "–"}:${d.host_port}</span></li>
-      </ol>
-      ${this._errorList()}
-    </section>`;
+  _serialGroups(chosen, live) {
+    const d = this.draft, c = this.connection(this.connectionId), usb = c?.usb;
+    const format = `${d.baud} ${d.data_bits}${d.parity.toUpperCase()}${d.stop_bits}`;
+    const lines = this._diffs([["local", "o_local"], ["rtscts", "o_rtscts"], ["xonxoff", "o_xonxoff"], ["hangup_when_done", "o_hangup_when_done"], ["nobreak", "o_nobreak"], ["low_latency", "o_low_latency"], ["dtr", "dtr"], ["rts", "rts"], ["rs485", "rs485"]]);
+    const app = this._diffs([["keep_open", "o_keep_open"], ["meter_entities", "o_meter_entities"]]);
+    return html`
+      ${this._group(t("grpDevice"),
+        live ? this._nameSection(t("secNameTpl"), this._serialTemplates()) : "",
+        live ? this._sec("device", t("devicePick"), d.source === "tcp" ? `${t("source_tcp")} · ${d.host || "–"}:${d.host_port}` : d.device || "–", html`
+          ${this._serialTarget(chosen)}
+          ${d.source === "device" && c?.tty ? this._fact(t("resolved"), c.tty) : ""}
+          ${d.source === "device" && usb ? this._fact(t("usb"), `${[usb.manufacturer, usb.product].filter(Boolean).join(" · ") || `${usb.vendor_id}:${usb.product_id}`}${usb.serial ? ` · ${t("serialNo")} ${usb.serial}` : ""}${usb.driver ? ` · ${usb.driver}` : ""}`) : ""}`) : "",
+        d.source === "tcp" ? "" : this._sec("if", t("ifSerial"), `${format}${lines === t("secStd") ? "" : ` · ${lines}`}`, html`
+          <p class="hint">${t("ifSerialSub", { f: format })}</p>
+          <div class="grid2">${this._serialFormat()}</div>
+          <fieldset><legend>${t("serialSide")}</legend>
+            <div class="opts">${["local", "rtscts", "xonxoff", "hangup_when_done", "nobreak"].map((k) => this._check(k))}
+              ${chosen && chosen.ftdi || d.low_latency ? this._check("low_latency") : ""}</div>
+            <div class="grid2">
+              ${["dtr", "rts"].map((k) => html`<label class="fld"><span class="lbl">${t(k)}</span><select class="inp" @change=${(e) => this._set({ [k]: e.target.value })}>
+                ${[["", t("lineDefault")], ["on", t("on")], ["off", t("off")]].map(([v, l]) => html`<option value=${v} .selected=${d[k] === v}>${l}</option>`)}</select></label>`)}
+              ${this._input("rs485", t("rs485"), { mono: true, hint: t("rs485Hint") })}
+            </div></fieldset>`))}
+
+      ${this._group(t("grpAccess"),
+        this._sec("net", t("secNet"), this._netSummary(d), html`<p class="hint">${t("ifNetSub")}</p>
+          <div class="grid2">${live ? this._portField() : ""}${this._maxField()}</div>
+          <div class="fld"><span class="lbl" id="l-mode">${t("mode")}</span>
+            <div class="seg" role="group" aria-labelledby="l-mode">${["raw", "rfc2217", "telnet"].map((m) => html`<button type="button" aria-pressed=${d.mode === m ? "true" : "false"} @click=${() => this._set({ mode: m })}>${m === "rfc2217" ? "RFC2217" : m}</button>`)}</div>
+            <span class="hint">${t(`mode_${d.mode}`)}</span></div>
+          ${live ? this._remaddrField() : ""}${this._bindField()}${this._followsNote()}`),
+        this._clientHandling(d, html`<div class="opts">
+            ${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: html`${t("rowIdleHint")} <span class="mono">timeout</span>` })}
+            ${this._row("connector_retry_time", t("rowRetry"), { unit: "s", hint: html`${t("rowRetryHint")} <span class="mono">connector-retry-time</span>` })}
+            ${this._check("kickolduser")}${this._check("chardelay")}</div>
+          <div class="grid2">${this._input("banner", t("banner"))}${this._input("openstr", t("openstr"), { mono: true })}${this._input("closestr", t("closestr"), { mono: true })}</div>
+          <fieldset><legend>${t("tcpSide")}</legend><div class="opts">${this._check("nodelay")}</div></fieldset>`))}
+
+      ${this._group(t("grpData"),
+        this._sec("app", t("appSide"), app, html`
+          <div class="opts">${this._check("keep_open")}${this._check("meter_entities")}</div>
+          ${d.meter_entities ? html`<span class="hint">${t("meterEntitiesHint")}</span>` : ""}`),
+        this._sec("expert", t("extra"), d.extra.length ? tn("secExtraN", d.extra.length, { n: d.extra.length }) : t("secNone"), html`
+          <label class="fld"><span class="lbl">${t("extra")}</span>
+            <textarea class="inp mono" rows="3" .value=${this.extraRaw} aria-invalid=${this._shown().extra ? "true" : "false"}
+              @input=${(e) => { this.extraRaw = e.target.value; this._set({ extra: parseExtra(e.target.value) }); }}></textarea>
+            ${this._err("extra")}<span class="hint">${t("extraHint")}</span></label>`))}`;
   }
 
-  _modbusPreview() {
+  // ---- what saving makes of it ------------------------------------------------------------
+
+  _flow(items) {
+    return html`<ol class="flow">${items.map(([head, sub, mono]) => html`<li><b>${head}</b><span class="hint ${mono ? "mono" : ""}" style=${mono ? "overflow-wrap:anywhere" : ""}>${sub}</span></li>`)}</ol>`;
+  }
+
+  _previewGroup() {
+    const d = this.draft, clients = [tn("mbFlowClients", d.max_clients, { n: d.max_clients })];
+    let title = t("mbPreview"), body;
+    if (d.kind === "serial") {
+      title = t("preview");
+      body = html`<p class="hint">${t("previewSub")}</p><div class="code" style="white-space:pre-wrap">${this.yaml ? this.yaml.replace(/([,;])(?=\S)/g, "$1\u200b") : "…"}</div>`;
+    } else if (d.kind === "modbus") {
+      const target = onBus(d) ? `${d.device || "–"} · ${d.baud} ${d.data_bits}${d.parity.toUpperCase()}${d.stop_bits}` : `${d.host || "–"}:${d.host_port}`;
+      body = html`<p class="hint">${t("mbPreviewSub")}</p>${this._flow([[...clients, `Modbus TCP → ${t("port")} ${d.port}`],
+        [t("mbFlowQueue"), t("mbFlowQueueSub", { ms: d.request_timeout_ms, r: retriesText(d.retries) })], [t(`link_${d.link}`), target, true]])}
+        ${this._follows(d) ? html`<div class="note info">${this._follows(d)}</div>` : ""}`;
+    } else if (d.kind === "enocean") {
+      const target = d.link === "serial" ? `${d.device || "–"} · ${d.baud}` : `${d.host || "–"}:${d.host_port}`;
+      body = html`<p class="hint">${t("eoPreviewSub")}</p>${this._flow([[...clients, t("eoFlowClients", { p: d.port })],
+        [t("eoFlowQueue"), t("eoFlowQueueSub", { ms: d.send_gap_ms })], [`${d.esp_protocol.toUpperCase()} · ${t(`eolink_${d.link}`)}`, target, true]])}
+        ${d.bind && d.bind.startsWith("127.") ? html`<div class="note info">${this._follows(d)}</div>`
+          : html`<div class="note ${d.remaddr && d.remaddr !== HA_ONLY ? "warn" : "info"}">${!d.remaddr ? this._follows(d) : d.remaddr === HA_ONLY ? t("eoHaOnlyNote") : t("eoLanNote", { a: d.remaddr })}</div>`}`;
+    } else if (d.kind === "onewire") {
+      const source = d.link === "usb" ? t("owFlowUsb") : d.link === "link" ? t(d.link_protocol === "ds2480b" ? "owFlowDs2480b" : "owFlowLink", { a: `${d.host || "–"}:${d.host_port}` }) : `${d.host || "–"}:${d.host_port}`;
+      body = html`<p class="hint">${t("owPreviewSub")}</p>${this._flow([[...clients, t("owFlowClients", { p: d.port })],
+        [t("owFlowProxy"), t(`owFlowWrite_${d.write_access}`)], ["owserver", source, true]])}
+        ${this._follows(d) ? html`<div class="note info">${this._follows(d)}</div>` : ""}`;
+    } else {
+      body = this._flow([[...clients, `TCP → ${t("port")} ${d.port}`], [d.tcp_decode === "http" ? "HTTP" : "TCP", `${d.host || "–"}:${d.host_port}`, true]]);
+    }
+    return html`<section class="card grpcard" aria-label=${title}>${this._sec("preview", title, t("secPreview"), body)}</section>`;
+  }
+
+  _groups(chosen, live) {
     const d = this.draft;
-    const target = onBus(d) ? `${d.device || "–"} · ${d.baud} ${d.data_bits}${d.parity.toUpperCase()}${d.stop_bits}` : `${d.host || "–"}:${d.host_port}`;
-    return html`<section class="card" aria-labelledby="t-prev">
-      <div><h2 id="t-prev">${t("mbPreview")}</h2><p class="hint" style="margin-top:4px">${t("mbPreviewSub")}</p></div>
-      <ol class="flow">
-        <li><b>${tn("mbFlowClients", d.max_clients, { n: d.max_clients })}</b><span class="hint">Modbus TCP → ${t("port")} ${d.port}</span></li>
-        <li><b>${t("mbFlowQueue")}</b><span class="hint">${t("mbFlowQueueSub", { ms: d.request_timeout_ms, r: retriesText(d.retries) })}</span></li>
-        <li><b>${t(`link_${d.link}`)}</b><span class="hint mono" style="overflow-wrap:anywhere">${target}</span></li>
-      </ol>
-      ${this._follows(d) ? html`<div class="note info">${this._follows(d)}</div>` : ""}
-      ${this._errorList()}
+    const own = d.kind === "modbus" ? this._modbusGroups(chosen, live) : d.kind === "enocean" ? this._enoceanGroups(chosen, live)
+      : d.kind === "onewire" ? this._onewireGroups(live) : d.kind === "tcp" ? this._tcpGroups(live) : this._serialGroups(chosen, live);
+    return html`${own}${this._watchGroup(chosen)}${this._previewGroup()}`;
+  }
+
+  /** The fields a new connection cannot do without (or that are worth a look), all visible. */
+  _primary(chosen) {
+    const d = this.draft;
+    const templates = d.kind === "serial" ? this._serialTemplates() : d.kind === "modbus" ? this._mbProfiles() : d.kind === "enocean" ? this._eoTemplates() : "";
+    const target = d.kind === "serial" ? this._serialTarget(chosen) : d.kind === "modbus" ? this._mbTarget(chosen) : d.kind === "enocean" ? this._eoTarget(chosen)
+      : d.kind === "onewire" ? this._owTarget() : this._tcpTarget();
+    return html`<section class="card" aria-labelledby="t-main">
+      <h2 id="t-main">${t("newMissing")}</h2>
+      ${templates}
+      ${this._input("name", t("name"), d.kind === "serial" ? { hint: t("deviceSub") } : {})}
+      ${target}
+      ${this._portField()}
+      ${this._remaddrField()}${this._followsNote()}
     </section>`;
   }
 
@@ -896,134 +1098,146 @@ export class EditPage extends Page {
     return `${what}${kind} · ${serial} · ${d.tty}${used}`;
   }
 
+  // ---- the three steps of a new connection ------------------------------------------------
+
+  async _toStep(step) {
+    this.step = step;
+    await this.updateComplete;
+    this.renderRoot.querySelector("[aria-current='step']")?.scrollIntoView({ block: "nearest" });
+    this.renderRoot.querySelector(".stepfocus")?.focus();
+  }
+
+  /** A found adapter: its kind and device are filled in already. */
+  _useFound(x) {
+    const kind = usbKind(x);
+    this.picked = x.stable;
+    this._kind(kind === "enocean" ? "enocean" : "serial");
+    this.otherDevice = false;
+    if (kind === "enocean") this._set({ device: x.stable, link: "serial" });
+    else {
+      const template = STICKS.includes(kind) ? kind : this.draft.template;
+      const patch = { source: "device", device: x.stable };
+      this._set(patch);
+      if (template !== this.draft.template) this._serialTemplate(template);
+      this._set(patch);
+    }
+    this._suggestName();
+    this._toStep(2);
+  }
+
+  _useKind(kind) {
+    this.picked = "";
+    this._kind(kind);
+    this._toStep(2);
+  }
+
+  _useOneWireAdapter() {
+    this.picked = "";
+    this._kind("onewire");
+    this._set({ link: "usb", ...this._owPort("usb") });
+    this._toStep(2);
+  }
+
+  _steps() {
+    return html`<ol class="steps" aria-label=${t("newSteps")}>${["newStep1", "newStep2", "newStep3"].map((k, i) => html`<li
+      aria-current=${this.step === i + 1 ? "step" : "false"} class=${i + 1 < this.step ? "done" : ""}><span class="num">${i + 1 < this.step ? icon("check", 14) : i + 1}</span>${t(k)}</li>`)}</ol>`;
+  }
+
+  _step1() {
+    const free = this.state.devices.filter((x) => !x.used_by);
+    const wires = this.state.connections.some((c) => c.kind === "onewire" && c.link === "usb") ? [] : this.state.onewire_adapters || [];
+    const what = (x) => [x.manufacturer, x.product].filter(Boolean).join(" ") || x.driver || x.tty;
+    return html`
+      <section class="card" aria-labelledby="t-found">
+        <div><h2 id="t-found" class="stepfocus" tabindex="-1">${t("newFound")}</h2><p class="hint" style="margin-top:4px">${t("newFoundSub")}</p></div>
+        ${free.length || wires.length ? html`<ul class="found">
+          ${free.map((x) => html`<li><span class="what"><b>${what(x)}</b>${usbKind(x) ? html`<span class="chip info">${t(`usb_${usbKind(x)}`)}</span>` : ""}
+              <span class="hint mono">${x.stable}</span><span class="hint">${x.serial ? `${t("serialNo")} ${x.serial}` : t("noSerial")} · ${x.tty}</span></span>
+            <button type="button" class="btn btn-s" aria-label=${t("newPickOf", { n: `${what(x)} ${x.tty}` })} @click=${() => this._useFound(x)}>${t("newPick")}</button></li>`)}
+          ${wires.map((a) => html`<li><span class="what"><b>${a.product || "DS2490"}</b><span class="chip info">${t("kind_onewire")}</span><span class="hint">${a.place}</span></span>
+            <button type="button" class="btn btn-s" aria-label=${t("newPickOf", { n: a.product || "DS2490" })} @click=${this._useOneWireAdapter}>${t("newPick")}</button></li>`)}
+        </ul>` : html`<p class="hint">${t("newFoundNone")}</p>`}
+      </section>
+      <section class="card" aria-labelledby="t-kind">
+        <div><h2 id="t-kind">${t("newByKind")}</h2><p class="hint" style="margin-top:4px">${t("newByKindSub")}</p></div>
+        <div class="choices">${["serial", "modbus", "enocean", "onewire", "tcp"].map((k) => html`<button type="button" class="choice" @click=${() => this._useKind(k)}>
+          <b style="font-weight:500;display:flex;align-items:center;gap:8px">${icon(k, 18)}${t(`kind_${k}`)}</b><span class="hint">${t(`kindsub_${k}`)}</span></button>`)}</div>
+      </section>`;
+  }
+
+  _step3() {
+    const c = this.connection(this.made);
+    if (!c) return html`<p class="hint" role="status">${t("loading")}</p>`;
+    const more = () => { this.made = ""; this._load(); this._toStep(1); };
+    return html`
+      <div class="note ${c.enabled ? "ok" : "info"} stepfocus" tabindex="-1" role="status">${t(c.enabled ? "newMadeRuns" : "newMadeOff", { n: c.name, p: c.port })}</div>
+      <section class="card" aria-labelledby="t-enter">
+        <div><h2 id="t-enter">${t("newEnter")}</h2><p class="hint" style="margin-top:4px">${t("newEnterSub")}</p></div>
+        <div class="addrs">${(c.addresses || []).map((a) => html`<div class="well">
+          <div class="row" style="justify-content:flex-start;gap:8px"><span class="dot" style="color:${a.reachable ? "var(--ok)" : "var(--muted)"}"></span><b style="font-weight:500">${t(`target_${a.target}`)}</b></div>
+          ${Object.entries(a.urls).map(([k, u]) => html`<div class="row" style="gap:4px;margin-top:4px"><span class="mono" style="overflow-wrap:anywhere">${u}</span>
+            <button type="button" class="btn btn-g" aria-label="${t("copy")}: ${u}" @click=${() => this._copy(`${a.target}${k}`, u)}>${icon(this.copied === `${a.target}${k}` ? "check" : "copy", 16)}</button></div>`)}
+          ${a.reachable ? "" : html`<div class="hint" style="margin-top:2px">${a.host ? t(`why_${a.why}`, { a: c.remaddr }) : t("lanUnknown")}</div>`}</div>`)}</div>
+      </section>
+      ${c.enabled ? html`<section class="card" aria-labelledby="t-first">
+        <h2 id="t-first">${c.clients.length ? t("newConnected") : t("newWaiting")}</h2>
+        <p class="hint" role="status">${c.clients.length ? c.clients.map((cl) => cl.address).join(" · ") : t("newWaitingSub")}</p>
+      </section>` : ""}
+      <div class="quick">
+        <a class="btn btn-p" href="#/connection/${c.id}">${t("newDone")}</a>
+        ${c.kind === "modbus" || c.kind === "enocean" ? html`<a class="btn btn-s" href="#/connection/${c.id}/tools">${t("newTest")}</a>` : ""}
+        <button type="button" class="btn btn-g" @click=${more}>${t("newMore")}</button>
+      </div>`;
+  }
+
+  async _copy(key, text) {
+    if (await copyText(text)) { this.copied = key; setTimeout(() => { if (this.copied === key) this.copied = ""; }, 2000); }
+  }
+
+  // ---- render -----------------------------------------------------------------------------
+
+  _form(body, isNew) {
+    const d = this.draft;
+    return html`<form class="main-col" @submit=${this._save} novalidate>
+      ${body}
+      ${this._errorList()}
+      ${isNew ? html`<div class="actions">
+          <a class="btn btn-g cancel" href="#/connections" @click=${(e) => this._cancel(e, "#/connections")}>${t("cancel")}</a>
+          ${this._effects(true)}
+          <div class="quick end">
+            <button type="button" class="btn btn-g" ?disabled=${this.saving} @click=${(e) => this._save(e, false)}>${t("newSaveOnly")}</button>
+            <button type="submit" class="btn btn-p" ?disabled=${this.saving}>${t("newStart")}</button></div></div>`
+        : html`${this._dirty() || Object.keys(this._shown()).length ? html`<div class="actions">
+          ${this._dirty() ? html`<span class="chip warn">${t("unsaved")}</span>` : ""}
+          ${this._effects(false)}
+          <div class="quick end">
+            <button type="button" class="btn btn-g" @click=${this._reset}>${t("discard")}</button>
+            <button type="submit" class="btn btn-p" ?disabled=${this.saving}>${t("save")}</button></div></div>` : ""}
+          <div><button type="button" class="btn btn-d" @click=${this._delete}>${t("delete")} ${d.name}</button></div>`}
+    </form>`;
+  }
+
   render() {
     const d = this.draft;
     if (!d) return skeleton("edit");
-    const devices = this.state.devices;
-    const chosen = devices.find((x) => x.stable === d.device || x.by_id.includes(d.device) || x.by_path.includes(d.device));
-    const advancedCount = changedCount(d, [...ADVANCED, "local", "chardelay", "meter_entities", "dtr", "rts", "rs485", "timeout", "connector_retry_time", "banner", "openstr", "closestr", "extra", "trace"]);
-    const isNew = !d.id;
-    return html`
-      <p class="crumb"><a href="#/connections">${t("connectionsTitle")}</a> › ${isNew ? t("newConnection") : d.name}</p>
-      <h1 style="margin:12px 0 20px">${isNew ? t("newConnection") : t("editConnection")}</h1>
-      <div class="cols"><form class="main-col" @submit=${this._save} novalidate>
-        ${isNew ? html`<section class="card" aria-labelledby="t-kind">
-          <div><h2 id="t-kind">${t("kind")}</h2><p class="hint" style="margin-top:4px">${t("kindSub")}</p></div>
-          <div class="choices">${["serial", "modbus", "enocean", "onewire", "tcp"].map((k) => html`<button type="button" class="choice" aria-pressed=${d.kind === k ? "true" : "false"}
-            @click=${() => this._kind(k)}><b style="font-weight:500;display:flex;align-items:center;gap:8px">${icon(k, 18)}${t(`kind_${k}`)}</b><span class="hint">${t(`kindsub_${k}`)}</span></button>`)}</div>
-        </section>` : ""}
-        ${d.kind !== "serial" ? html`${d.kind === "enocean" ? this._eoTemplates() : d.kind === "modbus" ? this._mbProfiles() : ""}<section class="card" aria-labelledby="t-base">
-          <h2 id="t-base">${t("basics")}</h2>
-          ${this._input("name", t("name"))}
-        </section>${d.kind === "tcp" ? this._tcpSections() : d.kind === "modbus" ? this._modbusSections(chosen) : d.kind === "onewire" ? this._onewireSections() : this._enoceanSections(chosen)}` : html`
-        ${this._tplCard("t-tpl", t("template"), t("templateSub"), Object.keys(TEMPLATES), (k) => this._serialTemplate(k))}
-
-        <section class="card" aria-labelledby="t-base">
-          <h2 id="t-base">${t("basics")}</h2>
-          ${this._input("name", t("name"), { hint: t("deviceSub") })}
-        </section>
-
-        <section class="card" aria-labelledby="t-dev">
-          <h2 id="t-dev">${t("devicePick")}</h2>
-          <div class="fld"><span class="lbl" id="l-source">${t("dataSource")}</span>
-            <div class="seg" role="group" aria-labelledby="l-source">${["device", "tcp"].map((v) => html`<button type="button" aria-pressed=${d.source === v ? "true" : "false"}
-              @click=${() => this._set(v === "device" ? { source: v, device: d.device || this._autoPick(STICKS.includes(d.template) ? d.template : "") } : { source: v, host_port: d.host_port === 502 ? 8888 : d.host_port })}>${t(`source_${v}`)}</button>`)}</div>
-            <span class="hint">${t(`sourcesub_${d.source}`)}</span>${this._err("source")}</div>
-          ${d.source === "tcp" ? html`<div class="grid2">${this._input("host", t("mbHost"), { mono: true })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>`
-            : this._devicePicker(chosen)}
-        </section>
-
-        ${d.source === "tcp" ? "" : html`<section class="card" aria-labelledby="t-if">
-          <div><h2 id="t-if">${t("ifSerial")}</h2><p class="hint" style="margin-top:4px">${t("ifSerialSub", { f: `${d.baud} ${d.data_bits}${d.parity.toUpperCase()}${d.stop_bits}` })}</p></div>
-          <div class="grid2">${this._serialFormat()}</div>
-        </section>`}
-
-        <section class="card" aria-labelledby="t-net">
-          <div><h2 id="t-net">${t("ifNetOnly")}</h2><p class="hint" style="margin-top:4px">${t("ifNetSub")}</p></div>
-          <div class="grid2">
-            ${this._input("port", t("port"), { number: true, hint: t("portHint") })}
-            ${this._input("max_clients", t("maxClients"), { number: true, hint: t("maxClientsHint") })}
-          </div>
-          <div class="fld"><span class="lbl" id="l-mode">${t("mode")}</span>
-            <div class="seg" role="group" aria-labelledby="l-mode">${["raw", "rfc2217", "telnet"].map((m) => html`<button type="button" aria-pressed=${d.mode === m ? "true" : "false"} @click=${() => this._set({ mode: m })}>${m === "rfc2217" ? "RFC2217" : m}</button>`)}</div>
-            <span class="hint">${t(`mode_${d.mode}`)}</span></div>
-          ${this._input("remaddr", t("allowed"), { mono: true, hint: STICKS.includes(d.template) ? `${t("remaddrHint")} ${t("remaddrZwave")}` : t("remaddrHint") })}
-          ${this._input("bind", t("bind"), { mono: true, hint: t("bindHint") })}
-          <span class="hint">${this._follows(d)}</span>${this._bindWarn(d)}
-        </section>
-
-        <section class="card" aria-labelledby="t-adv">
-          <button type="button" class="toggle-head" aria-expanded=${this.advanced ? "true" : "false"} @click=${() => { this.advanced = !this.advanced; }}>
-            <span><h2 id="t-adv">${t("advanced")}</h2><span class="hint">${t("advancedSub")}</span></span>
-            <span class="chip">${advancedCount ? t("tuningSet", { n: advancedCount }) : t("tuningNone")} · ${this.advanced ? t("closeA") : t("open")}</span></button>
-          ${this.advanced ? html`
-            <fieldset><legend>${t("appSide")}</legend>
-              <div class="opts">${this._check("keep_open")}${this._check("meter_entities")}</div>
-              ${d.meter_entities ? html`<span class="hint">${t("meterEntitiesHint")}</span>` : ""}
-              ${this._trace()}</fieldset>
-            <fieldset><legend>${t("serialSide")}</legend>
-              <div class="opts">${["local", "rtscts", "xonxoff", "hangup_when_done", "nobreak"].map((k) => this._check(k))}
-                ${chosen && chosen.ftdi || d.low_latency ? this._check("low_latency") : ""}</div>
-              <div class="grid2">
-                ${["dtr", "rts"].map((k) => html`<label class="fld"><span class="lbl">${t(k)}</span><select class="inp" @change=${(e) => this._set({ [k]: e.target.value })}>
-                  ${[["", t("lineDefault")], ["on", t("on")], ["off", t("off")]].map(([v, l]) => html`<option value=${v} .selected=${d[k] === v}>${l}</option>`)}</select></label>`)}
-                ${this._input("rs485", t("rs485"), { mono: true, hint: t("rs485Hint") })}
-              </div></fieldset>
-            <fieldset><legend>${t("connectionSide")}</legend>
-              <div class="opts">
-                ${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: html`${t("rowIdleHint")} <span class="mono">timeout</span>` })}
-                ${this._row("connector_retry_time", t("rowRetry"), { unit: "s", hint: html`${t("rowRetryHint")} <span class="mono">connector-retry-time</span>` })}
-                ${this._check("kickolduser")}${this._check("chardelay")}</div>
-              <div class="grid2">${this._input("banner", t("banner"))}${this._input("openstr", t("openstr"), { mono: true })}${this._input("closestr", t("closestr"), { mono: true })}</div>
-            </fieldset>
-            <fieldset><legend>${t("tcpSide")}</legend>
-              <div class="opts">${this._check("nodelay")}</div>
-            </fieldset>
-            <label class="fld"><span class="lbl">${t("extra")}</span>
-              <textarea class="inp mono" rows="3" .value=${this.extraRaw} aria-invalid=${this._shown().extra ? "true" : "false"}
-                @input=${(e) => { this.extraRaw = e.target.value; this._set({ extra: parseExtra(e.target.value) }); }}></textarea>
-              ${this._err("extra")}<span class="hint">${t("extraHint")}</span></label>` : ""}
-        </section>
-
-        <section class="card" aria-labelledby="t-app">
-          <h2 id="t-app">${t("alerts")}</h2>
-          <div class="opts">${this._check("notify_missing")}${this._check("notify_no_client")}${this._check("stuck_disconnect")}</div>
-          <div class="opts">${this._row("silence_minutes", t("rowSilence"), { unit: "min", on: 30, hint: t("rowSilenceHint") })}</div>
-          ${d.silence_minutes || d.silence_restart ? html`<div class="grid2">
-            <label class="fld"><span class="lbl">${t("silenceRestart")}</span><select class="inp" aria-invalid=${this._shown().silence_restart ? "true" : "false"} @change=${(e) => this._set({ silence_restart: e.target.value })}>
-              ${["", "restart", ...(d.source === "device" || d.silence_restart === "usb" ? ["usb"] : [])].map((v) => html`<option value=${v} .selected=${(d.silence_restart || "") === v}>${t(`silenceRestart_${v || "off"}`)}</option>`)}</select>
-              ${this._err("silence_restart")}<span class="hint">${t("silenceRestartHint")}</span></label></div>` : ""}
-        </section>`}
-
-        ${d.kind === "onewire" ? "" : html`<section class="card" aria-labelledby="t-power">
-          <div><h2 id="t-power">${t("powerTitle")}</h2><p class="hint" style="margin-top:4px">${t("powerSub")}</p></div>
-          <label class="fld"><span class="lbl">${t("powerSwitch")}</span>
-            <input class="inp mono" list="dp-switches" placeholder="switch.usb_hub" aria-invalid=${this._shown().power_switch ? "true" : "false"} .value=${d.power_switch || ""} @input=${(e) => this._set({ power_switch: e.target.value.trim() })}>
-            <datalist id="dp-switches">${(this.switches || []).map((s) => html`<option value=${s}></option>`)}</datalist>
-            ${this._err("power_switch")}<span class="hint">${t("powerSwitchHint")}</span></label>
-        </section>`}
-
-        <section class="card" aria-labelledby="t-on">
-          <div class="fold"><div><h2 id="t-on">${isNew ? t("startNow") : t("enabled")}</h2><p class="hint" style="margin-top:4px">${isNew ? t("startNowSub") : t("enabledSub")}</p></div>
-            ${toggle(d.enabled, isNew ? t("startNow") : t("enabled"), (v) => this._set({ enabled: v }))}</div>
-        </section>
-
-        ${d.kind === "tcp" ? this._tcpPreview() : d.kind === "modbus" ? this._modbusPreview() : d.kind === "enocean" ? this._enoceanPreview() : d.kind === "onewire" ? this._onewirePreview() : html`<section class="card" aria-labelledby="t-prev">
-          <div class="fold"><div><h2 id="t-prev">${t("preview")}</h2><p class="hint" style="margin-top:4px">${t("previewSub")}</p></div>
-            <button type="button" class="btn btn-g arrow" aria-expanded=${this.yamlOpen ? "true" : "false"} @click=${() => { this.yamlOpen = !this.yamlOpen; }}>${this.yamlOpen ? t("closeA") : t("open")}</button></div>
-          ${this.yamlOpen ? html`<div class="code" style="white-space:pre-wrap">${this.yaml ? this.yaml.replace(/([,;])(?=\S)/g, "$1\u200b") : "…"}</div>` : ""}
-          ${this._errorList()}
-        </section>`}
-
-        <div class="actions">
-          ${isNew ? "" : html`<button type="button" class="btn btn-d" @click=${this._delete}>${t("delete")}</button>`}
-          ${this._dirty() ? html`<span class="chip warn">${t("unsaved")}</span>` : ""}
-          ${this._effects(isNew)}
-          <div style="display:flex;gap:8px;margin-left:auto">
-            <a class="btn btn-g" href=${isNew ? "#/connections" : `#/connection/${d.id}`} @click=${(e) => this._cancel(e, isNew ? "#/connections" : `#/connection/${d.id}`)}>${t("cancel")}</a>
-            <button type="submit" class="btn btn-p" ?disabled=${this.saving}>${t("save")}</button>
-          </div>
-        </div>
-      </form></div>`;
+    const chosen = this.state.devices.find((x) => x.stable === d.device || x.by_id.includes(d.device) || x.by_path.includes(d.device));
+    if (d.id) {
+      // inside the connection's "Settings" tab: the page's head, state and switch are above
+      const custom = d.kind === "serial" && this.state.source === "custom"; // no switch in the head then
+      return this._form(html`${custom ? html`<section class="card" aria-labelledby="t-on"><div class="fold"><div><h2 id="t-on">${t("enabled")}</h2><p class="hint" style="margin-top:4px">${t("enabledSub")}</p></div>
+        ${toggle(d.enabled, t("enabled"), (v) => this._set({ enabled: v }))}</div></section>` : ""}${this._groups(chosen, true)}`, false);
+    }
+    const head = html`<p class="crumb"><a href="#/connections" @click=${(e) => this._cancel(e, "#/connections")}>${t("connectionsTitle")}</a> › ${t("newConnection")}</p>
+      <div class="head" style="margin-top:12px"><h1>${t("newConnection")}</h1>
+        ${this.step === 1 ? html`<button type="button" class="btn btn-s" @click=${() => this.dispatchEvent(new CustomEvent("dp-import-open", { bubbles: true, composed: true }))}>${icon("upload", 16)}${t("newImport")}</button>` : ""}</div>
+      ${this._steps()}`;
+    if (this.step === 3) return html`${head}<div class="stack">${this._step3()}</div>`;
+    if (this.step === 1) return html`${head}<div class="stack">${this._step1()}</div>`;
+    const found = chosen && this.picked === chosen.stable;
+    return html`${head}
+      <div class="well chosen"><span class="stepfocus" tabindex="-1">${icon(d.kind, 18)} <b style="font-weight:500">${found ? [chosen.manufacturer, chosen.product].filter(Boolean).join(" ") || chosen.driver || chosen.tty : t(`kind_${d.kind}`)}</b>
+        ${found ? html`<span class="hint"> · ${t(`kind_${d.kind}`)} · ${chosen.tty}</span>` : ""}</span>
+        <button type="button" class="btn btn-g" @click=${() => this._toStep(1)}>${t("newOther")}</button></div>
+      <div class="cols">${this._form(html`${this._primary(chosen)}<div><h2>${t("newRest")}</h2><p class="hint" style="margin-top:4px">${t("newRestSub")}</p></div>${this._groups(chosen, false)}`, true)}</div>`;
   }
 }

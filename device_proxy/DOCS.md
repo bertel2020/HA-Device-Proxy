@@ -27,12 +27,12 @@ in the sidebar instead.
 ## Getting started
 
 1. Install the app and start it; open **Device Proxy** in the sidebar.
-2. Either **import** your existing configuration (**Settings → Back up and transfer → Import**:
+2. Either **import** your existing configuration (on the **Connections** page or while adding:
    ser2net 4 `ser2net.yaml`, ser2net 3 `ser2net.conf` or the options of ha-modbusproxy), or
-   **add a connection**: choose serial device or Modbus device; for a serial device pick a
-   template (smart meter SML or D0, Z-Wave or Zigbee stick, generic), the device from the list and a
-   TCP port; for a Modbus device its address (or RS485 adapter) and the port for the
-   clients.
+   **add a connection** in three steps: choose a device that was found or the kind; check what
+   is needed (template, name, device or address, port, who may connect; everything else is at
+   its default and can be opened per area); **Create and start**. The third step shows the
+   address to enter and waits for the first client.
 3. Point the clients at the address the connection shows (**Overview → Addresses**):
 
 | Client | Address |
@@ -84,17 +84,15 @@ plugged in (on another USB port, in the VM under another number), the Connection
 connection's page say so, with a button to take it over; with several such adapters you pick the right
 one. An adapter with a serial number is only offered when the serial number matches.
 
-**Advanced** holds ser2net's options, all optional: flow control (RTS/CTS, XON/XOFF), modem
+ser2net's options are in the areas **Serial interface**, **Handling of clients** and **Further options**, all optional: flow control (RTS/CTS, XON/XOFF), modem
 lines (`local`), DTR/RTS on open, RS485, timeout, retry time, allowed clients (`remaddr`),
 banner, open and close strings, `nodelay`, a bind address, FTDI latency and further ser2net
-options as `name: value` lines. The form shows the resulting `ser2net.yaml` part while you
-type.
+options as `name: value` lines. **Preview** shows the resulting `ser2net.yaml` part.
 
 Settings like these are rows throughout the editor and the settings page: name and
 explanation on the left, a narrow field with its unit or a switch on the right. Where 0 means
 "off" or "never", a switch turns the setting on with a sensible value. A value that differs from
-the default is marked **changed** with a link back to the default, and a closed **Advanced**
-says how many differ (for Modbus also which).
+the default is marked **changed** with a link back to the default. A closed area shows in one line what is set there.
 
 ### A connection's page
 
@@ -113,7 +111,7 @@ ones below, with a filter by connection.
 | **Senders** (EnOcean) | who has sent |
 | **Devices** (1-Wire) | the devices on the bus, writes |
 | **Tools** | the tools of the kind, **Restart**, **Maintenance** (left out when there is nothing to do) |
-| **Settings** | how the connection is set up, with **Edit** |
+| **Settings** | shows and changes the setup: one line per area with what applies; **Change** opens its fields, **Save** and **Discard** appear once something is changed; **Delete** below |
 
 ### Who may connect
 
@@ -132,13 +130,12 @@ ones below, with a filter by connection.
   the device.
 
 A **Z-Wave or Zigbee stick** starts with a rule of its own, because it takes commands without a login:
-Home Assistant and the apps only (`127.0.0.1, 172.30.32.0/23` under **Advanced → Allowed
-clients**). Empty the field to let the network setting decide.
+Home Assistant and the apps only (`127.0.0.1, 172.30.32.0/23` under **Allowed clients**). Empty the field to let the network setting decide.
 
 The **Zigbee** template allows one client, because a Zigbee network has one program in charge of
 the coordinator. ZHA connects with `socket://host:port`, Zigbee2MQTT with `tcp://host:port`. It
 sets 115200 baud, which fits most sticks; a stick that needs hardware flow control gets RTS/CTS
-under **Advanced**.
+under **Serial interface**.
 
 ### Several clients on one device
 
@@ -209,7 +206,7 @@ The table also shows the requests of the last minute and how the device's answer
 **Settings**: port for the clients (502 by default; each connection needs its own), number
 of clients, answer timeout, further attempts, a pause after connecting (ha-modbusproxy's
 `connection_time`, for devices that need a moment) and a pause between requests for slow
-devices. Under **Advanced**: disconnect idle clients and replace the oldest client when all
+devices. Under **Handling of clients**: disconnect idle clients and replace the oldest client when all
 places are taken. Allowed clients and a bind address are in the **Network access** card – the
 network setting applies as for serial devices.
 
@@ -222,7 +219,7 @@ marks the device not reachable at once. Probes are counted on their own, not as 
 integration …), a cache time of e.g. 500 ms lets the device answer each read only once in
 that time; the same read while one is on its way waits for that answer. Only reads
 (functions 1–4) are cached, never exceptions; a write empties the cache. Off by default; it is
-switched on under **Advanced → Cache reads**. Whether it pays off the proxy measures while it
+switched on under **Cache → Cache reads**. Whether it pays off the proxy measures while it
 is off: how many reads another client made the same in the second before (see the tips below).
 
 **Connections to the device**: for a network device that allows several connections at
@@ -258,7 +255,7 @@ the charging registers while `127.0.0.1 *` leaves Home Assistant free. The first
 applies instead of **Registers that may be written**. A line does not let anyone write: who may
 write at all is still decided by the write access. **Check access** names the line that applies.
 
-**Units of other connections** (under **Advanced**): one port for several devices, as many
+**Units of other connections** (under **Units**): one port for several devices, as many
 energy managers and evcc expect a single Modbus gateway. Each line names a unit asked here,
 another Modbus connection of the app and the unit there, e.g. unit 2 → "Meter" (unit 1). A
 client asking unit 2 is answered by that connection's device, in turn with its own clients
@@ -266,7 +263,7 @@ and with its cache; a write must be allowed by both connections (write access an
 Only one step: a connection whose units are routed elsewhere routes none of its own. While
 the other connection is off, the client gets exception 0A.
 
-**Unit ids**: under **Advanced** the unit a client asks for can be rewritten
+**Unit ids**: under **Units** the unit a client asks for can be rewritten
 (`client=device`, e.g. `1=3, 2=5`), for clients that always ask unit 1 while the device
 answers on another one. Imported from modbus-proxy's `unit_id_remapping`.
 
@@ -340,7 +337,7 @@ Tool requests are not counted as the clients'. Only "write registers" changes th
 **Registers as entities**: for a device without an integration the app can read registers itself
 and offer them as sensors over MQTT, without any YAML. Under **Read registers → Decode values**
 find the right type, swap and scale, give the value a name, a unit and a device class and press
-**Add as an entity**. The list is under **Advanced → Registers as entities** with one line per
+**Add as an entity**. The list is under **Registers as entities** with one line per
 entity (`unit function address type swap scale unit class name`, e.g.
 `1 3 40083 int16 none 0.1 W power AC power`, `-` for no unit or class), at most 50, read every
 30 seconds by default. Each read goes to the device in turn with the clients and is not counted
@@ -620,7 +617,7 @@ once in 10 minutes. **USB reset** on the connection's page and the button in Hom
 that by hand; the clients and what the app knows about the bus stay. The owserver card shows
 whether owserver runs, its restarts and resets and its last messages.
 
-Under **Advanced**, **Cache for read values** sets how long the own owserver answers a value
+Under **Source**, **Cache for read values** sets how long the own owserver answers a value
 from its cache instead of asking the bus (15 s by default; switched off, every read goes to the
 bus). When several
 programs read the same sensors, a value around their poll interval saves bus time; reads of
@@ -826,7 +823,7 @@ In a connection's **Tools** tab:
   connection's clients are disconnected and connect again afterwards. Nothing is sent to the
   device, so it works with meters that push their data.
 
-**Meter readings as entities** (in the form under **Advanced**, on by default with the eHZ
+**Meter readings as entities** (on the **Settings** tab under **App**, on by default with the eHZ
 templates): with MQTT the connection's device in Home Assistant gets "Meter reading import"
 and "Meter reading export" in kWh and "Power" in W, ready for the Energy dashboard. The app
 reads them from the data the meter sends anyway (SML only from telegrams with a correct CRC),
