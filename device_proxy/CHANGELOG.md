@@ -20,6 +20,8 @@
 
 ### Changed
 
+- **Tabs on a connection's page:** Overview, Live, Registers, Senders or Devices, Tools and Settings instead of one long page; the live view is open in its own tab, and every tab has its own address.
+
 - **Needs attention:** the Connections page lists at the top what is wrong or worth a look, with the next step, including new computers to mark as known or to block.
 - **List instead of cards:** one row per connection with the address to copy and the figures that fit its kind; on a phone a short row with its switch.
 - **Filters and order:** a new filter "Notes"; to reorder the kinds, drag a group by the grip in its heading instead of a filter chip.

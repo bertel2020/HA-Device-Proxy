@@ -20,6 +20,7 @@
 
 ### Geändert
 
+- **Reiter auf der Verbindungsseite:** Übersicht, Live, Register, Sender oder Geräte, Werkzeuge und Einstellungen statt einer langen Seite; die Live-Daten sind in ihrem Reiter offen, und jeder Reiter hat eine eigene Adresse.
 - **Braucht Aufmerksamkeit:** Die Seite Verbindungen listet oben, was nicht stimmt oder einen Blick wert ist, mit dem nächsten Schritt, auch neue Rechner zum Bekanntmachen oder Blockieren.
 - **Liste statt Karten:** Je Verbindung eine Zeile mit der Adresse zum Kopieren und den Kennzahlen, die zur Art passen; am Handy eine kurze Zeile mit Schalter.
 - **Filter und Reihenfolge:** Neuer Filter „Hinweise“; die Arten sortierst du jetzt am Griff der Gruppenüberschrift statt am Filterknopf.

@@ -296,13 +296,10 @@ export function connectionState(c, ser2netRunning) {
   return ["stRunning", "ok"];
 }
 
-/** Scroll to a card on the same page (opened if it is folded), from a link's click. */
+/** A link to a card of the connection page: the page shows the card's tab and scrolls to it. */
 export function jumpTo(ev, id) {
   ev.preventDefault();
-  const target = ev.currentTarget.getRootNode().getElementById(id);
-  const fold = target?.querySelector("details");
-  if (fold) fold.open = true;
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  ev.currentTarget.dispatchEvent(new CustomEvent("dp-jump", { detail: id, bubbles: true, composed: true }));
 }
 
 /** Trouble marked as seen, for everyone who looks: "counters" start again from 0,
@@ -332,8 +329,9 @@ export function lastErrorNote(c, s) {
     ${down ? "" : seenButton(c.id, "last_error")}</div>`;
 }
 
-/** A card folded by default that remembers in the browser whether it was opened; `sectionId` is the anchor to jump to. */
-export function foldCard(key, id, title, sub, body, force = false, sectionId = "") {
+/** A foldable card that remembers in the browser whether it was opened; `sectionId` is the anchor to jump to,
+ * `open` whether it is open while nothing was chosen. */
+export function foldCard(key, id, title, sub, body, force = false, sectionId = "", open = false) {
   let pref = null;
   try { pref = localStorage.getItem(key); } catch { /* private window */ }
   return html`<section class="card" id=${sectionId || nothing} aria-labelledby=${id}>
@@ -346,7 +344,9 @@ export function foldCard(key, id, title, sub, body, force = false, sectionId = "
       .tc[open] .chev svg { transform: rotate(180deg); }
       .tc .chev .on { display: none; } .tc[open] .chev .on { display: inline; } .tc[open] .chev .off { display: none; }
     </style>
-    <details class="tc" ?open=${pref === "1" || force} @toggle=${(e) => { try { localStorage.setItem(key, e.target.open ? "1" : "0"); } catch { /* private window */ } }}>
+    <details class="tc" ?open=${pref === "1" || (pref === null && open) || force} @toggle=${(e) => {
+      if (pref === null && e.target.open === open) return; // opened by itself: nothing chosen yet
+      try { localStorage.setItem(key, e.target.open ? "1" : "0"); } catch { /* private window */ } }}>
       <summary><h2 id=${id} style="display:inline">${title}</h2><span class="hint">· ${sub}</span>
         <span class="chev"><span class="off">${t("toolsShow")}</span><span class="on">${t("toolsHide")}</span>${icon("chevron", 18)}</span></summary>
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">${body}</div>
@@ -355,7 +355,7 @@ export function foldCard(key, id, title, sub, body, force = false, sectionId = "
 }
 
 /** The Tools card. */
-export const toolsCard = (key, id, sub, body, force = false) => foldCard(key, id, t("tools"), sub, body, force);
+export const toolsCard = (key, id, sub, body, force = false) => foldCard(key, id, t("tools"), sub, body, force, "", true);
 
 export const navigate = (hash) => { location.hash = hash; };
 

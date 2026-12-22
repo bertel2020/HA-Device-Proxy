@@ -36,7 +36,7 @@ Reiter „Dokumentation“ der App die englische Fassung an.
    Modbus-Gerät wählen; bei einem seriellen Gerät eine Vorlage (Zähler SML oder D0, Z-Wave- oder Zigbee-Stick,
    allgemein), das Gerät aus der Liste und einen TCP-Port; bei einem Modbus-Gerät seine Adresse
    (oder den RS485-Adapter) und den Port für die Clients.
-3. Die Clients auf die Adresse einstellen, die die Verbindung zeigt (**Details → Adressen**):
+3. Die Clients auf die Adresse einstellen, die die Verbindung zeigt (**Übersicht → Adressen**):
 
 | Client | Adresse |
 |---|---|
@@ -100,6 +100,22 @@ Erklärung, rechts ein schmales Feld mit Einheit oder ein Schalter. Wo 0 „aus�
 schaltet ein Schalter die Einstellung mit einem sinnvollen Wert ein. Ein Wert, der vom Standard
 abweicht, ist mit **geändert** markiert, mit einem Link zurück zum Standard, und ein zugeklapptes
 **Erweitert** sagt, wie viele abweichen (bei Modbus auch welche).
+
+### Die Seite einer Verbindung
+
+Oben stehen Name, Zustand, die Adresse für Home Assistant und der Ein-/Aus-Schalter, darunter die
+Reiter. Jeder Reiter hat eine eigene Adresse, Neuladen bleibt also darauf, und „Zurück“ verlässt
+die Verbindung.
+
+| Reiter | Inhalt |
+|---|---|
+| **Übersicht** | Zustand und Zähler, Clients, letzte Ereignisse, Adressen; bei Modbus auch **In Home Assistant verwenden** |
+| **Live** | die Live-Daten |
+| **Register** (Modbus) | Fehlerantworten, Zahlen je Unit-ID, Register lesen und schreiben, Register als Entitäten, Schreibzugriffe |
+| **Sender** (EnOcean) | wer gefunkt hat |
+| **Geräte** (1-Wire) | die Geräte am Bus, Schreibzugriffe |
+| **Werkzeuge** | die Werkzeuge der Art, **Neu starten**, **Wartung** (fehlt, wenn es dort nichts zu tun gibt) |
+| **Einstellungen** | wie die Verbindung eingerichtet ist, mit **Bearbeiten** |
 
 ### Wer sich verbinden darf
 
@@ -295,8 +311,8 @@ neuer kommt. Die Markierung hält die App, jeder Browser zeigt also dasselbe; si
 Verbindung neu startet. Die Summen in der Statistik und die Karte **Fehlerantworten** behalten
 alles. Ist das Gerät gerade nicht erreichbar, gibt es am letzten Fehler kein „Gesehen“, der
 Fehler ist ja nicht vorbei. Die Zahl der Fehlerantworten und der Tipp dazu springen zur Karte
-**Fehlerantworten**, das Link-Symbol am letzten Fehler zu den letzten Ereignissen unten auf der
-Seite.
+**Fehlerantworten** im Reiter **Register**, das Link-Symbol am letzten Fehler zu den letzten
+Ereignissen in der Übersicht.
 
 Die Live-Ansicht und die Mitschnitte zeigen jede Anfrage und Antwort als Hex mit Unit, Funktion,
 Register und Anzahl (z. B. `unit 1 · FC03 read holding registers · @40000 ×4`).
@@ -308,7 +324,8 @@ anzuhängen (die 30 jüngsten Arten bleiben). So lässt sich ein harmloses `02 A
 ein Client fragt ein Register, das dieses Modell nicht hat – von `03 Wert ungültig` oder einem
 Gerätefehler (`04` und höher) unterscheiden.
 
-**Werkzeuge** in den Details einer Modbus-Verbindung:
+Werkzeuge auf der Seite einer Modbus-Verbindung (Lesen und Schreiben im Reiter **Register**,
+Scan und Zugriffsprüfung im Reiter **Werkzeuge**):
 
 - **Register lesen**: Unit, Funktion (Holding- oder Input-Register, Coils, Discrete Inputs),
   Adresse (ab 0, wie im Frame) und Anzahl; die Werte vorzeichenlos, vorzeichenbehaftet und als
@@ -431,9 +448,10 @@ Telegramme verworfen (auch wegen einer Sperre), Programme abgewiesen oder getren
 verbunden), jedes Telegramm live mit Art und Absender (Suche, Richtung, ein Klick auf eine ID
 zeigt nur diesen Absender, kopieren, in „Senden“ übernehmen), die Funkbelegung der letzten Stunde
 gegenüber dem 1-%-Limit (eine Benachrichtigung bei 80 %), Zähler und den Nachlieferungspuffer,
-und die Base-ID, sobald das Gateway sie genannt hat. Werkzeuge:
+und die Base-ID, sobald das Gateway sie genannt hat. Die Sender stehen im Reiter **Sender**, die
+anderen Werkzeuge im Reiter **Werkzeuge**:
 
-- **Sender** (eine eigene Karte): jede seit dem Start gehörte Sender-ID mit ihrer Art (RPS, 1BS,
+- **Sender** (ein eigener Reiter): jede seit dem Start gehörte Sender-ID mit ihrer Art (RPS, 1BS,
   4BS, VLD), wie viele Telegramme, wann zuletzt, über wie viele Repeater und, bei einem
   ESP3-Gateway, der Empfang in dBm (über −75 gut, unter −88 schwach); mit Ersatz-Gateway auch,
   welches Gateway sie gehört hat. „Neu“ markiert Sender, die erst mehr als 5 Minuten nach dem
@@ -847,7 +865,7 @@ höher ist. Oft stecken ein Kabel, ein Netzteil oder ein neuer Client dahinter.
 
 ## Werkzeuge für Zähler
 
-In den Details einer Verbindung:
+Im Reiter **Werkzeuge** einer Verbindung:
 
 - **Zählerdaten prüfen** liest die letzten 30 Sekunden als SML (binär, die CRC jedes Telegramms
   geprüft) oder D0 (Text) und zeigt die Werte, z. B. den Bezug gesamt.

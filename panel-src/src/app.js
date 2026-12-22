@@ -148,6 +148,8 @@ export class DeviceProxyApp extends LitElement {
     super.connectedCallback();
     window.addEventListener("hashchange", this._onHash);
     this.addEventListener("dp-refresh", () => this.refresh());
+    // a tab of the connection page changed the address in place: the route follows, the page stays where it is
+    this.addEventListener("dp-tab", () => { this._hash = location.hash; this.route = this._parse(); });
     this.addEventListener("dp-toast", (e) => this.showToast(e.detail));
     this.addEventListener("dp-import-open", () => { this.importOpen = true; });
     this.addEventListener("dp-import-close", () => { this.importOpen = false; });
@@ -274,7 +276,7 @@ export class DeviceProxyApp extends LitElement {
       return skeleton(key, titles[key] ? t(titles[key]) : "");
     }
     switch (page) {
-      case "connection": return html`<dp-detail .state=${s} .events=${ev} .connectionId=${id}></dp-detail>`;
+      case "connection": return html`<dp-detail .state=${s} .events=${ev} .connectionId=${id} .tab=${this.route.search}></dp-detail>`;
       case "edit": return html`<dp-edit .state=${s} .connectionId=${id}></dp-edit>`;
       case "events": return html`<dp-events .state=${s} .events=${ev} .preset=${id} .search=${this.route.search}></dp-events>`;
       case "trace": return this.route.search  // #/trace/<connection or "-">/<file>: one recording
@@ -301,7 +303,7 @@ export class DeviceProxyApp extends LitElement {
         <div class="brand">${this.haMenu ? html`<button class="iconbtn menubtn" aria-label=${t("haMenu")} title=${t("haMenu")} @click=${this._haMenuToggle}>${icon("menu", 22)}</button>` : ""}${logo()}<div class="name"><b>${t("appTitle")}</b>
           ${s ? html`<span class="status ${serial && !running ? "bad" : "ok"}" title=${`App ${s.version}${serial ? ` · ser2net ${s.ser2net_version || "?"}` : ""}`}><span
             class="dot"></span>${t(serial && !running ? "notRunning" : "appRunning")}<span class="ver">· App ${s.version}</span></span>` : html`<span style="margin-top:5px">${sk("130px", 9)}</span>`}</div>
-          ${s && s.capture ? html`<a class="chip info" href="#/connection/${s.capture.connection}" style="text-decoration:none"><span class="dot"></span>${t("captureChip", { n: s.capture.name })}</a>` : ""}
+          ${s && s.capture ? html`<a class="chip info" href="#/connection/${s.capture.connection}/tools" style="text-decoration:none"><span class="dot"></span>${t("captureChip", { n: s.capture.name })}</a>` : ""}
         </div>
 
         <nav aria-label=${t("navMain")}>

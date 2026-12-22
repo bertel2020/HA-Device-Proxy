@@ -271,7 +271,7 @@ export function issuesCard(list) {
 /** The tools card of one gateway; its own element, so typing does not wait for the state poll. */
 /** The sender IDs the gateway heard: for placing repeaters and finding a new switch's ID. */
 export class EnOceanSenders extends LitElement {
-  static properties = { connection: { attribute: false }, rows: { state: true }, copied: { state: true }, onlyNew: { state: true }, names: { state: true }, nameError: { state: true } };
+  static properties = { connection: { attribute: false }, active: { attribute: false }, rows: { state: true }, copied: { state: true }, onlyNew: { state: true }, names: { state: true }, nameError: { state: true } };
 
   static styles = [tokens, base, css`
     :host { display: block; }
@@ -283,6 +283,11 @@ export class EnOceanSenders extends LitElement {
     super.connectedCallback();
     this._timer = setInterval(() => this._load(), 5000);
     this._load();
+  }
+
+  /** Shown again after another tab: not only at the next tick. */
+  updated(changed) {
+    if (changed.has("active") && changed.get("active") === false && this.active) this._load();
   }
 
   disconnectedCallback() {
@@ -300,7 +305,7 @@ export class EnOceanSenders extends LitElement {
   }
 
   async _load() {
-    if (!this.connection) return;
+    if (!this.connection || this.active === false) return;  // not in a hidden tab
     const id = this.connection.id;
     try {
       const rows = await api(`api/tools/${id}/enocean/senders`);
@@ -344,7 +349,7 @@ export class EnOceanSenders extends LitElement {
           <td data-l=${t("eoSendersType")}>${r.rorg}</td><td data-l=${t("eoSendersCount")} style="text-align:right">${r.count.toLocaleString(lang)}</td><td data-l=${t("eoSendersLast")}>${fmtAgo(r.last)}</td>
           ${esp3 ? html`<td data-l=${t("eoSendersSignal")} style="text-align:right">${bars(r.dbm)}</td>` : ""}<td data-l=${t("eoSendersHops")} style="text-align:right">${r.hops}</td>
           ${both ? html`<td data-l=${t("eoSendersHeard")}>${[...r.heard].sort().reverse().map((h) => t(h === "main" ? "eoHeardMain" : "eoHeardFallback")).join(" + ")}</td>` : ""}</tr>`)}</tbody></table></div>`
-        : html`<p class="hint">${t(this.rows ? "eoSendersNone" : "eoSendersOpen")}</p>`}`);
+        : html`<p class="hint">${t(this.rows ? "eoSendersNone" : "eoSendersOpen")}</p>`}`, false, "", true);
   }
 }
 

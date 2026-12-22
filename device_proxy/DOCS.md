@@ -33,7 +33,7 @@ in the sidebar instead.
    template (smart meter SML or D0, Z-Wave or Zigbee stick, generic), the device from the list and a
    TCP port; for a Modbus device its address (or RS485 adapter) and the port for the
    clients.
-3. Point the clients at the address the connection shows (**Details → Addresses**):
+3. Point the clients at the address the connection shows (**Overview → Addresses**):
 
 | Client | Address |
 |---|---|
@@ -95,6 +95,22 @@ explanation on the left, a narrow field with its unit or a switch on the right. 
 "off" or "never", a switch turns the setting on with a sensible value. A value that differs from
 the default is marked **changed** with a link back to the default, and a closed **Advanced**
 says how many differ (for Modbus also which).
+
+### A connection's page
+
+At the top are the name, the state, the address for Home Assistant and the on/off switch, below
+them the tabs. Every tab has its own address, so reloading stays on it, and "back" leaves the
+connection.
+
+| Tab | What it holds |
+|---|---|
+| **Overview** | state and counters, clients, recent events, addresses; for Modbus also **Use in Home Assistant** |
+| **Live** | the live data |
+| **Registers** (Modbus) | exceptions, figures per unit ID, read and write registers, register entities, writes |
+| **Senders** (EnOcean) | who has sent |
+| **Devices** (1-Wire) | the devices on the bus, writes |
+| **Tools** | the tools of the kind, **Restart**, **Maintenance** (left out when there is nothing to do) |
+| **Settings** | how the connection is set up, with **Edit** |
 
 ### Who may connect
 
@@ -279,8 +295,8 @@ when new ones come. "Seen" on the last error hides it until a new one comes. The
 mark, so every browser shows the same; it holds until the connection starts anew. The totals
 in the statistics and the **Exceptions** card keep everything. While the device is not
 reachable, the last error has no "Seen": that error is not over. The exceptions count and its
-tip jump to the **Exceptions** card, the link icon on the last error to the recent events at the
-bottom of the page.
+tip jump to the **Exceptions** card in the **Registers** tab, the link icon on the last error to
+the recent events in the overview.
 
 **Exceptions**: the card lists what the device answered with an exception, since the app
 started: exception code and name, unit, function, registers, how often, when last and since
@@ -291,7 +307,8 @@ device failure (`04` and up).
 The live view and the recordings show each request and answer as hex with unit, function,
 register and count (e.g. `unit 1 · FC03 read holding registers · @40000 ×4`).
 
-**Tools** on a Modbus connection's details:
+Tools on a Modbus connection's page (reading and writing in the **Registers** tab, scan and access
+check in the **Tools** tab):
 
 - **Read registers**: unit, function (holding or input registers, coils, discrete inputs),
   address (from 0, as in the frame) and count; the values as unsigned, signed and hex. The
@@ -407,9 +424,9 @@ frames dropped (also because of a lock), programs refused or disconnected, no pr
 frame live with its kind and sender (search, direction, a click on an ID shows only that
 sender, copy, take over into "send"), the air time of the last hour against the 1 % limit
 (a notification at 80 %), counters and the replay buffer, and the base ID once the gateway
-told it. Tools:
+told it. The senders are in the **Senders** tab, the other tools in the **Tools** tab:
 
-- **Senders** (a card of its own): every sender ID heard since the start with its kind (RPS,
+- **Senders** (a tab of its own): every sender ID heard since the start with its kind (RPS,
   1BS, 4BS, VLD), how many telegrams, when last, through how many repeaters and, with an ESP3
   gateway, the reception in dBm (above −75 good, below −88 weak); with a fallback also which
   gateway heard it. "New" marks senders first heard more than 5 minutes after the start, so a
@@ -797,7 +814,7 @@ supply or a new client is often behind it.
 
 ## Tools for smart meters
 
-On a connection's details:
+In a connection's **Tools** tab:
 
 - **Check meter data** reads the last 30 seconds as SML (binary, each telegram's CRC
   checked) or D0 (text) and shows the readings, e.g. the import total.

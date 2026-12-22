@@ -1,4 +1,5 @@
-import { css, html, svg } from "lit";
+import { css, html, nothing, svg } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { api, saveConnection, toConnection, url, useMovedDevice } from "../api.js";
 import { Page } from "../app.js";
 import { issues, issuesCard, mainOf, meterCards, statusCard } from "../enocean.js";
@@ -42,7 +43,7 @@ const LINE_ERRORS = [["frame", "frame"], ["parity", "parity"], ["overrun", "over
 
 export class DetailPage extends Page {
   static properties = {
-    state: { attribute: false }, events: { attribute: false }, connectionId: {},
+    state: { attribute: false }, events: { attribute: false }, connectionId: {}, tab: { attribute: false },
     chunks: { state: true }, paused: { state: true }, ascii: { state: true }, copied: { state: true },
     meter: { state: true }, job: { state: true }, search: { state: true }, dir: { state: true },
     mbForm: { state: true }, mbResult: { state: true }, acForm: { state: true }, acResult: { state: true }, wrForm: { state: true }, wrResult: { state: true }, scan: { state: true }, scanForm: { state: true }, mbDecode: { state: true }, mbEntity: { state: true }, maint: { state: true }, restarting: { state: true },
@@ -53,7 +54,25 @@ export class DetailPage extends Page {
     .quiet .note-s { font-size: calc(13px * var(--fs, 1)); color: var(--muted); line-height: 1.35; padding-top: 4px; }
     .kv { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); gap: 10px 16px; }
     .kv > :nth-child(odd) { color: var(--muted); }
-    .live { max-height: 340px; overflow: auto; }
+    .tabs { display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+    .tabs button { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 46px; padding: 0 14px; border: none; border-bottom: 2px solid transparent; background: none;
+      font: inherit; font-weight: 500; color: var(--muted); white-space: nowrap; cursor: pointer; }
+    .tabs button:hover { color: var(--text); }
+    .tabs button[aria-selected="true"] { color: var(--accent-hover); border-bottom-color: var(--accent); }
+    .tabs button:focus-visible { outline-offset: -3px; } /* the row clips what stands outside a tab */
+    .tabs .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--neutral-soft); color: var(--neutral);
+      font-size: max(10.5px, calc(11px * var(--fs, 1))); font-weight: 600; line-height: 1; }
+    .tabs .count.warn { background: var(--warn-soft); color: var(--warn); }
+    @media (max-width: 600px) { .tabs button { padding: 0 10px; } }
+    .panel[hidden] { display: none; }
+    /* the overview: what happens left, the addresses beside it; on a narrow screen the addresses before the events */
+    .ov { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .ov > * { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+    @media (min-width: 1100px) {
+      .ov { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: auto 1fr; align-items: start; }
+      .ov > .ov-side { grid-column: 2; grid-row: 1 / span 2; }
+    }
+    .live { max-height: max(340px, 60vh); overflow: auto; }
     .live table { font-family: "Roboto Mono", ui-monospace, Menlo, monospace; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--code-text); }
     .live td { border: none; padding: 2px 8px; white-space: pre; vertical-align: top; }
     .live .info { white-space: normal; overflow-wrap: anywhere; }
@@ -99,6 +118,47 @@ export class DetailPage extends Page {
     this.maint = { host: "", minutes: 30 };
     this.wrForm = { unit: 1, function: 6, address: 0, values: "0" };
     this.scanForm = { first: 1, last: 247, timeout_ms: 200 };
+    this.tab = "";
+    this._visited = new Set();  // the tabs shown so far: built once, then only hidden, so what was typed stays
+    this.addEventListener("dp-jump", (e) => this._jump(e.detail));
+  }
+
+  /** Another tab: its address replaces this one, so "back" leaves the connection and a reload stays. */
+  _go(tab) {
+    this.tab = tab;  // at once, so updateComplete waits for the tab; the route follows
+    history.replaceState(null, "", `#/connection/${this.connectionId}${tab === "overview" ? "" : `/${tab}`}`);
+    this.dispatchEvent(new CustomEvent("dp-tab", { bubbles: true, composed: true }));
+  }
+
+  /** A link to a card: its tab first, then the card (opened if it is folded). */
+  async _jump(id) {
+    this._go(id === "mbexceptions" || id === "mbread" ? "registers" : "overview");
+    await this.updateComplete;
+    const target = this.renderRoot.getElementById(id);
+    const fold = target?.querySelector("details");
+    if (fold) fold.open = true;
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  _tabKeys(e, keys) {
+    const at = keys.indexOf(e.target.closest('[role="tab"]')?.dataset.tab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1 + keys.length, Home: 0, End: keys.length - 1 }[e.key];
+    if (at < 0 || to === undefined) return;
+    e.preventDefault();
+    const next = keys[to % keys.length];
+    this.renderRoot.querySelector(`[data-tab="${next}"]`).focus();
+    this._go(next);
+  }
+
+  updated(changed) {
+    if (!changed.has("tab") && !changed.has("connectionId")) return;
+    if (this.tab === "live") this._poll();
+    // a phone's tab row scrolls: the chosen one stays in view
+    const row = this.renderRoot.querySelector(".tabs"), now = row?.querySelector('[aria-selected="true"]');
+    if (!now) return;
+    const box = row.getBoundingClientRect(), own = now.getBoundingClientRect();
+    if (own.left < box.left) row.scrollLeft -= box.left - own.left;
+    else if (own.right > box.right) row.scrollLeft += own.right - box.right;
   }
 
   connectedCallback() {
@@ -167,9 +227,10 @@ export class DetailPage extends Page {
 
   willUpdate(changed) {
     if (changed.has("connectionId")) {
-      this.chunks = []; this._after = 0; this._n = 0; this._samples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
+      this.chunks = []; this._after = 0; this._samples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
       this.job = this.scan = this.meter = this.mbResult = this.wrResult = null; this.copied = false;
       this._stopJobs();
+      this._visited.clear();
       if (this.connectionId) this._resumeJobs();
     }
     if (changed.has("state") && this.state) {
@@ -187,25 +248,8 @@ export class DetailPage extends Page {
     }
   }
 
-  /** The saved choice for this connection's live card: "1" open, "0" closed, null never chosen. */
-  _pref() {
-    try { return localStorage.getItem(`device_proxy.live.${this.connectionId}`); } catch { return null; }
-  }
-
-  _setOpen(open) {
-    try { localStorage.setItem(`device_proxy.live.${this.connectionId}`, open ? "1" : "0"); } catch { /* private window */ }
-    this.requestUpdate();
-  }
-
-  _liveOpen() {
-    const pref = this._pref();
-    return pref === "1" || (pref === null && this.chunks.length > 0);
-  }
-
   async _poll() {
-    if (this.paused || !this.connectionId || document.hidden) return;
-    this._n = (this._n || 0) + 1;
-    if (!this._liveOpen() && (this._n - 1) % 5) return; // closed: only now and then, for the summary line
+    if (this.paused || !this.connectionId || document.hidden || this.tab !== "live") return;
     this.requestUpdate();
     if (this._polling) return;  // the last one is still on its way
     const id = this.connectionId, after = this._after;
@@ -305,7 +349,7 @@ export class DetailPage extends Page {
           <td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${w.client}${clientName(w.client, c.id) ? html` <b style="font-family:inherit;font-weight:500">${clientName(w.client, c.id)}</b>` : ""}</td>
           <td>${w.unit}</td><td>${String(w.function).padStart(2, "0")}</td><td class="mono">${w.address ?? "–"}${w.count > 1 ? ` ×${w.count}` : ""}</td>
           <td class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${w.values.join(", ") || "–"}</td><td><span class="chip ${cls[w.result]}">${t(`wr_${w.result}`)}</span></td></tr>`)}</tbody></table></div>
-      ${c.write_registers ? html`<p class="hint" style="margin:0">${t("mbWriteRegistersNow", { r: c.write_registers })}</p>` : ""}`);
+      ${c.write_registers ? html`<p class="hint" style="margin:0">${t("mbWriteRegistersNow", { r: c.write_registers })}</p>` : ""}`, false, "", true);
   }
 
   /** The device's exception answers: which unit, function and registers, how often, so a
@@ -321,7 +365,7 @@ export class DetailPage extends Page {
           <td data-l=${t("mbExcTimes")} style="text-align:right">${e.times.toLocaleString(lang)}</td>
           <td data-l=${t("timeTh")} style="white-space:nowrap">${fmtTime(e.ts, false, true)}${e.times > 1 ? html` <span class="hint">${t("mbExcFirst", { t: fmtTime(e.first, false, true) })}</span>` : ""}</td>
           <td data-l=${t("clientTh")} class="mono" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))">${e.client}${clientName(e.client, c.id) ? html` <b style="font-family:inherit;font-weight:500">${clientName(e.client, c.id)}</b>` : ""}</td></tr>`)}</tbody></table></div>
-      <p class="hint" style="margin:0">${t("mbExcLogHint")}</p>`, false, "mbexceptions");
+      <p class="hint" style="margin:0">${t("mbExcLogHint")}</p>`, false, "mbexceptions", true);
   }
 
   _exclusiveNote(c) {
@@ -350,7 +394,7 @@ export class DetailPage extends Page {
         <label class="fld"><span class="lbl">${t("maintMinutes")}</span><select class="inp" @change=${(e) => { this.maint = { ...f, minutes: Number(e.target.value) }; }}>
           ${[15, 30, 60, 120, 240].map((m) => html`<option value=${m} .selected=${f.minutes === m}>${m} min</option>`)}</select></label>
         <button class="btn btn-s" ?disabled=${!f.host} @click=${() => this._startExclusive(c)}>${t("maintStart")}</button>
-      </div>`);
+      </div>`, false, "", true);
   }
 
   async _startExclusive(c) {
@@ -391,7 +435,7 @@ export class DetailPage extends Page {
         <button class="btn btn-s" ?disabled=${busy} @click=${() => this._doRestart(c, false)}>${t("restartBtn")}</button>
         ${usb ? html`<button class="btn btn-g" ?disabled=${busy} @click=${() => this._doRestart(c, true)}>${t("usbResetBtn")}</button>` : ""}
         ${c.power_switch ? html`<button class="btn btn-g" ?disabled=${busy} @click=${() => this._doPower(c)}>${t("powerBtn")}</button>` : ""}
-      </div>`);
+      </div>`, false, "", true);
   }
 
   async _doPower(c) {
@@ -486,12 +530,12 @@ export class DetailPage extends Page {
   /** The register entities with their last values (the app reads them itself). */
   _registerValues(c) {
     const rows = (c.register_entities || "").split("\n").map((l) => l.trim().split(/\s+/)).filter((p) => p.length >= 9);
-    if (!rows.length) return "";
+    if (!rows.length) return html`<section class="card" aria-labelledby="t-mbent"><h2 id="t-mbent">${t("mbEntities")}</h2><p class="hint">${t("mbEntitiesNone")}</p></section>`;
     const values = (c.modbus || {}).entity_values || {};
     return foldCard("device_proxy.mbentities", "t-mbent", t("mbEntities"), tn("mbEntitiesCard", rows.length, { n: rows.length, s: c.entity_seconds }), html`
       <div class="scroll"><table><thead><tr><th>Name</th><th>Unit</th><th>${t("mbAddress")}</th><th style="text-align:right">${t("mbValue")}</th></tr></thead>
         <tbody>${rows.map((p) => { const v = values[`reg_${p[0]}_${p[1]}_${p[2]}`]; return html`<tr><td>${p.slice(8).join(" ")}</td><td class="mono">${p[0]}</td><td class="mono">${p[2]}</td>
-          <td style="text-align:right">${v === null || v === undefined ? "–" : html`${fmtValue(v)}${p[6] !== "-" ? ` ${p[6]}` : ""}`}</td></tr>`; })}</tbody></table></div>`);
+          <td style="text-align:right">${v === null || v === undefined ? "–" : html`${fmtValue(v)}${p[6] !== "-" ? ` ${p[6]}` : ""}`}</td></tr>`; })}</tbody></table></div>`, false, "", true);
   }
 
   /** The decoded register as an entity: one more line in the connection's register_entities. */
@@ -546,14 +590,17 @@ export class DetailPage extends Page {
     </details>`;
   }
 
-  _modbusTools(c) {
-    const f = this.mbForm, r = this.mbResult, sc = this.scan, w = this.wrForm, wr = this.wrResult;
+  _exText(code) {
+    return code === null || code === undefined ? t("mbNoAnswer") : t("mbException", { c: code.toString(16).toUpperCase().padStart(2, "0"), n: has(`ex_${code}`) ? t(`ex_${code}`) : t("ex_other") });
+  }
+
+  _modbusRegisters(c) {
+    const f = this.mbForm, r = this.mbResult, w = this.wrForm, wr = this.wrResult;
     const locked = c.write_access === "none";
     const same = !!(wr && wr.ok && wr.readback && wr.readback.ok && wr.readback.values.length === wr.values.length && wr.readback.values.every((v, i) => v === wr.values[i]));
     const signed = (v) => (v > 32767 ? v - 65536 : v);
     const hex4 = (v) => `0x${v.toString(16).toUpperCase().padStart(4, "0")}`;
-    const exText = (code) => code === null || code === undefined ? t("mbNoAnswer") : t("mbException", { c: code.toString(16).toUpperCase().padStart(2, "0"), n: has(`ex_${code}`) ? t(`ex_${code}`) : t("ex_other") });
-    return toolsCard("device_proxy.mbtools", "t-mtools", t("mbToolsSub"), html`
+    return foldCard("device_proxy.mbrw", "t-mbrw", t("mbRwTitle"), t("mbRwSub"), html`
       <div><b style="font-weight:500">${t("mbReadTitle")}</b><p class="hint">${t("mbReadSub")}</p></div>
       <div class="grid5">
         ${this._num(f, "unit", t("mbUnit"), "mbForm")}
@@ -569,7 +616,7 @@ export class DetailPage extends Page {
             ${r.form.function >= 3 ? html`<td style="text-align:right">${v}</td><td style="text-align:right">${signed(v)}</td><td class="mono" style="text-align:right">${hex4(v)}</td>` : html`<td style="text-align:right">${v}</td>`}</tr>`)}</tbody></table></div>
           <p class="hint">${t("mbReadTime", { ms: r.time_ms })}</p>
           ${r.form.function >= 3 ? this._mbDecoded(r, c) : ""}`
-        : html`<div class="note warn">${exText(r.exception)}</div>` : ""}
+        : html`<div class="note warn">${this._exText(r.exception)}</div>` : ""}
       <div style="border-top:1px solid var(--line-2);padding-top:12px"><b style="font-weight:500">${t("mbWriteTitle")}</b><p class="hint">${t("mbWriteToolSub")}</p></div>
       <div class="grid5">
         ${this._num(w, "unit", t("mbUnit"), "wrForm")}
@@ -583,8 +630,14 @@ export class DetailPage extends Page {
       ${locked ? html`<p class="hint">${t("mbWriteLocked")} <a href="#/edit/${c.id}">${t("edit")}</a></p>` : ""}
       ${wr ? wr.ok ? html`<div class="note ok">${t("mbWritten", { ms: wr.time_ms })}${wr.readback && wr.readback.ok ? html` · ${t("mbReadback", { v: wr.readback.values.join(", ") })}
           · <b>${same ? t("mbReadbackSame") : t("mbReadbackDiff")}</b>` : ""}</div>`
-        : html`<div class="note warn">${exText(wr.exception)}</div>` : ""}
-      <div class="row" style="border-top:1px solid var(--line-2);padding-top:12px"><div><b style="font-weight:500">${t("mbScanTitle")}</b><p class="hint">${t("mbScanSub")}</p></div></div>
+        : html`<div class="note warn">${this._exText(wr.exception)}</div>` : ""}
+    `, !!r, "mbread", true);
+  }
+
+  _modbusTools(c) {
+    const sc = this.scan;
+    return toolsCard("device_proxy.mbtools", "t-mtools", t("mbToolsSub"), html`
+      <div class="row"><div><b style="font-weight:500">${t("mbScanTitle")}</b><p class="hint">${t("mbScanSub")}</p></div></div>
       <div class="grid5">
         ${this._num(this.scanForm, "first", t("mbFirst"), "scanForm")}
         ${this._num(this.scanForm, "last", t("mbLast"), "scanForm")}
@@ -594,7 +647,7 @@ export class DetailPage extends Page {
       ${sc ? html`${sc.state === "running" ? html`<p class="hint" role="status">${sc.phase === "identify" ? t("mbIdentifying") : t("detecting", { d: sc.done, t: sc.total })}</p>` : ""}
         ${sc.state === "failed" ? html`<div class="note bad">${t("error")}: ${sc.error}</div>` : ""}
         ${sc.results.length ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">${sc.results.map((u) => html`<button class="chip ${u.exception === null ? "ok" : "info"}" style="cursor:pointer;border:none"
-          title=${u.exception === null ? "" : exText(u.exception)} @click=${() => { this.mbForm = { ...this.mbForm, unit: u.unit }; }}>Unit ${u.unit}</button>`)}</div>`
+          title=${u.exception === null ? "" : this._exText(u.exception)} @click=${() => { this.mbForm = { ...this.mbForm, unit: u.unit }; this._jump("mbread"); }}>Unit ${u.unit}</button>`)}</div>`
           : sc.state === "done" ? html`<p class="hint">${t("mbScanNone")}</p>` : ""}
         ${sc.results.map((u) => [u, identity(u)]).filter(([, id]) => id).map(([u, id]) => html`<div class="well" style="display:flex;flex-direction:column;gap:2px">
           <div><b style="font-weight:500">Unit ${u.unit} · ${[id.vendor, id.product].filter(Boolean).join(" ")}</b>${id.revision ? html` <span class="hint">${id.revision}</span>` : ""}</div>
@@ -613,7 +666,7 @@ export class DetailPage extends Page {
         <button class="btn btn-s" ?disabled=${!this.acForm.host} @click=${this._access}>${t("acCheck")}</button>
       </div>
       ${this.acResult ? this._accessText(this.acResult) : ""}
-    `, !!r || !!sc || !!this.acResult);
+    `, !!sc || !!this.acResult);
   }
 
   _tools(c) {
@@ -662,9 +715,16 @@ export class DetailPage extends Page {
     return (ch.info || "").toLowerCase().replace(/[\s:-]/g, "").includes(q) || (ch.hex || "").toLowerCase().replace(/\s/g, "").includes(q);
   }
 
-  _take(hex) {
+  async _take(hex) {
+    this._go("tools");
+    await this.updateComplete;
     const tools = this.renderRoot.querySelector("dp-enocean-tools");
-    if (tools) { tools.take(hex); tools.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    if (!tools) return;
+    await tools.updateComplete;
+    const fold = tools.renderRoot.querySelector("details");
+    if (fold) fold.open = true;
+    tools.take(hex);
+    tools.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   _live(kind) {
@@ -678,26 +738,12 @@ export class DetailPage extends Page {
     const clients = new Set(modbus ? rows.map((ch) => via(ch.info)).filter(Boolean) : []);
     const only = clients.size === 1 ? [...clients][0] : "";
     const infoOf = (ch) => (only && via(ch.info) === only ? ch.info.slice(0, -(only.length + 3)) : ch.info);
-    if (!this._liveOpen()) {
-      const last = this.chunks[this.chunks.length - 1];
-      const recent = this.chunks.filter((ch) => ch.ts > Date.now() / 1000 - 10).length;
-      const rate = recent ? Math.round((recent / 10) * 10) / 10 : 0;
-      const line = last ? (last.info || last.hex || last.text || "") : "";
-      return html`<section class="card" aria-labelledby="t-live" style="gap:6px">
-        <div class="row"><div><h2 id="t-live" style="display:inline">${t("live")}</h2>
-          <span class="hint"> · <span class="dot" style="color:${last ? "var(--ok)" : "var(--muted)"}"></span>${last ? `${t("liveLast", { ago: fmtAgo(last.ts) })}${rate ? ` · ${t(modbus ? "liveRateMb" : "liveRate", { n: rate.toLocaleString(lang) })}` : ""}` : t("liveNone")}</span></div>
-          <button class="btn btn-g" @click=${() => this._setOpen(true)}>${t("liveShow")}</button></div>
-        ${last ? html`<div class="mono hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${new Date(last.ts * 1000).toLocaleTimeString(lang, { hour12: false })} · ${dirLabel(last.direction, asked ? "modbus" : kind)} · ${line}</div>`
-          : html`<p class="hint" style="margin:0">${t(enocean ? "liveEmptyEo" : modbus ? "liveEmptyMb" : onewire ? "liveEmptyOw" : "liveEmpty")} ${t("liveAutoOpen")}</p>`}
-      </section>`;
-    }
     return html`<section class="card" aria-labelledby="t-live">
       <div class="row"><div><h2 id="t-live">${t("live")}</h2><p class="hint">${t(kind === "tcp" ? "liveSubTcp" : enocean ? "liveSubEo" : modbus ? "liveSubMb" : onewire ? "liveSubOw" : "liveSub")}${only ? ` ${t("liveClientOnly", { a: only })}` : ""}</p></div>
         <div style="display:flex;flex-wrap:wrap;gap:4px">
           ${modbus || enocean || onewire || kind === "tcp" ? "" : html`<button class="btn btn-g" aria-pressed=${this.ascii ? "true" : "false"} @click=${() => { this.ascii = !this.ascii; }}>${this.ascii ? t("hexOnly") : t("hexAscii")}</button>`}
           <button class="btn btn-g" @click=${() => { this.paused = !this.paused; }}>${this.paused ? t("resume") : t("pause")}</button>
           <a class="btn btn-g" href=${url(`api/tools/${this.connectionId}/testcase`)} download title=${t(enocean ? "testcaseTipEo" : modbus || onewire ? "testcaseTipMb" : "testcaseTipSerial")}>${t("testcase")}</a>
-          <button class="btn btn-g" @click=${() => this._setOpen(false)}>${t("liveHide")}</button>
         </div></div>
       ${enocean ? html`<div class="row" style="justify-content:flex-start;gap:8px">
         <input class="inp" style="flex:1 1 200px" type="search" aria-label=${t("eoSearch")} placeholder=${t("eoSearch")} .value=${this.search} @input=${(e) => { this.search = e.target.value; }}>
@@ -726,7 +772,7 @@ export class DetailPage extends Page {
         <div class="row" style="margin:8px 0"><p class="hint" style="margin:0;flex:1">${t("haYamlSub")}</p>
           ${this._copyBtn("ha-yaml", yaml)}</div>
         <div class="code">${yaml}</div></details>
-    `);
+    `, false, "", !matchMedia("(max-width: 600px)").matches);
   }
 
   /** Under the head: what to enter in Home Assistant, without opening the card with all addresses. */
@@ -751,7 +797,7 @@ export class DetailPage extends Page {
                 ${a.reachable ? "" : html`<div class="hint" style="margin-top:2px">${a.host ? html`${t(`why_${a.why}`, { a: c.remaddr })}${a.why === "network" ? html` <a href="#/settings">${t("settingsTitle")}</a>` : html` <a href="#/edit/${c.id}">${t("edit")}</a>`}` : t("lanUnknown")}</div>`}
               </div>`)}
     </div>
-    `, false, "addresses");
+    `, false, "addresses", !matchMedia("(max-width: 600px)").matches);
   }
 
   /** Units sent on to another connection: a write must pass that connection's rule too. */
@@ -805,6 +851,19 @@ export class DetailPage extends Page {
     </section>`;
   }
 
+  /** The clients' requests per device behind the proxy (unit ID). */
+  _units(m) {
+    if (!(m.units || []).length) return "";
+    return html`<section class="card" aria-labelledby="t-units">
+      <div class="row"><h2 id="t-units">${t("mbUnits")}</h2><span class="hint">${t("mbUnitsSub")}</span></div>
+      <div class="scroll"><table class="cards"><thead><tr><th>${t("mbUnit")}</th><th style="text-align:right">${t("mbRequests")}</th>
+        <th style="text-align:right" title=${t("mbTipExceptions")}>${t("mbExceptions")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right">${t("mbTimeShort")}</th><th>${t("mbLastAnswer")}</th></tr></thead>
+        <tbody>${m.units.map((u) => html`<tr><td class="mono"><span class="cardlbl">${t("mbUnit")} </span>${u.unit}</td><td data-l=${t("mbRequests")} style="text-align:right">${u.requests}</td>
+          <td data-l=${t("mbExceptions")} style="text-align:right">${u.exceptions}</td><td data-l=${t("mbFailed")} style="text-align:right;${u.failed > (u.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${u.failed}</td>
+          <td data-l=${t("mbTimeShort")} style="text-align:right">${u.answered ? `${u.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbLastAnswer")}>${u.last_answer ? fmtAgo(u.last_answer) : t("never")}</td></tr>`)}</tbody></table></div>
+    </section>`;
+  }
+
   _sparkline(samples = this._samples, label = t("dataFromDevice")) {
     const values = samples.length > 1 ? samples : [0, 0];
     const max = Math.max(...values, 1);
@@ -839,7 +898,7 @@ export class DetailPage extends Page {
     const lineSince = (f) => Math.max(0, ((le || {})[f] ?? 0) - (lineSeen[f] ?? 0));
     const lineTrouble = LINE_ERRORS.some(([, f]) => lineSince(f));
     const usb = c.usb;
-    const modbus = c.kind === "modbus", m = c.modbus || {};
+    const modbus = c.kind === "modbus", m = c.modbus || {}, serial = c.kind === "serial";
     const enocean = c.kind === "enocean", eo = c.enocean || {};
     const onewire = c.kind === "onewire", tcp = c.kind === "tcp", tc = c.tcp || {};
     const conf = html`
@@ -901,7 +960,7 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
             </div>`}
           </section>`;
     const clientsCard =           html`<section class="card" aria-labelledby="t-clients">
-            <div class="row"><h2 id="t-clients">${t(modbus ? "mbClientsUnits" : "clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: c.max_clients })}</span>
+            <div class="row"><h2 id="t-clients">${t("clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: c.max_clients })}</span>
               ${c.clients.length ? html`<button class="btn btn-g" style="min-height:32px" @click=${() => this._disconnect(c)}>${t("disconnectClients")}</button>` : ""}</span></div>
             ${c.clients.length && modbus ? html`<div class="scroll"><table class="cards wide"><thead><tr>
               <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("mbRequests")}</th><th style="text-align:right" title=${t("mbTipPerMinute")}>${t("mbPerMinute")}</th><th title=${t("mbTipShare")}>${t("mbShare")}</th><th style="text-align:right" title=${t("mbTipAnswer")}>${t("mbAnswer")}</th><th title=${t("mbTipTimes")}>${t("mbTimes")}</th><th style="text-align:right" title=${t("mbTipWait")}>${t("mbWait")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right" title=${t("mbTipBlocked")}>${t("mbBlocked")}</th></tr></thead>
@@ -929,12 +988,6 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
                 <td data-l=${t("sinceTh")}>${cl.since ? fmtTime(cl.since) : "–"}</td><td data-l=${t("toClient")} style="text-align:right">${fmtBytes(cl.bytes_to_client)}</td>
                 <td data-l=${t("fromClient")} style="text-align:right">${fmtBytes(cl.bytes_from_client)}</td><td data-l=${t("queued")} style="text-align:right">${fmtBytes(cl.queued)}</td></tr>`)}</tbody></table></div>`
               : html`<p class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("noClients")}</p>`}
-          ${modbus && (m.units || []).length ? html`<div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line-2);padding-top:12px"><div class="row" style="margin-top:6px"><h3 id="t-units" style="font-size: calc(14px * var(--fs, 1));font-weight:500;margin:0">${t("mbUnits")}</h3><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("mbUnitsSub")}</span></div>
-            <div class="scroll"><table class="cards"><thead><tr><th>${t("mbUnit")}</th><th style="text-align:right">${t("mbRequests")}</th>
-              <th style="text-align:right" title=${t("mbTipExceptions")}>${t("mbExceptions")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right">${t("mbTimeShort")}</th><th>${t("mbLastAnswer")}</th></tr></thead>
-              <tbody>${m.units.map((u) => html`<tr><td class="mono"><span class="cardlbl">${t("mbUnit")} </span>${u.unit}</td><td data-l=${t("mbRequests")} style="text-align:right">${u.requests}</td>
-                <td data-l=${t("mbExceptions")} style="text-align:right">${u.exceptions}</td><td data-l=${t("mbFailed")} style="text-align:right;${u.failed > (u.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${u.failed}</td>
-                <td data-l=${t("mbTimeShort")} style="text-align:right">${u.answered ? `${u.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbLastAnswer")}>${u.last_answer ? fmtAgo(u.last_answer) : t("never")}</td></tr>`)}</tbody></table></div></div>` : ""}
           </section>`;
     const stateCard = tcp ? html`<section class="card" aria-labelledby="t-tcpstate">
             <div class="row"><h2 id="t-tcpstate">${t("tcpState")}</h2></div>
@@ -967,8 +1020,6 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
               <span class="txt">${eventText(e)}${e.count > 1 ? html` <span class="chip">${t("summed", { n: e.count, time: fmtTime(e.last_ts, true, true) })}</span>` : ""}</span></li>`)}</ol>`
               : html`<p class="hint">${t("noEntries")}</p>`}
           </section>`;
-    const pair = (a, b) => html`<div class="pair">${a}${b}</div>`;
-    const trio = (a, b, c3) => html`<div class="trio">${a}${b}${c3}</div>`;
     // no data yet and no line counters: one slim card instead of two half-empty ones; the curve and the counters come with the data
     const quiet = !c.last_data && !le;
     const quietCard = html`<section class="card quiet" aria-label=${t("dataFromDevice")}>
@@ -977,58 +1028,46 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
               <div class="well"><span class="hint">${t("tileLast")}</span><b>${t("never")}</b></div>
               <div class="well"><span class="hint">${t("line")}</span><span class="note-s">${!c.clients.length || c.line_errors !== null ? t("lineClosed") : t("lineUnsupported")}</span></div>
             </div></section>`;
-    // connect-state-measure-act-set up: what is wrong first, what is needed once only last
-    const body = enocean ? html`
-      ${issuesCard(issues(c, s.capture, mainOf(c, s.connections)))}
-      ${c.fallback ? trio(html`<dp-eo-gateways .connection=${c} .connections=${s.connections}></dp-eo-gateways>`, stateCard, clientsCard) : pair(stateCard, clientsCard)}
-      ${meterCards(c)}
-      ${this._live(c.kind)}
-      <dp-eo-senders .connection=${c}></dp-eo-senders>
-      <dp-enocean-tools .connection=${c} .capture=${s.capture}></dp-enocean-tools>
-      ${this._addresses(c)}
+
+    const overview = () => {
+      const figures = enocean ? html`
+          ${c.fallback ? html`<div class="pair"><dp-eo-gateways .connection=${c} .connections=${s.connections}></dp-eo-gateways>${stateCard}</div>` : stateCard}
+          ${meterCards(c)}`
+        : tcp || modbus || onewire ? stateCard
+        : quiet ? quietCard : html`<div class="pair">${rateCard}${stateCard}</div>`;
+      return html`
+        ${enocean ? issuesCard(issues(c, s.capture, mainOf(c, s.connections))) : ""}
+        <div class="ov">
+          <div>${figures}${clientsCard}</div>
+          <div class="ov-side">${this._addresses(c)}${modbus ? this._haSnippet(c) : ""}</div>
+          <div>${recentCard}</div>
+        </div>`;
+    };
+    const toolsTab = () => html`
+      ${modbus ? this._modbusTools(c) : enocean ? html`<dp-enocean-tools .connection=${c} .capture=${s.capture}></dp-enocean-tools>`
+        : onewire || tcp || s.source === "custom" ? "" : this._tools(c)}
       ${this._restart(c)}
-      ${this._maintenance(c)}
-      ${conf}
-      ${recentCard}`
-    : tcp ? html`
-      ${pair(stateCard, conf)}
-      ${clientsCard}
-      ${this._live(c.kind)}
-      ${this._addresses(c)}
-      ${this._restart(c)}
-      ${this._maintenance(c)}
-      ${recentCard}`
-    : onewire ? html`
-      ${pair(stateCard, conf)}
-      <dp-ow-devices .connection=${c} .settings=${s.settings}></dp-ow-devices>
-      ${clientsCard}
-      ${owWrites(c, s.settings, (address) => clientLabel(this, address, c.id))}
-      ${this._live(c.kind)}
-      ${this._addresses(c)}
-      ${this._restart(c)}
-      ${this._maintenance(c)}
-      ${recentCard}`
-    : modbus ? html`
-      ${pair(stateCard, conf)}
-      ${clientsCard}
-      ${this._live(c.kind)}
-      ${this._registerValues(c)}${this._modbusTools(c)}
-      ${this._writeLog(c)}
-      ${this._exceptionLog(c)}
-      ${this._addresses(c)}
-      ${this._haSnippet(c)}
-      ${this._restart(c)}
-      ${this._maintenance(c)}
-      ${recentCard}`
-    : html`
-      ${quiet ? html`${quietCard}${clientsCard}` : trio(rateCard, stateCard, clientsCard)}
-      ${this._live(c.kind)}
-      ${this.state.source === "custom" ? "" : this._tools(c)}
-      ${this._addresses(c)}
-      ${this._restart(c)}
-      ${this._maintenance(c)}
-      ${conf}
-      ${recentCard}`;
+      ${this._maintenance(c)}`;
+
+    // the same order for every kind; only the middle tab is the kind's own
+    const excUnseen = Math.max(0, (m.exceptions ?? 0) - (m.seen?.exceptions ?? 0));
+    const devices = (c.onewire?.devices || []).length, missing = (c.onewire?.missing || []).length;
+    const badge = (n, warn, label = "") => (n ? html`<span class="count ${warn ? "warn" : ""}" title=${label || nothing}>${n.toLocaleString(lang)}</span>` : "");
+    const tabs = [
+      ["overview", t("tabOverview"), "", overview],
+      ["live", t("tabLive"), c.trace !== "off" ? html`<span class="dot" style="color:var(--accent)" role="img" aria-label=${t("recordingShort")}></span>` : "", () => this._live(c.kind)],
+      modbus ? ["registers", t("tabRegisters"), badge(excUnseen, true, t("mbExceptions")),
+        () => html`${this._exceptionLog(c)}${this._units(m)}${this._modbusRegisters(c)}${this._registerValues(c)}${this._writeLog(c)}`] : null,
+      enocean ? ["senders", t("tabSenders"), "", () => html`<dp-eo-senders .connection=${c} .active=${this.tab === "senders"}></dp-eo-senders>`] : null,
+      onewire ? ["devices", t("tabDevices"), badge(devices, missing > 0),
+        () => html`<dp-ow-devices .connection=${c} .settings=${s.settings}></dp-ow-devices>${owWrites(c, s.settings, (address) => clientLabel(this, address, c.id))}`] : null,
+      // without the own ser2net.yaml's serial connections and switched-off ones there may be nothing to do
+      (serial ? s.source !== "custom" : modbus || enocean || c.enabled) ? ["tools", t("tools"), "", toolsTab] : null,
+      ["settings", t("settingsTitle"), "", () => conf],
+    ].filter(Boolean);
+    const keys = tabs.map(([key]) => key);
+    const active = keys.includes(this.tab) ? this.tab : "overview";
+    this._visited.add(active);
     return html`
       <p class="crumb"><a href="#/connections">${t("connectionsTitle")}</a> › ${c.name}</p>
       <div class="head" style="margin-top:12px">
@@ -1045,6 +1084,11 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
         </div>
       </div>
       ${this._headAddress(c)}
-      <div class="stack">${changeNote(this, s, c.id)}${movedNote(c, (d) => this._useMoved(c, d))}${this._exclusiveNote(c)}${body}</div>`;
+      <div class="stack" style="margin-bottom:20px">${changeNote(this, s, c.id)}${movedNote(c, (d) => this._useMoved(c, d))}${this._exclusiveNote(c)}</div>
+      <div class="tabs" role="tablist" aria-label=${c.name} @keydown=${(e) => this._tabKeys(e, keys)}>
+        ${tabs.map(([key, label, mark]) => html`<button type="button" role="tab" id="tab-${key}" data-tab=${key} aria-controls="panel-${key}" aria-selected=${key === active ? "true" : "false"}
+          tabindex=${key === active ? "0" : "-1"} @click=${() => this._go(key)}>${label}${mark}</button>`)}
+      </div>
+      ${repeat(tabs, ([key]) => key, ([key, , , content]) => html`<div class="panel stack" role="tabpanel" id="panel-${key}" aria-labelledby="tab-${key}" ?hidden=${key !== active}>${this._visited.has(key) ? content() : ""}</div>`)}`;
   }
 }
