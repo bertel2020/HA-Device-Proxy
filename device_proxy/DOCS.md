@@ -838,8 +838,10 @@ while a client is connected, so with no other client switch on **Keep the device
 
 ## Events and history
 
-**Events** shows the live log (filter by connection, level and text) and the history:
-drops and availability per connection over 30 days and a timeline. Repeating events, such as
+**Events** is one list: the stored history, going on live, newest first, with filters for
+connection, period, text and level and a button to pause. Above it stands the stability over up to
+30 days in short (which connections dropped how often and how available they are); **Show all**
+shows every connection with bars per day. Repeating events, such as
 a stick that keeps dropping out, are summed up per client; the row says how often and when last.
 With Modbus, EnOcean and 1-Wire, refused clients appear
 too: all places taken, network not allowed, maintenance or blocked. With serial connections

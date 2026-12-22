@@ -20,6 +20,7 @@
 
 ### Geändert
 
+- **Ereignisse in einer Liste:** Live und Verlauf sind zusammengelegt, mit Zeitraum-Auswahl; die Stabilität steht als Kurzfassung darüber und lässt sich je Verbindung aufklappen.
 - **Einstellungen als einzelne Seiten:** Elf kurze Seiten in vier Gruppen statt einer langen; am Handy eine Liste, die zeigt, was gilt. Sprache und Darstellung haben eine eigene Seite.
 - **Eine Speichern-Leiste:** Änderungen an den Einstellungen sammeln sich seitenübergreifend und werden gemeinsam gespeichert oder verworfen, auch „Wer darf sich verbinden“ und die Meldung bei neuen Rechnern, die bisher sofort galten.
 - **Hinzufügen in drei Schritten:** Gerät oder Art wählen, nur das Nötige prüfen, dann die Adresse zum Eintragen sehen und auf den ersten Client warten; Importieren steht auch im ersten Schritt.

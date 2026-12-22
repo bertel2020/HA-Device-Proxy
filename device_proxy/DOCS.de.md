@@ -888,8 +888,10 @@ anderen Client **Gerät offen halten** einschalten.
 
 ## Ereignisse und Historie
 
-**Ereignisse** zeigt das Live-Protokoll (Filter nach Verbindung, Stufe und Text) und die
-Historie: Abbrüche und Verfügbarkeit je Verbindung über 30 Tage und eine Zeitleiste. Sich
+**Ereignisse** ist eine Liste: die gespeicherte Historie, die live weiterläuft, das Neueste oben,
+mit Filtern nach Verbindung, Zeitraum, Text und Stufe und einem Knopf zum Pausieren. Darüber steht
+die Stabilität über höchstens 30 Tage in Kurzform (welche Verbindungen wie oft getrennt waren und
+wie verfügbar sie sind); **Alle anzeigen** zeigt jede Verbindung mit Balken je Tag. Sich
 wiederholende Ereignisse, etwa ein Stick, der immer wieder wegfällt, werden je Client zusammengefasst;
 die Zeile nennt, wie oft und wann zuletzt. Bei
 Modbus, EnOcean und 1-Wire erscheinen auch abgewiesene Clients: Plätze belegt, Netz nicht erlaubt, Wartung
