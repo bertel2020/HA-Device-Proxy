@@ -50,13 +50,17 @@ class Cert:
     since: float  # when the app first saw it
 
 
+def fingerprint(der: bytes) -> str:
+    return hashlib.sha256(der).digest().hex(":").upper()
+
+
 def describe(der: bytes) -> Cert:
     out = _openssl(["x509", "-inform", "DER", "-noout", "-enddate"], der).decode(errors="replace")
     try:
         not_after = ssl.cert_time_to_seconds(out.strip().removeprefix("notAfter="))
     except ValueError as err:
         raise CertError(f"openssl gave no end date: {out.strip()!r}") from err
-    return Cert(hashlib.sha256(der).digest().hex(":").upper(), float(not_after), time.time())
+    return Cert(fingerprint(der), float(not_after), time.time())
 
 
 def device_context(c: Connection) -> ssl.SSLContext:
@@ -99,15 +103,25 @@ def ensure_own(lan_ip: str | None) -> tuple[Path, Path]:
     with _own_lock:
         cert, key = TLS_DIR / OWN_CERT, TLS_DIR / OWN_KEY
         try:
-            if not cert.exists():
+            if not _there(cert):
                 _make_own(lan_ip)
-            elif not key.exists():
+            elif not _there(key):
                 raise CertError(f"{key} is missing: make the certificate anew")
             else:
                 key.chmod(0o600)
         except OSError as err:
             raise CertError(f"cannot keep the certificate in {TLS_DIR}: {err}") from err
         return cert, key
+
+
+def _there(path: Path) -> bool:
+    """Unlike Path.exists(), which says False for any error: a passing one must not replace the
+    certificate every program trusts."""
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def regenerate_own(lan_ip: str | None) -> None:
@@ -186,6 +200,19 @@ class Pins:
             entries = self._load()
             entries[connection_id] = {"target": target, **asdict(cert)}
             self._save(entries)
+
+    def reset(self) -> None:
+        """Puts a damaged file aside, when the user asks to remember anew; a file that can be
+        read stays."""
+        with _pins_lock:
+            try:
+                self._load()
+            except CertError as err:
+                _LOGGER.warning("%s: put aside", err)
+                try:
+                    os.replace(self.path, self.path.with_suffix(".damaged"))
+                except OSError as failed:
+                    raise CertError(f"cannot replace {self.path}: {failed}") from failed
 
     def prune(self, connection_ids: builtins.set[str]) -> None:  # set() is a method here
         """Forgets removed connections; a damaged file is left as it is."""

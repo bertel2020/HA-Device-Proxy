@@ -1,0 +1,395 @@
+"""TLS from the forwarder to the device: nothing goes to a certificate that is not accepted."""
+
+import asyncio
+import contextlib
+import ssl
+import subprocess
+import time
+from collections.abc import AsyncIterator
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+from test_tcp import Seen
+
+from device_proxy import certs, tcp
+from device_proxy.model import Connection
+from device_proxy.tcp import TcpProxy
+
+REQUEST = b"GET /x HTTP/1.1\r\nHost: device\r\n\r\n"
+ANSWER = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"
+
+
+@pytest.fixture(autouse=True)
+def pins_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "tls_pins.json"
+    monkeypatch.setattr(certs, "PINS_FILE", path)
+    return path
+
+
+def server_context(folder: Path, name: str = "device", *, expired: bool = False) -> ssl.SSLContext:
+    """A device's certificate, self-signed."""
+    cert, key, request = (folder / f"{name}.{ext}" for ext in ("pem", "key", "csr"))
+    new = ["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", f"/CN={name}"]
+    subprocess.run(
+        [*new, "-keyout", str(key), "-out", str(request)], check=True, capture_output=True
+    )
+    sign = ["openssl", "x509", "-req", "-in", str(request), "-signkey", str(key)]
+    sign += ["-days", "0" if expired else "2", "-out", str(cert)]
+    subprocess.run(sign, check=True, capture_output=True)
+    if expired:
+        time.sleep(1.1)  # ends the second it was made
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    return context
+
+
+class Device:
+    """Answers each request and keeps what it was sent."""
+
+    def __init__(self, context: ssl.SSLContext, *, answer: bytes = ANSWER) -> None:
+        self.context = context
+        self.answer = answer
+        self.got = b""
+        self.port = 0
+        self.delay = 0.0
+        self._server: asyncio.Server | None = None
+        self._writers: list[asyncio.StreamWriter] = []
+
+    async def start(self) -> None:
+        self._server = await asyncio.start_server(
+            self._serve, "127.0.0.1", self.port, ssl=self.context, reuse_address=True
+        )
+        self.port = self._server.sockets[0].getsockname()[1]
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self._writers.append(writer)
+        with contextlib.suppress(OSError):
+            while data := await reader.read(65536):
+                self.got += data
+                if self.got.endswith(b"\r\n\r\n"):
+                    await asyncio.sleep(self.delay)
+                    writer.write(self.answer)
+                    await writer.drain()
+                    break
+            writer.close()
+
+    def close(self) -> None:
+        assert self._server is not None
+        self._server.close()
+        for writer in self._writers:
+            writer.close()
+
+
+@pytest.fixture(scope="module")
+def contexts(tmp_path_factory: pytest.TempPathFactory) -> tuple[ssl.SSLContext, ssl.SSLContext]:
+    folder = tmp_path_factory.mktemp("certs")
+    return server_context(folder, "first"), server_context(folder, "second")
+
+
+@contextlib.asynccontextmanager
+async def forwarder(device: Device, **kwargs: Any) -> AsyncIterator[tuple[TcpProxy, Seen]]:
+    await device.start()
+    c = Connection.from_dict(
+        {
+            "name": "web",
+            "port": 8080,
+            "kind": "tcp",
+            "host": "127.0.0.1",
+            "host_port": device.port,
+            "bind": "127.0.0.1",
+            "tls_device": True,
+            "tcp_decode": "http",
+            **kwargs,
+        }
+    )
+    seen = Seen()
+    proxy = TcpProxy(
+        replace(c, port=0),
+        "all",
+        lambda _level, kind, **params: seen.events.append((kind, params)),
+        seen.chunks.append,
+    )
+    task = asyncio.create_task(proxy.run())
+    while not proxy.listening:
+        await asyncio.sleep(0.01)
+    try:
+        yield proxy, seen
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        device.close()
+
+
+async def ask(port: int, data: bytes = REQUEST) -> bytes:
+    """What the program gets; b"" when the forwarder cuts it off."""
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(data)
+    try:
+        return await asyncio.wait_for(reader.read(), 10)
+    except ConnectionError:
+        return b""
+    finally:
+        writer.close()
+
+
+async def change_certificate(device: Device, context: ssl.SSLContext) -> None:
+    device.close()
+    device.context = context
+    device.got = b""
+    await device.start()
+
+
+def tls(proxy: TcpProxy) -> dict[str, Any]:
+    found = proxy.state()["tls"]
+    assert found is not None
+    return dict(found)
+
+
+async def test_request_and_answer_are_readable_in_the_trace(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+) -> None:
+    async with forwarder(Device(contexts[0])) as (proxy, seen):
+        assert await ask(proxy.port) == ANSWER
+        request, answer = (c.info for c in seen.chunks)
+        assert request.startswith("GET /x · tcp ") and answer.startswith("200 · ")
+        assert [c.data for c in seen.chunks] == [REQUEST, ANSWER]
+
+
+async def test_first_contact_pins(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], pins_file: Path
+) -> None:
+    device = Device(contexts[0])
+    async with forwarder(device) as (proxy, seen):
+        assert tls(proxy) == {"pinned": None, "offered": None, "app": None}
+        assert await ask(proxy.port) == ANSWER
+        pinned = certs.Pins().get(proxy.c.id, proxy.c.upstream)
+        assert pinned is not None and tls(proxy)["pinned"]["fingerprint"] == pinned.fingerprint
+        assert tls(proxy)["offered"] is None and pins_file.exists()
+        assert await ask(proxy.port) == ANSWER  # the same certificate again
+        assert "tls_cert_changed" not in seen.kinds()
+
+
+async def test_changed_cert_sends_nothing(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+) -> None:
+    device = Device(contexts[0])
+    async with forwarder(device) as (proxy, seen):
+        await ask(proxy.port)
+        old = tls(proxy)["pinned"]
+        await change_certificate(device, contexts[1])
+        assert await ask(proxy.port) == b""
+        assert await ask(proxy.port) == b""
+        await asyncio.sleep(0.1)
+        assert device.got == b""
+        assert seen.kinds().count("tls_cert_changed") == 1 and "tcp_down" not in seen.kinds()
+        offered = tls(proxy)["offered"]
+        assert offered["fingerprint"] != old["fingerprint"] and tls(proxy)["pinned"] == old
+        assert proxy.reachable is False and "certificate" in proxy.stats.last_error
+        pinned = certs.Pins().get(proxy.c.id, proxy.c.upstream)
+        assert pinned is not None and pinned.fingerprint == old["fingerprint"]
+
+
+async def test_accept_cert_lets_through(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+) -> None:
+    device = Device(contexts[0])
+    async with forwarder(device) as (proxy, seen):
+        await ask(proxy.port)
+        await change_certificate(device, contexts[1])
+        await ask(proxy.port)
+        fingerprint = tls(proxy)["offered"]["fingerprint"]
+        assert proxy.accept_cert("00:11") is False
+        assert proxy.accept_cert(fingerprint) is True
+        assert tls(proxy)["offered"] is None
+        assert tls(proxy)["pinned"]["fingerprint"] == fingerprint
+        assert await ask(proxy.port) == ANSWER
+        assert "tcp_back" in seen.kinds()
+        assert proxy.accept_cert(fingerprint) is False  # nothing offered any more
+
+
+async def test_the_first_of_two_certificates_at_once_stays(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two programs at first contact must not let a second certificate replace the pin."""
+    describe = certs.describe
+
+    def slow(der: bytes) -> certs.Cert:
+        time.sleep(0.5)
+        return describe(der)
+
+    monkeypatch.setattr(certs, "describe", slow)
+    device = Device(contexts[0])
+    async with forwarder(device) as (proxy, seen):
+        first = asyncio.create_task(ask(proxy.port))
+        await asyncio.sleep(0.25)  # the first one has the certificate and describes it
+        await change_certificate(device, contexts[1])
+        second = asyncio.create_task(ask(proxy.port))
+        got = [await first, await second]
+        assert got[1] == b"" and seen.kinds().count("tls_cert_changed") == 1
+        pinned = certs.Pins().get(proxy.c.id, proxy.c.upstream)
+        assert pinned is not None and pinned.fingerprint != tls(proxy)["offered"]["fingerprint"]
+
+
+async def test_a_pin_outlasts_the_forwarder(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+) -> None:
+    device = Device(contexts[0])
+    async with forwarder(device) as (proxy, _seen):
+        await ask(proxy.port)
+        old, c = tls(proxy)["pinned"], proxy.c
+    again = TcpProxy(c, "all", lambda *_a, **_k: None, lambda _chunk: None)
+    task = asyncio.create_task(again.run())
+    while not again.listening:
+        await asyncio.sleep(0.01)
+    assert tls(again)["pinned"] == old
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_a_damaged_pins_file_refuses_until_accepted(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], pins_file: Path
+) -> None:
+    pins_file.write_text("{ not json", encoding="utf-8")
+    device = Device(contexts[0])
+    async with forwarder(device) as (proxy, seen):
+        assert await ask(proxy.port) == b""
+        assert await ask(proxy.port) == b""
+        await asyncio.sleep(0.1)
+        assert device.got == b"" and pins_file.read_text(encoding="utf-8") == "{ not json"
+        errors = [p["error"] for kind, p in seen.events if kind == "tcp_down"]
+        assert len(errors) == 1 and "cannot read" in errors[0]
+        assert proxy.accept_cert(tls(proxy)["offered"]["fingerprint"]) is True
+        assert await ask(proxy.port) == ANSWER
+        assert certs.Pins().get(proxy.c.id, proxy.c.upstream) is not None
+
+
+async def test_a_pin_that_cannot_be_kept_refuses(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_args: object) -> None:
+        raise certs.CertError("cannot write: disk full")
+
+    monkeypatch.setattr(certs.Pins, "_save", full)
+    device = Device(contexts[0])
+    async with forwarder(device) as (proxy, _seen):
+        assert await ask(proxy.port) == b""
+        assert device.got == b""
+        assert proxy.accept_cert(tls(proxy)["offered"]["fingerprint"]) is False
+        assert "disk full" in proxy.stats.last_error and tls(proxy)["offered"] is not None
+
+
+async def test_verify_refuses_self_signed(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], pins_file: Path
+) -> None:
+    device = Device(contexts[0])
+    async with forwarder(device, tls_verify="verify") as (proxy, seen):
+        assert await ask(proxy.port) == b""
+        await asyncio.sleep(0.1)
+        assert device.got == b"" and proxy.reachable is False
+        assert "certificate" in proxy.stats.last_error.lower()
+        assert seen.kinds().count("tcp_down") == 1 and not pins_file.exists()
+
+
+async def test_none_takes_every_certificate_and_keeps_nothing(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], pins_file: Path
+) -> None:
+    device = Device(contexts[0])
+    async with forwarder(device, tls_verify="none") as (proxy, seen):
+        assert await ask(proxy.port) == ANSWER
+        old = tls(proxy)["pinned"]
+        await change_certificate(device, contexts[1])
+        assert await ask(proxy.port) == ANSWER
+        assert tls(proxy)["pinned"]["fingerprint"] != old["fingerprint"]
+        assert not pins_file.exists() and "tls_cert_changed" not in seen.kinds()
+
+
+async def test_pin_ignores_expiry_and_name(tmp_path: Path) -> None:
+    device = Device(server_context(tmp_path, "somewhere.else", expired=True))
+    async with forwarder(device) as (proxy, _seen):
+        assert await ask(proxy.port) == ANSWER
+        assert tls(proxy)["pinned"]["not_after"] < time.time()
+
+
+async def test_half_closed_client_still_gets_the_answer(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tcp, "HALF_CLOSED_IDLE", 0.5)
+    device = Device(contexts[0])
+    device.delay = 0.2
+    async with forwarder(device) as (proxy, _seen):
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        writer.write(REQUEST)
+        writer.write_eof()
+        assert await asyncio.wait_for(reader.read(), 5) == ANSWER
+        writer.close()
+        await asyncio.sleep(0.8)
+        assert proxy.state()["connections"] == 0
+
+
+async def test_a_large_answer_to_a_slow_program_arrives_whole(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+) -> None:
+    answer = bytes(range(256)) * 40_000  # 10 MB
+    async with forwarder(Device(contexts[0], answer=answer), tcp_decode="") as (proxy, _seen):
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        writer.write(REQUEST)
+        await asyncio.sleep(0.5)  # the buffers fill up, reading pauses
+        assert await asyncio.wait_for(reader.read(), 20) == answer
+        writer.close()
+
+
+async def test_a_device_without_tls_is_not_reachable() -> None:
+    async def plain(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read(1)
+        writer.write(ANSWER)
+        writer.close()
+
+    server = await asyncio.start_server(plain, "127.0.0.1", 0)
+    c = Connection.from_dict(
+        {
+            "name": "web",
+            "port": 8080,
+            "kind": "tcp",
+            "host": "127.0.0.1",
+            "host_port": server.sockets[0].getsockname()[1],
+            "bind": "127.0.0.1",
+            "tls_device": True,
+        }
+    )
+    proxy = TcpProxy(replace(c, port=0), "all", lambda *_a, **_k: None, lambda _chunk: None)
+    task = asyncio.create_task(proxy.run())
+    while not proxy.listening:
+        await asyncio.sleep(0.01)
+    assert await ask(proxy.port) == b""
+    assert proxy.reachable is False
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    server.close()
+
+
+def test_which_settings_restart_the_forwarder() -> None:
+    c = Connection.from_dict({"name": "web", "port": 8080, "kind": "tcp", "host": "192.168.1.5"})
+    key = tcp.restart_key(c, "all")
+    assert tcp.restart_key(replace(c, tls_device=True), "all") != key
+    on = replace(c, tls_device=True)
+    for change in ({"tls_verify": "verify"}, {"tls_app": True}):
+        assert tcp.restart_key(replace(on, **change), "all") != tcp.restart_key(on, "all"), change
+    app = replace(on, tls_app=True)
+    own = tcp.restart_key(app, "all")
+    assert tcp.restart_key(replace(app, tls_cert="ssl"), "all") != own
+    ssl_files = replace(app, tls_cert="ssl")
+    for change in ({"tls_ssl_cert": "a.pem"}, {"tls_ssl_key": "b.pem"}):
+        assert tcp.restart_key(replace(ssl_files, **change), "all") != tcp.restart_key(
+            ssl_files, "all"
+        ), change
+    # settings that do nothing as things are do not restart
+    assert tcp.restart_key(replace(c, tls_verify="verify", tls_cert="ssl"), "all") == key
+    assert tcp.restart_key(replace(app, tls_ssl_cert="a.pem"), "all") == own
+
+
+async def test_without_tls_there_is_no_tls_state() -> None:
+    c = Connection.from_dict({"name": "web", "port": 8080, "kind": "tcp", "host": "192.168.1.5"})
+    proxy = TcpProxy(c, "all", lambda *_a, **_k: None, lambda _chunk: None)
+    assert proxy.state()["tls"] is None and proxy.accept_cert("00") is False

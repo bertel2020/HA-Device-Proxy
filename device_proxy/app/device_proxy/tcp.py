@@ -3,6 +3,9 @@ to and from it. Every client connection gets a connection of its own to the devi
 bytes pass unchanged, in both directions, so HTTP, WebSocket and any other TCP protocol work
 as before. TLS passes too and stays unreadable.
 
+With tls_device the app speaks TLS to the device itself, so the trace is readable. Nothing of a
+client goes to the device before its certificate is accepted (certs.py).
+
 With tcp_decode "http" the trace says what a request and its answer are (http_view.py), and
 an answer that does not come or says 5xx starts a capture.
 
@@ -17,9 +20,10 @@ import contextlib
 import socket
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
+from . import certs
 from .clients import plain_host
 from .http_view import Exchange
 from .modbus import keepalive
@@ -88,6 +92,8 @@ class _Link:
 
 def restart_key(c: Connection, listen: str) -> Connection:
     """What a running forwarder depends on: a change of anything else does not restart it."""
+    # a TLS setting counts only while it is in use
+    ssl_files = c.tls_app and c.tls_cert == "ssl"
     return replace(
         c,
         name="",
@@ -108,6 +114,10 @@ def restart_key(c: Connection, listen: str) -> Connection:
         timeout=0,
         tcp_decode="",
         request_timeout_ms=3000,
+        tls_verify=c.tls_verify if c.tls_device else "pin",
+        tls_cert=c.tls_cert if c.tls_app else "own",
+        tls_ssl_cert=c.tls_ssl_cert if ssl_files else "",
+        tls_ssl_key=c.tls_ssl_key if ssl_files else "",
     )
 
 
@@ -132,11 +142,17 @@ class TcpProxy:
         self.port = c.port  # the port listened on (tests: the one the system picked for 0)
         self._server: asyncio.Server | None = None
         self._open = 0
+        self.pins = certs.Pins()
+        self._accepted: certs.Cert | None = None  # the device's certificate last let through
+        self._offered: certs.Cert | None = None  # one that was refused, until accept_cert
 
     # running
 
     async def run(self) -> None:
         failed = False
+        if self.c.tls_device and self.c.tls_verify == "pin":
+            with contextlib.suppress(certs.CertError):  # said by the first connection
+                self._accepted = self.pins.get(self.c.id, self.c.upstream)
         try:
             while self._server is None:
                 try:
@@ -254,15 +270,13 @@ class TcpProxy:
         self, link: _Link, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
         try:
-            up_reader, upstream = await asyncio.wait_for(
-                asyncio.open_connection(self.c.host, self.c.host_port), CONNECT_TIMEOUT
-            )
-        except (OSError, TimeoutError) as err:
+            up_reader, upstream = await asyncio.wait_for(self._connect(), CONNECT_TIMEOUT)
+        except (OSError, TimeoutError, ValueError) as err:  # ValueError: no usable TLS name
             self._down("no answer" if isinstance(err, TimeoutError) else str(err))
             writer.transport.abort()  # as the device would: no answer, not an empty one
             return
-        if self._is_itself(upstream):
-            self._down("the target is this connection's own port")
+        # before the pumps: no byte of the client goes to a certificate that is not accepted
+        if self.c.tls_device and not await self._cert_accepted(upstream):
             upstream.close()
             writer.transport.abort()
             return
@@ -295,6 +309,97 @@ class TcpProxy:
                 pump.cancel()
             upstream.close()  # first: cancelled again, the wait below would not come back
             await asyncio.gather(*pumps, return_exceptions=True)
+
+    async def _connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        reader, upstream = await asyncio.open_connection(self.c.host, self.c.host_port)
+        try:
+            if self._is_itself(upstream):  # before TLS, which would only wait for itself
+                raise OSError("the target is this connection's own port")
+            if self.c.tls_device:
+                await upstream.start_tls(
+                    certs.device_context(self.c),
+                    server_hostname=self.c.host,
+                    ssl_shutdown_timeout=CLOSE_TIMEOUT,
+                )
+        except BaseException:  # cancelled too
+            upstream.transport.abort()
+            raise
+        return reader, upstream
+
+    async def _cert_accepted(self, upstream: asyncio.StreamWriter) -> bool:
+        """May the client's bytes go to the device that showed this certificate?"""
+        try:
+            der = upstream.get_extra_info("ssl_object").getpeercert(binary_form=True)
+            cert = await self._described(der)
+            if self.c.tls_verify != "pin":  # "verify" was done by the handshake
+                self._accepted = cert
+                return True
+            return self._matches_pin(cert)
+        except certs.CertError as err:
+            self._down(str(err))
+            return False
+        except BaseException:
+            upstream.close()
+            raise
+
+    async def _described(self, der: bytes) -> certs.Cert:
+        fingerprint = certs.fingerprint(der)
+        for known in (self._accepted, self._offered):
+            if known is not None and known.fingerprint == fingerprint:
+                return known  # no openssl run for every connection
+        return await asyncio.to_thread(certs.describe, der)
+
+    def _matches_pin(self, cert: certs.Cert) -> bool:
+        """Compares with the remembered certificate, remembering this one on first contact.
+        Without await: of two connections at once only the first can be the first contact."""
+        try:
+            pinned = self.pins.get(self.c.id, self.c.upstream)
+            if pinned is None:
+                self.pins.set(self.c.id, self.c.upstream, cert)
+                pinned = cert
+        except certs.CertError:
+            self._offered = cert  # accept_cert is the way out
+            raise
+        self._accepted = pinned
+        if pinned.fingerprint == cert.fingerprint:
+            self._offered = None
+            return True
+        if self._offered is None or self._offered.fingerprint != cert.fingerprint:
+            self.on_event(
+                "error", "tls_cert_changed", target=self.c.upstream, fingerprint=cert.fingerprint
+            )
+        self._offered = cert
+        self.stats.last_error = "the certificate of the device has changed"
+        self.stats.last_error_at = time.time()
+        if self.reachable is not False:  # without tcp_down: tls_cert_changed says it
+            self.reachable, self.reachable_since = False, time.time()
+        return False
+
+    def accept_cert(self, fingerprint: str) -> bool:
+        """Remember the refused certificate, if it is still the one the user saw."""
+        cert = self._offered
+        if cert is None or cert.fingerprint != fingerprint:
+            return False
+        try:
+            try:
+                self.pins.set(self.c.id, self.c.upstream, cert)
+            except certs.CertError:
+                self.pins.reset()  # a damaged file, which only this puts aside
+                self.pins.set(self.c.id, self.c.upstream, cert)
+        except certs.CertError as err:
+            self.stats.last_error, self.stats.last_error_at = str(err), time.time()
+            return False
+        self._accepted, self._offered = cert, None
+        return True
+
+    def _tls_state(self) -> dict[str, Any] | None:
+        if not self.c.tls_device:
+            return None
+        return {
+            "pinned": asdict(self._accepted) if self._accepted else None,
+            "offered": asdict(self._offered) if self._offered else None,
+            "app": None,  # the certificate shown to programs
+        }
 
     def _is_itself(self, upstream: asyncio.StreamWriter) -> bool:
         """Did the connection to the device arrive at this forwarder again (the host's own
@@ -454,6 +559,7 @@ class TcpProxy:
             "last_error_at": s.last_error_at or None,
             "seen": dict(s.seen),
             "connections": self._open,
+            "tls": self._tls_state(),
         }
 
 

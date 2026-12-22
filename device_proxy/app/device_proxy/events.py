@@ -42,6 +42,7 @@ SUMMED = {
     "enocean_back",
     "tcp_down",
     "tcp_back",
+    "tls_cert_changed",
     "onewire_down",
     "onewire_back",
     "onewire_write_blocked",
@@ -71,7 +72,14 @@ SUMMED = {
     "auto_restart_failed",
 }
 # the device is away (for the history) ...
-GONE = {"device_missing", "modbus_down", "enocean_down", "onewire_down", "tcp_down"}
+GONE = {
+    "device_missing",
+    "modbus_down",
+    "enocean_down",
+    "onewire_down",
+    "tcp_down",
+    "tls_cert_changed",  # nothing reaches the device until the certificate is accepted
+}
 # ... and there again
 BACK = {"device_back", "device", "modbus_back", "enocean_back", "onewire_back", "tcp_back"}
 LIFE = {"app_started", "app_stopped"}  # nobody watches in between; a device still away says so
@@ -150,6 +158,9 @@ MESSAGES = {
     "tcp_loaded": "{state}: TCP {target} · port {port} · up to {max_clients} clients",
     "tcp_down": "Device not reachable: {target} ({error})",
     "tcp_back": "Device reachable again: {target}",
+    "tls_cert_changed": (
+        "Certificate of {target} has changed, nothing is sent to it (new one: {fingerprint})"
+    ),
     "onewire_loaded": (
         "{state}: 1-Wire owserver {target} · port {port} · up to {max_clients} clients"
     ),

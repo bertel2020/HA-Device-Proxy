@@ -314,3 +314,33 @@ def test_pins_that_cannot_be_read_or_written(dirs: Path) -> None:
     (dirs / "file").write_text("x")
     with pytest.raises(CertError, match="pins.json"):
         Pins(dirs / "file" / "pins.json").set("a", "heater:443", CERT)
+
+
+def test_a_certificate_that_cannot_be_looked_at_is_not_made_anew(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cert, _key = certs.ensure_own(None)
+    before = cert.read_bytes()
+    real = Path.stat
+
+    def stat(path: Path, **kwargs: bool) -> os.stat_result:
+        if path == cert:
+            raise PermissionError("no access")
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    with pytest.raises(CertError, match="no access"):
+        certs.ensure_own(None)
+    monkeypatch.undo()
+    assert cert.read_bytes() == before
+
+
+def test_reset_only_moves_a_damaged_file_away(tmp_path: Path) -> None:
+    pins = Pins(tmp_path / "pins.json")
+    pins.set("a", "host:1", Cert("AA", 1.0, 2.0))
+    pins.reset()
+    assert pins.get("a", "host:1") == Cert("AA", 1.0, 2.0)
+    (tmp_path / "pins.json").write_text("{ not json", encoding="utf-8")
+    pins.reset()
+    assert pins.get("a", "host:1") is None
+    assert (tmp_path / "pins.damaged").read_text(encoding="utf-8") == "{ not json"
