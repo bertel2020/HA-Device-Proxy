@@ -1,6 +1,6 @@
 // The page frame: header with the sections, the router (#/…), and the app state every page reads.
 // The state is polled every 2 s while the page is visible; events since the last seen one come with it.
-import { LitElement, css, html, nothing } from "lit";
+import { LitElement, css, html } from "lit";
 import { api } from "./api.js";
 import { lang, setClientNames, setLang, t } from "./i18n.js";
 import { base, tokens } from "./styles.js";
@@ -49,11 +49,14 @@ export class DeviceProxyApp extends LitElement {
     nav .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--warn-soft); color: var(--warn);
       font-size: max(10.5px, calc(11px * var(--fs, 1))); font-weight: 600; line-height: 1; }
     .iconbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: none; background: none; color: var(--muted); cursor: pointer; padding: 0; }
-    .iconbtn:hover { background: var(--accent-soft); color: var(--accent-hover); }
-    nav .find { flex: none; align-self: center; display: inline-grid; place-items: center; width: 40px; height: 40px; margin-left: 4px; padding: 0; border: 0; border-radius: 50%;
-      background: none; color: var(--muted); cursor: pointer; }
-    nav .find:hover { background: var(--accent-soft); color: var(--accent-hover); }
-    nav .find:focus-visible { outline-offset: -3px; }
+    .iconbtn:hover, .iconbtn[aria-expanded="true"], .iconbtn[aria-current="page"] { background: var(--accent-soft); color: var(--accent-hover); }
+    /* search and settings at the right end of the header, as in fritzbox-network */
+    .header-end { flex: none; display: flex; align-items: center; gap: 4px; margin-right: -8px; }
+    .header-end svg { display: block; width: 24px; height: 24px; }
+    @media (max-width: 600px), (pointer: coarse) {
+      .header-end .iconbtn { width: 44px; height: 44px; }
+      .header-end svg { width: 20px; height: 20px; }
+    }
     /* wide screens: lists and detail pages use up to 1600 px (three columns), forms stay readable */
     :host { --page-max: 1600px; }
     main { max-width: var(--page-max); margin: 0 auto; padding: 24px 24px 56px; }
@@ -63,15 +66,6 @@ export class DeviceProxyApp extends LitElement {
       padding: 12px 18px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: min(560px, calc(100vw - 32px)); z-index: 10; }
     /* the sections need about 900 px beside the title; below that the tabs get a row of their own */
     @media (max-width: 960px) { nav { order: 3; flex: 1 1 100%; } nav a { min-height: 44px; } }
-    /* just above the phone layout the four tabs only fit without their icons */
-    @media (min-width: 601px) and (max-width: 720px) { nav a { padding: 0 10px; } nav a svg { display: none; } }
-    /* the settings are a gear without words, set apart from the sections; the phone bar keeps the name */
-    @media (min-width: 601px) {
-      nav a.gear { position: relative; margin-left: 9px; }
-      nav a.gear::before { content: ""; position: absolute; left: -7px; top: calc(50% - 12px); width: 1px; height: 24px; background: var(--line); }
-      nav a.gear svg { display: block; width: 22px; height: 22px; }
-      nav a.gear span.nl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    }
     @media (max-width: 600px) {
       :host { --nav-b: calc(60px + env(safe-area-inset-bottom, 0px)); }
       /* a backdrop-filter would hold the fixed bar inside the header */
@@ -87,8 +81,6 @@ export class DeviceProxyApp extends LitElement {
       nav a span.nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
       nav a[aria-current="page"] { background: var(--accent-soft); }
       nav a svg { width: 22px; height: 22px; opacity: 1; }
-      nav .find { margin-left: 0; width: 44px; height: 52px; border-radius: 14px; }
-      nav .find svg { width: 22px; height: 22px; }
       nav .count { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; box-shadow: 0 0 0 2px var(--surface); }
       .toast { bottom: calc(var(--nav-b) + 16px); }
     }
@@ -310,7 +302,7 @@ export class DeviceProxyApp extends LitElement {
     const s = this.state;
     const page = this.route.page;
     const section = ["connection", "edit"].includes(page) ? "connections" : page;
-    const tab = (key, label, symbol, count = 0) => html`<a href="#/${key}" class=${key === "settings" ? "gear" : ""} title=${key === "settings" ? t(label) : nothing} aria-current=${section === key ? "page" : "false"}>${icon(symbol, 16)}<span
+    const tab = (key, label, symbol, count = 0) => html`<a href="#/${key}" aria-current=${section === key ? "page" : "false"}>${icon(symbol, 16)}<span
       class="nl">${t(label)}</span>${count ? html`<span class="count" aria-label=${t("problems", { n: count })}>${count}</span>` : ""}</a>`;
     const running = s && s.ser2net_running;
     // the line says "Running"; only a stopped ser2net that serial connections need (or the own
@@ -326,9 +318,13 @@ export class DeviceProxyApp extends LitElement {
         </div>
 
         <nav aria-label=${t("navMain")}>
-          ${tab("connections", "navConnections", "plug", problems)}${tab("events", "navEvents", "list")}${tab("trace", "navTrace", "pulse")}<button type="button" class="find" title=${t("palOpen")} aria-label=${t("palOpen")}
-            aria-keyshortcuts="Meta+K Control+K" @click=${this._openSearch}>${icon("search", 20)}</button>${tab("settings", "navSettings", "gear")}
+          ${tab("connections", "navConnections", "plug", problems)}${tab("events", "navEvents", "list")}${tab("trace", "navTrace", "pulse")}
         </nav>
+        <div class="header-end">
+          <button type="button" class="iconbtn find" title=${t("palOpen")} aria-label=${t("palOpen")} aria-haspopup="dialog" aria-expanded=${this.searchOpen ? "true" : "false"}
+            aria-keyshortcuts="Meta+K Control+K" @click=${this._openSearch}>${icon("search", 24)}</button>
+          <a class="iconbtn gear" href="#/settings" title=${t("navSettings")} aria-label=${t("navSettings")} aria-current=${section === "settings" ? "page" : "false"}>${icon("gear", 24)}</a>
+        </div>
       </div></header>
       ${this.offline ? html`<div class="offline"><div class="note warn" role="status">${t("connectionLost")}</div></div>` : ""}
       <main>${this._page()}</main>

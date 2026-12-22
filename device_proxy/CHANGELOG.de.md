@@ -20,7 +20,9 @@
 
 ### Geändert
 
-- **Kopfzeile:** „Einstellungen“ ist am Rechner und Tablet ein Zahnrad ohne Text; am Handy bleibt die Beschriftung.
+- **Kopfzeile:**
+  - Suche und Einstellungen sind zwei runde Symbol-Schaltflächen oben rechts: Lupe, dann Zahnrad, ohne Text, auch am Handy.
+  - Die Leiste unten am Handy enthält Verbindungen, Ereignisse und Aufzeichnungen.
 
 ## 1.20.0 - 2026-12-22
 

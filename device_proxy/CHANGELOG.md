@@ -20,7 +20,9 @@
 
 ### Changed
 
-- **Header:** “Settings” is a gear without words on desktop and tablet; the phone bar keeps the label.
+- **Header:**
+  - Search and settings are two round icon buttons at the top right: magnifier, then gear, without words, on the phone too.
+  - The phone bar at the bottom holds Connections, Events and Recordings.
 
 ## 1.20.0 - 2026-12-22
 
