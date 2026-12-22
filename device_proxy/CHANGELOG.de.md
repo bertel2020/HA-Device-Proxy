@@ -12,38 +12,54 @@
 
 ## Unreleased
 
+### Achtung beim Update
+
+- **Bedienung:**
+  - „Wer darf sich verbinden“ und die Meldung bei neuen Rechnern gelten erst nach **Speichern**; bisher galten sie sofort.
+  - Der Knopf **Bearbeiten** auf der Seite einer Verbindung entfällt; geändert wird im Reiter **Einstellungen**.
+  - Das Paletten-Symbol oben rechts entfällt; Farbschema, hell oder dunkel und Schriftgröße findest du unter Einstellungen → Darstellung und Sprache.
+
 ### Neu
 
-- **Läuft mit Hinweis:** Eine Verbindung zeigt das, wenn ein bekanntes 1-Wire-Gerät fehlt oder seit dem letzten „Gesehen“ Modbus-Fehlerantworten oder Timeouts dazugekommen sind.
-- **Adresse im Kopf:** Die Seite einer Verbindung zeigt die Adresse zum Eintragen in Home Assistant, mit Knopf zum Kopieren.
-- **Importieren:** Den Knopf gibt es jetzt auch auf der Seite Verbindungen.
+- **Seite Verbindungen:**
+  - **Braucht Aufmerksamkeit** listet oben, was nicht stimmt oder einen Blick wert ist, mit dem nächsten Schritt, auch neue Rechner zum Bekanntmachen oder Blockieren; Probleme, Hinweise und neue Rechner werden getrennt gezählt, die Probleme entsprechen der Zahl am Reiter.
+  - Eine Verbindung zeigt **Läuft mit Hinweis**, wenn ein bekanntes 1-Wire-Gerät fehlt oder seit dem letzten „Gesehen“ Modbus-Fehlerantworten oder Timeouts dazugekommen sind; der neue Filter **Hinweise** zeigt diese.
+  - **Importieren** hat jetzt auch auf dieser Seite einen Knopf.
+- **Seite einer Verbindung:** Oben steht die Adresse zum Eintragen in Home Assistant, mit Knopf zum Kopieren.
 
 ### Geändert
 
-- **Darstellung in den Einstellungen:** Farbschema, hell oder dunkel und Schriftgröße wählst du unter Einstellungen → Darstellung und Sprache; das Paletten-Symbol oben rechts entfällt.
-- **Ereignisse in einer Liste:** Live und Verlauf sind zusammengelegt, mit Zeitraum-Auswahl; die Stabilität steht als Kurzfassung darüber und lässt sich je Verbindung aufklappen.
-- **Einstellungen als einzelne Seiten:** Elf kurze Seiten in vier Gruppen statt einer langen; am Handy eine Liste, die zeigt, was gilt. Sprache und Darstellung haben eine eigene Seite.
-- **Eine Speichern-Leiste:** Änderungen an den Einstellungen sammeln sich seitenübergreifend und werden gemeinsam gespeichert oder verworfen, auch „Wer darf sich verbinden“ und die Meldung bei neuen Rechnern, die bisher sofort galten.
-- **Hinzufügen in drei Schritten:** Gerät oder Art wählen, nur das Nötige prüfen, dann die Adresse zum Eintragen sehen und auf den ersten Client warten; Importieren steht auch im ersten Schritt.
-- **Bearbeiten im Reiter Einstellungen:** Je Bereich eine Zeile mit dem, was gilt, zum Aufklappen; Speichern und Verwerfen erscheinen erst nach einer Änderung. Der Knopf „Bearbeiten“ im Kopf entfällt.
-- **Live und Mitschnitt an einem Ort:** Der Reiter der Verbindung hat die Live-Daten, die Aufzeichnung in eine Datei, den Mitschnitt bei Fehlern und ihre Dateien; aus dem Bereich „Mitschnitt“ wird „Aufzeichnungen“ mit allen Dateien, die gerade geschriebenen zuerst.
-- **Eine Aufzeichnung:** Abspielen und Vergleichen öffnen sich über Knöpfe oben.
-- **Reiter auf der Verbindungsseite:** Übersicht, Live, Register, Sender oder Geräte, Werkzeuge und Einstellungen statt einer langen Seite; die Live-Daten sind in ihrem Reiter offen, und jeder Reiter hat eine eigene Adresse.
-- **Braucht Aufmerksamkeit:** Die Seite Verbindungen listet oben, was nicht stimmt oder einen Blick wert ist, mit dem nächsten Schritt, auch neue Rechner zum Bekanntmachen oder Blockieren. Die Überschrift zählt Probleme, Hinweise und neue Rechner getrennt; die Probleme entsprechen der Zahl am Reiter.
-- **Liste statt Karten:** Je Verbindung eine Zeile mit der Adresse zum Kopieren und den Kennzahlen, die zur Art passen; am Handy eine kurze Zeile mit Schalter.
-- **Filter und Reihenfolge:** Neuer Filter „Hinweise“; die Arten sortierst du jetzt am Griff der Gruppenüberschrift statt am Filterknopf.
-- **Handy:** Die Live-Ansicht zeigt 8 Bytes je Zeile mit ASCII daneben, die Filter unter Verbindungen stehen in einer scrollbaren Zeile, und die Stufen unter Ereignisse sind nur so breit wie ihr Text.
-- **Touch:** Filter, Schalter und Stifte lassen sich leichter antippen.
-- **Aussehen:** „Live / Verlauf und Stabilität“ sieht aus wie die übrigen Umschalter, die vier Möglichkeiten unter „Wer darf sich verbinden?“ stehen zu zweit nebeneinander, und der Kurztext der Wartung ist verständlicher.
+- **Seite Verbindungen:**
+  - Je Verbindung eine Zeile statt Karten, mit der Adresse zum Kopieren und den Kennzahlen, die zur Art passen; am Handy eine kurze Zeile mit Schalter.
+  - Die Arten sortierst du am Griff der Gruppenüberschrift statt am Filterknopf.
+- **Seite einer Verbindung:**
+  - Reiter statt einer langen Seite: Übersicht, Live und Mitschnitt, Register, Sender oder Geräte, Werkzeuge und Einstellungen; jeder Reiter hat eine eigene Adresse.
+  - Live-Daten, Aufzeichnung in eine Datei, Mitschnitt bei Fehlern und die Dateien der Verbindung liegen zusammen in einem Reiter.
+  - Im Reiter Einstellungen ist jeder Bereich eine Zeile mit dem, was gilt, zum Aufklappen; Speichern und Verwerfen erscheinen erst nach einer Änderung.
+- **Verbindung hinzufügen:** drei Schritte: Gerät oder Art wählen, nur das Nötige prüfen, dann die Adresse zum Eintragen sehen und auf den ersten Client warten; Importieren steht auch im ersten Schritt.
+- **Aufzeichnungen:**
+  - Aus dem Bereich „Mitschnitt“ wird **Aufzeichnungen** mit allen Dateien, die gerade geschriebenen zuerst.
+  - In einer geöffneten Aufzeichnung öffnen sich Abspielen und Vergleichen über Knöpfe oben.
+- **Ereignisse:** Live und Verlauf sind eine Liste, mit Zeitraum-Auswahl; die Stabilität steht als Kurzfassung darüber und lässt sich für alle Verbindungen anzeigen.
+- **Einstellungen der App:**
+  - Kurze Seiten in vier Gruppen statt einer langen; am Handy eine Liste, die zeigt, was gilt.
+  - Sprache und Darstellung haben eine eigene Seite.
+  - „Netzwerk“ heißt jetzt **Wer darf sich verbinden**, „Protokolle und Aufbewahrung“ **Aufbewahrung und Protokoll**.
+  - Änderungen sammeln sich seitenübergreifend und werden mit einer Leiste gemeinsam gespeichert oder verworfen; Speichern schickt nur, was du geändert hast.
+  - Die vier Möglichkeiten unter „Wer darf sich verbinden?“ stehen zu zweit nebeneinander.
+- **Handy und Touch:**
+  - Die Live-Ansicht zeigt 8 Bytes je Zeile mit ASCII daneben.
+  - Die Filter unter Verbindungen stehen in einer scrollbaren Zeile, und die Stufen unter Ereignisse sind nur so breit wie ihr Text.
+  - Filter, Schalter und Stifte lassen sich leichter antippen.
+  - Der Kurztext der Wartung ist verständlicher.
 
 ### Behoben
 
-- **Tastatur bei Umschaltern:** Der Fokusrahmen an den Umschaltern mit nebeneinanderliegenden Knöpfen ist jetzt ganz zu sehen.
-- **Reiter bei schmalem Fenster:** Zwischen 600 und 720 px Breite wird „Einstellungen“ nicht mehr abgeschnitten.
-- **Verlauf und Stabilität:** Die Zeitleiste unter Ereignisse bleibt nicht mehr leer.
+- **Ereignisse:** Die Liste vergangener Ereignisse bleibt nicht mehr leer.
 - **Diagramme auf der Seite einer Verbindung:** Die Kurve reicht jetzt über die ganze Karte und passt damit zu den Zeiten darunter.
-- **Tastatur:** Der Fokusrahmen um die Bereiche in der Kopfzeile wird nicht mehr abgeschnitten.
+- **Tastatur:** Der Fokusrahmen an Umschaltern mit nebeneinanderliegenden Knöpfen und um die Bereiche in der Kopfzeile wird nicht mehr abgeschnitten.
 - **Client umbenennen:** Der Stift neben dem Namen hat keinen grauen Kasten mehr.
+- **Hinweistexte:** Mehrere Hinweise nennen Seiten, Knöpfe und Felder jetzt so, wie sie beschriftet sind.
 
 ## 1.18.0 - 2026-12-21
 

@@ -12,39 +12,55 @@
 
 ## Unreleased
 
+### Breaking / before updating
+
+- **Operating the app:**
+  - "Who may connect" and the notice about new computers now apply only after **Save**; before, they applied at once.
+  - The **Edit** button on a connection's page is gone; change a connection on its **Settings** tab.
+  - The palette icon at the top right is gone; colour scheme, light or dark, and text size are under Settings → Appearance and language.
+
 ### New
 
-- **Running with a note:** a connection says so when a known 1-Wire device is missing, or when Modbus exceptions or timeouts came since the last "Seen".
-- **Address at the top:** a connection's page shows the address to enter in Home Assistant, with a button to copy it.
-- **Import:** the button is now on the Connections page too.
+- **Connections page:**
+  - **Needs attention** lists at the top what is wrong or worth a look, with the next step, including new computers to mark as known or to block; problems, notes and new computers are counted separately, and the problems match the number on the tab.
+  - A connection shows **Running with a note** when a known 1-Wire device is missing, or when Modbus exceptions or timeouts came since the last "Seen"; a new filter **Notes** shows these.
+  - **Import** has a button on this page too.
+- **A connection's page:** the address to enter in Home Assistant stands at the top, with a button to copy it.
 
 ### Changed
 
-- **Appearance in the settings:** Colour scheme, light or dark, and text size are chosen under Settings → Appearance and language; the palette icon at the top right is gone.
-- **Events in one list:** live and history are merged, with a choice of period; stability stands above in short and can be opened per connection.
-- **Settings as separate pages:** eleven short pages in four groups instead of one long one; on a phone a list showing what is set. Language and look have their own page.
-- **One save bar:** changes to the settings collect across the pages and are saved or discarded together, including "Who may connect" and the notice about new computers, which applied at once before.
-- **Adding in three steps:** choose a device or kind, check only what is needed, then see the address to enter and wait for the first client; Import is offered in the first step too.
-- **Editing on the Settings tab:** one line per area with what applies, opening on demand; Save and Discard appear once something is changed. The "Edit" button at the top is gone.
-- **Live and recording in one place:** a connection's tab holds the live view, recording to file, capture on faults and its files; the former "Trace" section is now "Recordings" with all files, those being written first.
-- **One recording:** play back and compare open from buttons at the top.
-- **Tabs on a connection's page:** Overview, Live, Registers, Senders or Devices, Tools and Settings instead of one long page; the live view is open in its own tab, and every tab has its own address.
-
-- **Needs attention:** the Connections page lists at the top what is wrong or worth a look, with the next step, including new computers to mark as known or to block. The heading counts problems, notes and new computers separately; the problems match the number on the tab.
-- **List instead of cards:** one row per connection with the address to copy and the figures that fit its kind; on a phone a short row with its switch.
-- **Filters and order:** a new filter "Notes"; to reorder the kinds, drag a group by the grip in its heading instead of a filter chip.
-- **Phone:** the live view shows 8 bytes per line with ASCII beside them, the filters on Connections are one row that scrolls, and the level labels under Events are as narrow as their text.
-- **Touch:** filters, switches and the pencils are larger to tap.
-- **Looks:** Live / History under Events looks like the other switches, the four choices under "Who may connect?" stand two by two, and the maintenance card's short text is clearer.
+- **Connections page:**
+  - One row per connection instead of cards, with the address to copy and the figures that fit its kind; on a phone a short row with its switch.
+  - To reorder the kinds, drag a group by the grip in its heading instead of a filter chip.
+- **A connection's page:**
+  - Tabs instead of one long page: Overview, Live and recording, Registers, Senders or Devices, Tools and Settings; every tab has its own address.
+  - The live view, recording to a file, capture on faults and the connection's files are together on one tab.
+  - On the Settings tab each area is one line with what applies and opens on demand; Save and Discard appear once something is changed.
+- **Adding a connection:** three steps: choose a device or kind, check only what is needed, then see the address to enter and wait for the first client; Import is offered in the first step too.
+- **Recordings:**
+  - The former "Trace" section is now **Recordings**, with all files, those being written first.
+  - In an open recording, play back and compare open from buttons at the top.
+  - The English texts say "recording" where they said "trace".
+- **Events:** live and history are one list, with a choice of period; stability stands above in short and can be shown for every connection.
+- **App settings:**
+  - Short pages in four groups instead of one long page; on a phone a list that shows what is set.
+  - Language and look have a page of their own.
+  - "Network" is now called **Who may connect**, and "Logs and retention" **Retention and logging**.
+  - Changes collect across the pages and are saved or discarded together with one bar; saving sends only what you changed.
+  - The four choices under "Who may connect?" stand two by two.
+- **Phone and touch:**
+  - The live view shows 8 bytes per line with ASCII beside them.
+  - The filters on Connections are one row that scrolls, and the level labels under Events are as narrow as their text.
+  - Filters, switches and the pencils are larger to tap.
+  - The short text of the maintenance card is clearer.
 
 ### Fixed
 
-- **Keyboard on switches:** The focus ring on switches with buttons side by side is now fully visible.
-- **Tabs in a narrow window:** Between 600 and 720 px width, "Settings" is no longer cut off.
-- **History and stability:** the timeline under Events no longer stays empty.
+- **Events:** the list of past events no longer stays empty.
 - **Charts on a connection's page:** the curve now spans the whole card, so it matches the times written below it.
-- **Keyboard:** the focus frame around the sections in the header is no longer cut off.
+- **Keyboard:** the focus ring on switches with buttons side by side and around the sections in the header is no longer cut off.
 - **Rename a client:** the pencil beside a client's name no longer has a grey box around it.
+- **Hints:** several hints now name pages, buttons and fields as they are labelled.
 
 ## 1.18.0 - 2026-12-21
 

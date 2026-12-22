@@ -136,7 +136,7 @@ changes, saving asks first. What is done with a client, language and look, and t
   the device.
 
 A **Z-Wave or Zigbee stick** starts with a rule of its own, because it takes commands without a login:
-Home Assistant and the apps only (`127.0.0.1, 172.30.32.0/23` under **Allowed clients**). Empty the field to let the network setting decide.
+Home Assistant and the apps only (`127.0.0.1, 172.30.32.0/23` under **Allowed clients**). Empty the field to let **Who may connect** decide.
 
 The **Zigbee** template allows one client, because a Zigbee network has one program in charge of
 the coordinator. ZHA connects with `socket://host:port`, Zigbee2MQTT with `tcp://host:port`. It
@@ -213,8 +213,7 @@ The table also shows the requests of the last minute and how the device's answer
 of clients, answer timeout, further attempts, a pause after connecting (ha-modbusproxy's
 `connection_time`, for devices that need a moment) and a pause between requests for slow
 devices. Under **Handling of clients**: disconnect idle clients and replace the oldest client when all
-places are taken. Allowed clients and a bind address are in the **Network access** card – the
-network setting applies as for serial devices.
+places are taken. Allowed clients and a bind address are in the **Network access** card – **Who may connect** applies as for serial devices.
 
 **Probe**: optionally the app reads one register (unit, function 3 or 4, address) after a
 set time without requests. The state "reachable" is then right without clients, and devices
@@ -302,7 +301,7 @@ mark, so every browser shows the same; it holds until the connection starts anew
 in the statistics and the **Exceptions** card keep everything. While the device is not
 reachable, the last error has no "Seen": that error is not over. The exceptions count and its
 tip jump to the **Exceptions** card in the **Registers** tab, the link icon on the last error to
-the recent events in the overview.
+the recent events in the **Overview** tab.
 
 **Exceptions**: the card lists what the device answered with an exception, since the app
 started: exception code and name, unit, function, registers, how often, when last and since
@@ -334,7 +333,7 @@ check in the **Tools** tab):
 
 - **Check access**: a client's IP address, unit, function and register; the answer says
   whether it may connect, read and write and which rule decides – the bind address, the
-  connection's allowed clients, the network setting, the write access, the registers, or a
+  connection's allowed clients, **Who may connect**, the write access, the registers, or a
   unit sent on to another connection. Nothing is sent; a client on this host counts as
   127.0.0.1. It checks the saved rules, the same the proxy applies.
 
@@ -401,7 +400,7 @@ and the field **Model** under "Gateway" changes it. It must fit the protocol: ES
 field offers only those of the chosen protocol. Left empty, the discovery goes without it.
 Gateways saved before version 1.0.0 take the model of their template when it fits.
 
-**Who may connect**: new gateways follow the network setting, like the other kinds, so a PC
+**Who may connect**: new gateways follow this setting, like the other kinds, so a PC
 with eo_man or PCT14 in the home network can connect at once. To limit one gateway, enter
 addresses or networks under **Allowed clients**, or press "Only Home Assistant and apps"
 (`127.0.0.1, 172.30.32.0/23`). Home Assistant reaches a discovered gateway by the app's host
@@ -525,7 +524,7 @@ and all message types work as before. On the way the app counts requests and err
 the answer time and shows each request with its path in the live data and the trace (a read
 with the value it got). Every 30 seconds it reads the device list from the owserver: that is the
 reachability check. When the owserver does not answer, the connection shows **not reachable**
-and the app notifies you if **Notify when the device is missing or not reachable** is on.
+and the app notifies you if **Notify when the device is missing or does not answer** is on.
 
 ### Devices on the bus
 
@@ -541,7 +540,7 @@ The card **Devices on the bus** lists every device the owserver names:
 
 The app remembers the devices, also over restarts. One that is missing from the device list
 twice in a row (about a minute) shows as **missing since**, and the app notifies you with its
-name if **Notify when the device is missing or not reachable** is on; one taken off on purpose
+name if **Notify when the device is missing or does not answer** is on; one taken off on purpose
 is removed with **Forget**. A device that appears later is marked **new** for a day. iButtons
 on the reader of a DS1490F (families 01, 02, 04, 06, 08, 0A, 0C) come and go: they never count as
 missing, the list says when one was on the reader last.
@@ -701,7 +700,7 @@ lasts and ends it early. When the time is up, and at the latest when the app res
 allowed client may connect again. For ser2net's connections the clients reconnect once at the
 start and once at the end; if the maintenance computer is still connected when the time is up,
 the maintenance waits for it to leave (up to an hour more), so a longer firmware update is not
-cut off. With **Keep device open**, the device is not kept open during a maintenance.
+cut off. With **Keep the device open**, the device is not kept open during a maintenance.
 
 ## Restart and USB reset
 
@@ -855,8 +854,8 @@ make no version and stay as they are when a version is restored.
 
 **Before saving** the connection form names the running connections that saving sets up again
 or stops and how many clients have to connect again ("only this connection" is not always
-so: a fallback or the network setting touch others). The same goes for the questions before a
-change of the network setting or the home networks, an import, and restoring a version or a
+so: a fallback or **Who may connect** touches others). The same goes for the questions before a
+change to **Who may connect** or the home networks, an import, and restoring a version or a
 backup. **After saving**: when a connection that worked before stops working (device not
 reachable, port taken), the connections page and the connection's page say so, with **Restore
 the version before** – the configuration as it was before the change, in one step.
@@ -954,7 +953,7 @@ The buttons are meant for automations, e.g. restarting a stick that hangs.
 **Disconnect clients** is also on a connection's page, next to its clients.
 
 **Entity IDs**: New entities are called `sensor.device_proxy_<connection>_<entity>`. Existing ones
-keep their ID until you change them under **Settings → MQTT → Entity IDs**. The preview names every
+keep their ID until you change them under **Settings → MQTT entities → Entity IDs**. The preview names every
 change and where automations, scripts, scenes or groups use the ID. There, and in dashboards and
 templates, you have to enter the new IDs yourself.
 
@@ -1066,7 +1065,7 @@ attach it to a public issue.
 |---|---|
 | Device missing | Is the adapter passed through to the VM? Does it show in the device list? Plugged into another port: the page offers to take it over. |
 | Waiting for ser2net | The app log: ser2net reports why it does not start (e.g. a port in use). |
-| A client is refused | Network setting or `remaddr`: is the client's address allowed? |
+| A client is refused | **Who may connect** or `remaddr`: is the client's address allowed? |
 | Data looks like noise | Baud rate or format: use **Detect baud rate** or the template. |
 | Line errors rise | Same as noise; also the cable or the USB3 option in Proxmox. |
 | All clients slow | A client stopped reading (marked on the connection). |

@@ -86,8 +86,8 @@ Gerät selbst brauchen (Baudrate erkennen, Leitungsfehler, FTDI-Latenz), gibt es
 
 **Ein Adapter an einem anderen Port**: die App merkt sich, welchen Adapter jede Verbindung hatte
 (Hersteller, Produkt und Seriennummer). Fehlt das Gerät und steckt ein freier Adapter derselben
-Art (an einem anderen USB-Port, in der VM unter einer anderen Nummer), sagen das die Übersicht und
-die Seite der Verbindung, mit einem Button zum Übernehmen; bei mehreren solchen Adaptern wählst
+Art (an einem anderen USB-Port, in der VM unter einer anderen Nummer), sagen das die Seite **Verbindungen** und
+die Seite der einzelnen Verbindung, mit einem Button zum Übernehmen; bei mehreren solchen Adaptern wählst
 du den richtigen. Ein Adapter mit Seriennummer wird nur angeboten, wenn die Seriennummer passt.
 
 Die Optionen von ser2net stehen in den Bereichen **Serielle Schnittstelle**, **Umgang mit Clients** und **Weitere Optionen**, alle optional: Flusskontrolle (RTS/CTS,
@@ -142,7 +142,7 @@ mit Clients, Sprache und Darstellung und die Wahl der `ser2net.yaml` gelten sofo
   lesen und steuern.
 
 Ein **Z-Wave- oder Zigbee-Stick** beginnt mit einer eigenen Vorgabe, weil er ohne Anmeldung Befehle annimmt:
-nur Home Assistant und die Apps (`127.0.0.1, 172.30.32.0/23` unter **Erlaubte Clients**). Ist das Feld leer, entscheidet die Netzwerk-Einstellung.
+nur Home Assistant und die Apps (`127.0.0.1, 172.30.32.0/23` unter **Erlaubte Clients**). Ist das Feld leer, entscheidet **Wer darf sich verbinden**.
 
 Die Vorlage **Zigbee** erlaubt einen Client, denn ein Zigbee-Netz hat genau ein Programm, das den
 Koordinator führt. ZHA verbindet sich mit `socket://host:port`, Zigbee2MQTT mit `tcp://host:port`.
@@ -222,7 +222,7 @@ Die Tabelle zeigt außerdem die Anfragen der letzten Minute und wie sich die Ant
 Anzahl der Clients, Antwort-Timeout, weitere Versuche, eine Pause nach dem Verbinden
 (`connection_time` von ha-modbusproxy, für Geräte, die einen Moment brauchen) und eine Pause
 zwischen Anfragen für langsame Geräte. Unter **Umgang mit Clients**: untätige Clients trennen und den ältesten Client ersetzen, wenn alle Plätze belegt sind. Erlaubte Clients und eine Bind-Adresse
-stehen in der Karte **Zugriff im Netz** – die Netzwerk-Einstellung gilt wie bei seriellen Geräten.
+stehen in der Karte **Zugriff im Netz** – **Wer darf sich verbinden** gilt wie bei seriellen Geräten.
 
 **Prüfabfrage**: auf Wunsch liest die App nach einer eingestellten Zeit ohne Anfragen ein
 Register (Unit, Funktion 3 oder 4, Adresse). Der Zustand „erreichbar“ stimmt dann auch ohne
@@ -305,7 +305,7 @@ Einstellungen: prüfe sie gegen die Dokumentation des Geräts.
 
 **Läuft mit Hinweis**: Eine laufende Verbindung zeigt das statt „Läuft“, wenn ein bekanntes
 1-Wire-Gerät fehlt oder bei Modbus seit dem letzten „Gesehen“ Fehlerantworten oder Timeouts dazugekommen
-sind. Es zählt nicht als Problem; die Übersicht hat dafür den Filter **Hinweise**.
+sind. Es zählt nicht als Problem; die Seite **Verbindungen** hat dafür den Filter **Hinweise**.
 
 **Gesehen**: Ist ein Problem vorbei, etwa nach einem kurzen Ausfall des Geräts, markiert „Gesehen“
 neben Timeouts, Fehlerantworten, Fehlern und abgewiesenen Schreibzugriffen diese als gesehen: sie
@@ -317,7 +317,7 @@ Verbindung neu startet. Die Summen in der Statistik und die Karte **Fehlerantwor
 alles. Ist das Gerät gerade nicht erreichbar, gibt es am letzten Fehler kein „Gesehen“, der
 Fehler ist ja nicht vorbei. Die Zahl der Fehlerantworten und der Tipp dazu springen zur Karte
 **Fehlerantworten** im Reiter **Register**, das Link-Symbol am letzten Fehler zu den letzten
-Ereignissen in der Übersicht.
+Ereignissen im Reiter **Übersicht**.
 
 Die Live-Ansicht und die Mitschnitte zeigen jede Anfrage und Antwort als Hex mit Unit, Funktion,
 Register und Anzahl (z. B. `unit 1 · FC03 read holding registers · @40000 ×4`).
@@ -352,7 +352,7 @@ Scan und Zugriffsprüfung im Reiter **Werkzeuge**):
 
 - **Zugriff prüfen**: IP-Adresse eines Clients, Unit, Funktion und Register; die Antwort sagt,
   ob er sich verbinden, lesen und schreiben darf und welche Regel entscheidet – die
-  Bind-Adresse, die erlaubten Clients der Verbindung, die Netzwerk-Einstellung, der
+  Bind-Adresse, die erlaubten Clients der Verbindung, **Wer darf sich verbinden**, der
   Schreibzugriff, die erlaubten Register oder eine Unit, die an eine andere Verbindung geht. Es
   wird nichts gesendet; ein Client auf diesem Rechner zählt als 127.0.0.1. Geprüft werden die
   gespeicherten Regeln, dieselben, die der Proxy anwendet.
@@ -361,7 +361,7 @@ Anfragen der Werkzeuge zählen nicht als die der Clients. Nur „Register schrei
 Gerät.
 
 **Register als Entitäten**: Für ein Gerät ohne Integration kann die App Register selbst lesen
-und als Sensoren über MQTT anbieten, ganz ohne YAML. Unter **Register lesen → Werte dekodieren**
+und als Sensoren über MQTT anbieten, ganz ohne YAML. Unter **Register lesen → Werte deuten**
 den richtigen Typ, Swap und Faktor finden, dem Wert Name, Einheit und Geräteklasse geben und
 **Als Entität anlegen** drücken. Die Liste steht unter **Register als Entitäten**, eine
 Zeile je Entität (`Unit Funktion Adresse Typ Swap Faktor Einheit Klasse Name`, z. B.
@@ -424,7 +424,7 @@ für `fam_usb`, `fgw14_usb`, `fam14` und `esp2`, ESP3 für `mgw_eth`, `symcon_la
 Feld bietet nur die des gewählten Protokolls an. Leer geht die Erkennung ohne Modell. Gateways,
 die vor Version 1.0.0 gespeichert wurden, bekommen das Modell ihrer Vorlage, wenn es passt.
 
-**Wer sich verbinden darf**: neue Gateways folgen der Netzwerk-Einstellung wie die anderen Arten,
+**Wer sich verbinden darf**: neue Gateways folgen dieser Einstellung wie die anderen Arten,
 sodass sich ein PC mit eo_man oder PCT14 im Heimnetz sofort verbinden kann. Um ein Gateway
 einzuschränken, Adressen oder Netze unter **Erlaubte Clients** eintragen oder „Nur Home
 Assistant und Apps“ drücken (`127.0.0.1, 172.30.32.0/23`). Home Assistant erreicht ein erkanntes
@@ -758,7 +758,7 @@ USB-Adapter dieses Rechners setzt **USB-Reset** den Adapter zurück, ohne die Ve
 starten (siehe [Der eigene owserver der App](#der-eigene-owserver-der-app)).
 
 Automatisch: Im Formular einer seriellen Verbindung legt **Dann** fest, was nach den Minuten
-ohne Daten („Warnen, wenn keine Daten seit“) geschieht: nur warnen, die Verbindung neu starten
+ohne Daten („Warnen bei keinen Daten seit“) geschieht: nur warnen, die Verbindung neu starten
 oder USB-Reset und neu starten. Gezählt wird nur, solange das Gerät offen ist (ein Client
 verbunden oder **Gerät offen halten**). Kommen auch nach drei Neustarts in Folge keine Daten,
 bleibt es bei der Warnung, bis wieder Daten kommen. Jeder Neustart steht in der Historie.
@@ -788,8 +788,8 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
 - **Mitschnitt bei Fehlern** (im Reiter **Live und Mitschnitt**, je Verbindung, anfangs aus): Die App
   hält die letzten 30 Sekunden vor und sichert sie mit den 10 Sekunden danach, wenn etwas
   schiefgeht: Gerät fehlt oder ist nicht erreichbar, eine Modbus-Anfrage bekommt keine oder eine
-  fehlerhafte Antwort, Leitungsfehler, keine Daten für die Minuten bei „Warnen, wenn keine
-  Daten“, Neustart von ser2net oder des Proxys und weitere, die du auswählst. **Jetzt sichern**
+  fehlerhafte Antwort, Leitungsfehler, keine Daten für die Minuten bei „Warnen bei keinen
+  Daten seit“, Neustart von ser2net oder des Proxys und weitere, die du auswählst. **Jetzt sichern**
   macht es von Hand. Kein Client wird getrennt. Die Datei (`<name>-incident-<Datum>.log`, in der
   Liste bei den Aufzeichnungen) enthält die Frames und dazwischen die Ereignisse der App. Vorlauf
   und Nachlauf fassen je höchstens 256 KB, auf einer sehr vollen Leitung reicht die Datei also
@@ -905,19 +905,19 @@ Wiederherstellen eines Stands, wie sie sind.
 
 **Vor dem Speichern** nennt das Formular einer Verbindung die laufenden Verbindungen, die beim
 Speichern neu aufgebaut oder beendet werden, und wie viele Clients sich neu verbinden müssen
-(„nur diese Verbindung“ stimmt nicht immer: ein Ersatz-Gateway oder die Netzwerk-Einstellung
-betreffen andere). Ebenso die Rückfragen vor einer Änderung der Netzwerk-Einstellung oder des
+(„nur diese Verbindung“ stimmt nicht immer: ein Ersatz-Gateway oder **Wer darf sich verbinden**
+betrifft auch andere). Ebenso die Rückfragen vor einer Änderung von **Wer darf sich verbinden** oder des
 Heimnetzes, einem Import und dem Wiederherstellen einer Version oder Sicherung. **Nach dem
 Speichern**: arbeitet eine Verbindung nicht mehr, die vorher lief (Gerät nicht erreichbar, Port
-belegt), sagen das die Übersicht und die Seite der Verbindung, mit **Stand davor
+belegt), sagen das die Seite **Verbindungen** und die Seite der einzelnen Verbindung, mit **Stand davor
 wiederherstellen** – die Konfiguration von vor der Änderung, in einem Schritt.
 
 ## Clients
 
 **Einstellungen → Clients** zeigt neue, bekannte und blockierte Rechner in einer Liste. Der Punkt
 vorne sagt den Zustand: grün verbunden, grau nicht verbunden, gelb neu, rot blockiert. Ein Klick
-auf einen bekannten Rechner öffnet das Feld für den Namen, das beim Verlassen speichert; in den
-Details einer Verbindung geht das über den Stift beim Client. Der Name steht neben der Adresse in den
+auf einen bekannten Rechner öffnet das Feld für den Namen, das beim Verlassen speichert; im Reiter
+**Übersicht** einer Verbindung geht das über den Stift beim Client. Der Name steht neben der Adresse in den
 Client-Listen und in den Ereignissen. Dieser Host heißt von selbst Home Assistant, Adressen aus dem
 Supervisor-Netz App; ein eigener Name geht vor.
 
@@ -1008,7 +1008,7 @@ bei einem USB-Adapter dieses Rechners auch **USB-Reset**. Die Werte der Sensoren
 Die Buttons sind für Automationen gedacht, z. B. um einen hängenden Stick neu zu starten. **Clients trennen** gibt es auch auf der Seite einer Verbindung, neben ihren Clients.
 
 **Entity-IDs**: Neue Entitäten heißen `sensor.device_proxy_<verbindung>_<entität>`. Bestehende
-behalten ihre ID, bis du sie unter **Einstellungen → MQTT → Entity-IDs** umstellst. Die Vorschau
+behalten ihre ID, bis du sie unter **Einstellungen → MQTT-Entitäten → Entity-IDs** umstellst. Die Vorschau
 nennt jede Änderung und wo Automationen, Skripte, Szenen oder Gruppen die ID benutzen. Dort und in
 Dashboards und Vorlagen musst du die neuen IDs selbst eintragen.
 
@@ -1128,7 +1128,7 @@ bevor du es an ein öffentliches Issue hängst.
 |---|---|
 | Gerät fehlt | Ist der Adapter an die VM durchgereicht? Erscheint er in der Geräteliste? An einem anderen Port eingesteckt: die Seite bietet an, ihn zu übernehmen. |
 | Wartet auf ser2net | Das Protokoll der App: ser2net meldet, warum es nicht startet (z. B. ein belegter Port). |
-| Ein Client wird abgewiesen | Netzwerk-Einstellung oder `remaddr`: ist die Adresse des Clients erlaubt? |
+| Ein Client wird abgewiesen | **Wer darf sich verbinden** oder `remaddr`: ist die Adresse des Clients erlaubt? |
 | Daten sehen nach Rauschen aus | Baudrate oder Format: **Baudrate erkennen** oder die Vorlage nutzen. |
 | Leitungsfehler steigen | Wie bei Rauschen; außerdem das Kabel oder die USB3-Option in Proxmox. |
 | Alle Clients langsam | Ein Client hat aufgehört zu lesen (an der Verbindung markiert). |

@@ -25,7 +25,7 @@ that give away what they say they leave out.
 ## What is known and by design
 
 - The device ports are plain TCP without a login or encryption, as the protocols are. Who may
-  connect is limited by address only (**Settings → Network** and each connection's rules), and an
+  connect is limited by address only (**Settings → Who may connect** and each connection's rules), and an
   address can be forged inside a network. Do not expose these ports to the internet; use a VPN.
 - With **Own file** under **Settings → ser2net.yaml**, your own file runs as it is and can do
   whatever ser2net can, including starting programs. Whoever can write the app's config folder can

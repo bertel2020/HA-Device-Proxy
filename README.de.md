@@ -38,9 +38,9 @@ Eingerichtet wird alles in einer Weboberfläche in der Seitenleiste, ohne YAML u
 | --- | --- |
 | ![Modbus-Gerät](screenshots/de/modbus.png) | ![Verbindung bearbeiten](screenshots/de/edit.png) |
 
-| Mitschnitt | Import |
+| Live und Mitschnitt | Import |
 | --- | --- |
-| ![Mitschnitt](screenshots/de/trace.png) | ![Import](screenshots/de/import.png) |
+| ![Live und Mitschnitt](screenshots/de/trace.png) | ![Import](screenshots/de/import.png) |
 
 <p align="center">
   <img src="screenshots/de/enocean.png" alt="EnOcean-Gateway" width="100%">
@@ -83,15 +83,15 @@ Device Proxy sitzt dazwischen. Die App hält das Gerät, lässt mehrere Clients 
    [![Repository zu My Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbertel2020%2FHA-Device-Proxy)
 
 2. **Device Proxy** installieren und starten. Home Assistant lädt ein fertiges Image für amd64 oder aarch64.
-3. In der Seitenleiste **Device Proxy** öffnen und eine Verbindung hinzufügen: Gerät und Vorlage wählen, speichern. **Details → Adressen** zeigt die Adresse für die Integration, etwa `tcp://127.0.0.1:3333`, Modbus-Host und Port oder für die 1-Wire-Integration den Host und Port 4304.
-4. Bisher ser2net oder ha-modbusproxy im Einsatz? **Einstellungen → Sichern und Übertragen → Importieren** übernimmt die vorhandene Konfiguration mit Vorschau.
+3. In der Seitenleiste **Device Proxy** öffnen und eine Verbindung hinzufügen, in drei Schritten: Gerät oder Art wählen, die Angaben prüfen, **Anlegen und starten**. Der dritte Schritt und später **Übersicht → Adressen** auf der Seite der Verbindung zeigen die Adresse für die Integration, etwa `tcp://127.0.0.1:3333`, Modbus-Host und Port oder für die 1-Wire-Integration den Host und Port 4304.
+4. Bisher ser2net oder ha-modbusproxy im Einsatz? **Importieren** auf der Seite **Verbindungen** (auch beim Hinzufügen und unter **Einstellungen → Sichern und Übertragen**) übernimmt die vorhandene Konfiguration mit Vorschau.
 
 Alle Seiten, alle Einstellungen und Hilfe, wenn etwas nicht geht: **[Anleitung](device_proxy/DOCS.de.md)**. Home Assistant zeigt im Reiter „Dokumentation“ der App die [englische Fassung](device_proxy/DOCS.md).
 
 ## Sicherheit in Kürze
 
-- Die Ports sind roher TCP ohne Anmeldung. Standardmäßig nehmen sie Clients von Home Assistant, seinen Apps und aus dem eigenen Netz des Hosts („Mein Netz“) an; die Vorlagen für Z-Wave und Zigbee beschränken sie auf Home Assistant und seine Apps. Unter **Einstellungen → Netzwerk** lässt sich das auf Home Assistant (und Apps) einschränken, und weitere Heimnetze lassen sich festlegen.
-- Modbus-Verbindungen lassen standardmäßig nur Home Assistant und die Apps schreiben; andere Clients dürfen nur lesen. Die Seite der Verbindung zeigt, wer wirklich schreiben darf, und **Werkzeuge → Zugriff prüfen** sagt es für jede Adresse. Wer sich verbinden darf, folgt bei allen Arten der Netzwerk-Einstellung, solange eine Verbindung keine eigene Vorgabe hat.
+- Die Ports sind roher TCP ohne Anmeldung. Standardmäßig nehmen sie Clients von Home Assistant, seinen Apps und aus dem eigenen Netz des Hosts („Mein Netz“) an; die Vorlagen für Z-Wave und Zigbee beschränken sie auf Home Assistant und seine Apps. Unter **Einstellungen → Wer darf sich verbinden** lässt sich das auf Home Assistant (und Apps) einschränken, und weitere Heimnetze lassen sich festlegen.
+- Modbus-Verbindungen lassen standardmäßig nur Home Assistant und die Apps schreiben; andere Clients dürfen nur lesen. Die Seite der Verbindung zeigt, wer wirklich schreiben darf, und **Werkzeuge → Zugriff prüfen** sagt es für jede Adresse. Wer sich verbinden darf, folgt bei allen Arten **Einstellungen → Wer darf sich verbinden**, solange eine Verbindung keine eigene Vorgabe hat.
 - Die Admin-Schnittstelle von ser2net ist nur innerhalb der App erreichbar; die Weboberfläche nur über Home Assistant (Ingress).
 - Ein Rechner, der sich zum ersten Mal verbindet, wird gemeldet. Unter **Einstellungen → Clients** bekommt er einen Namen oder wird für alle Verbindungen blockiert.
 - 1-Wire-Verbindungen lassen jeden Client schreiben, wie owserver selbst; **Nur diese** oder **Niemand** beschränken das, und abgewiesene Schreibversuche erreichen den Bus nie.

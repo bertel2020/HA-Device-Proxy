@@ -38,9 +38,9 @@ Everything is set up in a web interface in the sidebar: no YAML, no command line
 | --- | --- |
 | ![Modbus device](screenshots/en/modbus.png) | ![Edit a connection](screenshots/en/edit.png) |
 
-| Trace | Import |
+| Live and recording | Import |
 | --- | --- |
-| ![Trace](screenshots/en/trace.png) | ![Import](screenshots/en/import.png) |
+| ![Live and recording](screenshots/en/trace.png) | ![Import](screenshots/en/import.png) |
 
 <p align="center">
   <img src="screenshots/en/enocean.png" alt="EnOcean gateway" width="100%">
@@ -83,15 +83,15 @@ Device Proxy sits in between. It holds the device and lets several clients use i
    [![Add the repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbertel2020%2FHA-Device-Proxy)
 
 2. Install **Device Proxy** and start it. Home Assistant downloads a prebuilt image for amd64 or aarch64.
-3. Open **Device Proxy** in the sidebar and add a connection: pick the device and a template, save. **Details → Addresses** shows the address to enter in the integration, for example `tcp://127.0.0.1:3333`, a Modbus host and port, or for the 1-Wire integration the host and port 4304.
-4. Coming from ser2net or ha-modbusproxy? **Settings → Back up and transfer → Import** takes over the existing configuration with a preview.
+3. Open **Device Proxy** in the sidebar and add a connection in three steps: pick the device or kind, check the settings, **Create and start**. The third step, and later **Overview → Addresses** on the connection's page, show the address to enter in the integration, for example `tcp://127.0.0.1:3333`, a Modbus host and port, or for the 1-Wire integration the host and port 4304.
+4. Coming from ser2net or ha-modbusproxy? **Import** on the **Connections** page (also offered when adding, and under **Settings → Back up and transfer**) takes over the existing configuration with a preview.
 
 Every page, every setting and help when something does not work: **[documentation](device_proxy/DOCS.md)** (also shown in Home Assistant on the app's Documentation tab); in German: **[Anleitung](device_proxy/DOCS.de.md)**.
 
 ## Safety in short
 
-- The ports are plain TCP without a login. By default clients are accepted from Home Assistant, its apps and the host's own network ("My network"); the Z-Wave and Zigbee templates limit them to Home Assistant and its apps. Under **Settings → Network** this can be narrowed to Home Assistant (and apps) only, and further home networks can be listed.
-- Modbus connections let only Home Assistant and the apps write by default; other clients can only read. The connection's page shows who may really write, and **Tools → Check access** tells it for any address. The allowed clients of every kind follow the network setting unless a connection names its own.
+- The ports are plain TCP without a login. By default clients are accepted from Home Assistant, its apps and the host's own network ("My network"); the Z-Wave and Zigbee templates limit them to Home Assistant and its apps. Under **Settings → Who may connect** this can be narrowed to Home Assistant (and apps) only, and further home networks can be listed.
+- Modbus connections let only Home Assistant and the apps write by default; other clients can only read. The connection's page shows who may really write, and **Tools → Check access** tells it for any address. The allowed clients of every kind follow **Who may connect** unless a connection names its own.
 - ser2net's admin interface is reachable from inside the app only; the web interface is reached through Home Assistant (Ingress).
 - A computer that connects for the first time is reported. Under **Settings → Clients** it gets a name or is blocked from every connection.
 - 1-Wire connections let every client write, as owserver itself does; **Only these** or **Nobody** limit it, and refused writes never reach the bus.

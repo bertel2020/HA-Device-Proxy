@@ -80,8 +80,8 @@ for (const lang of ["de", "en"]) {
   const dir = (f) => `${lang}/${f}`;
   await shot(dir("overview.png"), 900, () => go(lang, "#/connections"));
   await shot(dir("modbus.png"), 1000, () => go(lang, `#/connection/${IDS.modbus}`));
-  await shot(dir("edit.png"), 1000, () => go(lang, `#/edit/${IDS.zwave}`));
-  await shot(dir("trace.png"), 1000, () => go(lang, `#/trace/${IDS.ehz}`));
+  await shot(dir("edit.png"), 1000, () => go(lang, `#/connection/${IDS.zwave}/settings`));
+  await shot(dir("trace.png"), 1000, () => go(lang, `#/connection/${IDS.ehz}/live`));
   await shot(dir("enocean.png"), 1000, () => go(lang, `#/connection/${IDS.eo}`));
   await shot(dir("onewire.png"), 1150, async () => {
     for (let i = 0; i < 90; i++) {  // the missing sensor shows after two device lists (about 30 s)

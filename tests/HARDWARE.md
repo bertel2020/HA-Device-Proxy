@@ -92,7 +92,7 @@ Unerwartetes steht.
 | A6 | „Stand davor wiederherstellen“ | Bei einer laufenden Verbindung absichtlich einen falschen Port/Host speichern | Hinweis in Übersicht und Detailansicht, ein Klick stellt her, Verbindung läuft wieder | pytest, Dev-Server | |
 | A7 | Ingress lange offen | Panel 1 h offen lassen, dann weiterbedienen | Keine Fehlermeldung, Daten aktuell (HTTP-Zeitlimit 60 s schließt nur leere Verbindungen) | pytest | |
 | A8 | Ingress und großer Download | Während eines großen Mitschnitt-Downloads Panel in zweitem Tab bedienen | Beide Tabs bleiben bedienbar | pytest | |
-| A9 | Netzwerk-Einstellung | Erreichbarkeit von „Heimnetz“ auf „Nur Home Assistant und Apps“ und zurück | Rückfrage nennt alle betroffenen Verbindungen; ein Rechner im LAN kommt danach nicht mehr bzw. wieder hinein | pytest | |
+| A9 | Wer darf sich verbinden | Erreichbarkeit von „Heimnetz“ auf „Nur Home Assistant und Apps“ und zurück | Rückfrage nennt alle betroffenen Verbindungen; ein Rechner im LAN kommt danach nicht mehr bzw. wieder hinein | pytest | |
 | A10 | Volle Platte | (nur wenn gefahrlos möglich) `/config` fast voll | Speichern sagt „nicht gespeichert“, Verbindungen laufen weiter, Mitschnitt pausiert mit Hinweis | pytest | |
 | A11 | Handy | Panel in der HA-App auf dem Handy | Alle Seiten bedienbar, nichts läuft seitlich über | Browser 375 px | |
 | A12 | Screenreader | VoiceOver oder TalkBack über Verbindungen, Bearbeiten, Einstellungen | Felder und Auswahlgruppen werden sinnvoll vorgelesen, Pfeiltasten wechseln die Auswahl | | |
