@@ -27,7 +27,7 @@
 
 ### Geändert
 
-- **Menü der Einstellungen:** Die gewählte Seite ist in der Akzentfarbe voll gefüllt und damit sofort zu erkennen.
+- **Menü der Einstellungen:** Die gewählte Seite ist in der Akzentfarbe voll gefüllt und damit sofort zu erkennen. Die Gruppenüberschriften sind größer und dunkler, zwischen den Gruppen steht eine Linie.
 - **Kopfzeile:**
   - Suche und Einstellungen sind zwei runde Symbol-Schaltflächen oben rechts: Lupe, dann Zahnrad, ohne Text, auch am Handy.
   - Die Leiste unten am Handy enthält Verbindungen, Ereignisse und Aufzeichnungen.

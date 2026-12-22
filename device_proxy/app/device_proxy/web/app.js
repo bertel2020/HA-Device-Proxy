@@ -1006,7 +1006,7 @@ ${e("fbPromoteBaseDiffers",r)}`:"";if(await S(this,e("fbPromoteConfirm",{a:t.nam
     .layout { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
     .side { flex: 1 1 200px; display: flex; flex-direction: column; gap: 14px; }
     .side .sgrp { display: flex; flex-direction: column; gap: 2px; }
-    .side .sgrp > .label { padding: 4px 12px; }
+    .side .sgrp > .label { padding: 4px 12px; font-size: max(11.5px, calc(12px * var(--fs, 1))); font-weight: 700; color: var(--text); }
     .side a { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; text-decoration: none; color: var(--neutral); }
     .side a:hover { background: var(--line); color: var(--text); }
     .side a .sname { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
@@ -1023,6 +1023,7 @@ ${e("fbPromoteBaseDiffers",r)}`:"";if(await S(this,e("fbPromoteConfirm",{a:t.nam
     @media (min-width: 864px) {
       .layout { flex-wrap: nowrap; }
       .side { position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; }
+      .side .sgrp + .sgrp { border-top: 1px solid var(--line); padding-top: 12px; }
       .side a[aria-current="page"], .layout.index .side a.first { background: var(--accent); color: var(--on-accent); font-weight: 500; }
     }
     /* phone and narrow tablet: the list of pages with what each is set to, or one page with the way back */
