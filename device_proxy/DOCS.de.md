@@ -94,16 +94,20 @@ Rechner (**Bekannt** oder **Blockieren**). Ein Eintrag verschwindet von selbst, 
 ist. Am Handy stehen die ersten drei in Kurzform da, der Rest hinter „weitere anzeigen“.
 
 **Die Liste** darunter zeigt die Verbindungen nach Art gruppiert (Seriell, Modbus, EnOcean,
-1-Wire, Netzwerk), je Zeile mit Zustand, der Adresse für Home Assistant (zum Kopieren), Clients,
-den Kennzahlen der Art (Datenrate seriell, Anfragen und Antwortzeit bei Modbus, Telegramme und
-Funkzeit bei EnOcean, Lesezugriffe und Geräte bei 1-Wire), den letzten Daten und dem Schalter. Am
-Handy und in schmalen Fenstern steht je Verbindung eine kurze Zeile mit Port und Schalter. Die
-Knöpfe darüber filtern nach Art, nach **Problemen** oder nach **Hinweisen**. Für eine eigene
-Reihenfolge der Arten ziehst du eine Gruppe am Griff ⠿ ihrer Überschrift, oder du wählst den
-Griff mit Tab und verschiebst sie mit den Pfeiltasten; die App merkt sich die Reihenfolge für alle
-Browser und Geräte. Innerhalb einer Art stehen ein Gateway und sein Ersatz vorn beieinander,
-ausgeschaltete Verbindungen zuletzt, die übrigen nach Namen; eine Zeile bleibt an ihrem Platz,
-wenn ein Problem kommt oder geht.
+1-Wire, Netzwerk). Jede Zeile hat links einen Balken in der Farbe ihres Status (grün läuft, blau
+Ersatz oder reserviert, orange wartet oder mit Hinweis, rot Fehler, grau aus) und zeigt Zustand,
+die Adresse für Home Assistant (zum Kopieren), Clients, die Datenrate vom Gerät mit ihrer Kurve
+der letzten Minute, die letzten Daten und den Schalter. Neben dem Zustand stehen kleine Hinweise
+wie „zeichnet auf“, die Funkzeit bei EnOcean oder fehlende 1-Wire-Geräte. Alle Zeilen sind gleich
+hoch: was nicht passt, wird gekürzt oder weggelassen und steht auf der Seite der Verbindung, wie
+auch die Zähler (Telegramme, Anfragen, Lesezugriffe). Am Handy und in schmalen Fenstern hat jede
+Verbindung eine kurze Zeile mit Zustand, Port, Clients, Datenrate und Schalter. Die Knöpfe darüber
+filtern nach Art, nach **Problemen** oder nach **Hinweisen**. Für eine eigene Reihenfolge der
+Arten ziehst du eine Gruppe am Griff ⠿ ihrer Überschrift, oder du wählst den Griff mit Tab und
+verschiebst sie mit den Pfeiltasten; die App merkt sich die Reihenfolge für alle Browser und
+Geräte. Innerhalb einer Art stehen ein Gateway und sein Ersatz vorn beieinander, der Ersatz
+eingerückt darunter mit **Ersatz für …**, ausgeschaltete Verbindungen zuletzt, die übrigen nach
+Namen; eine Zeile bleibt an ihrem Platz, wenn ein Problem kommt oder geht.
 
 **Vorlagen** füllen die Felder aus; alles bleibt änderbar. **Gerät**: die Liste zeigt jeden
 seriellen Adapter mit seinem stabilen Namen (`/dev/serial/by-id/…`), Hersteller, Produkt und
@@ -144,7 +148,7 @@ darunter die abgeschlossenen, mit Filter nach Verbindung.
 
 | Reiter | Inhalt |
 |---|---|
-| **Übersicht** | Zustand und Zähler, Clients, letzte Ereignisse, Adressen; bei Modbus auch **In Home Assistant verwenden** |
+| **Übersicht** | Zustand und Zähler, **Daten vom Gerät** mit Kurve (sobald Daten kamen), Clients, letzte Ereignisse, Adressen; bei Modbus auch **In Home Assistant verwenden** |
 | **Live und Mitschnitt** (am Handy **Live**) | die Live-Daten, **In Datei aufzeichnen**, **Mitschnitt bei Fehlern**, die Dateien dieser Verbindung |
 | **Register** (Modbus) | Fehlerantworten, Zahlen je Unit-ID, Register lesen und schreiben, Register als Entitäten, Schreibzugriffe |
 | **Sender** (EnOcean) | wer gefunkt hat |

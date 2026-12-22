@@ -10,35 +10,7 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
-## Unreleased
-
-### Neu
-
-- **HTTPS bei Netzwerkgeräten:**
-  - Mit **Gerät spricht HTTPS** verschlüsselt die App zum Gerät, Anfragen und Antworten sind im Mitschnitt lesbar; die Programme benutzen `http://`.
-  - Mit **Programm verbindet sich mit HTTPS** ist auch die Strecke zwischen Programm und App verschlüsselt, mit einem von der App erzeugten Zertifikat (auf der Seite der Verbindung herunterladen und deine Programme ihm vertrauen lassen) oder einem aus `/ssl`.
-  - Das Zertifikat des Geräts wird beim ersten Kontakt gemerkt, geprüft oder nicht geprüft. Mit **Merken** wird ein geändertes abgelehnt und steht unter **Braucht Aufmerksamkeit**, bis du es übernimmst.
-  - Neue Ereignisse „Zertifikat hat sich geändert“ und „TLS-Handshake fehlgeschlagen“, auch als Auslöser in Home Assistant.
-  - Die App darf jetzt den Ordner `/ssl` von Home Assistant lesen (nur lesend), auch die privaten Schlüssel darin.
-  - Grenze: Bei HTTPS zu den Programmen verliert ein Programm, das nur seine Senderichtung schließt, die Antwort.
-- **Suche:**
-  - Die Lupe oben oder ⌘K / Strg K findet Verbindungen, die Geräte dahinter (1-Wire, EnOcean-Sender, Modbus-Unit-IDs), Seiten und Aktionen und springt direkt hin; die Zeile eines Geräts wird markiert.
-  - EnOcean-Sender und Modbus-Unit-IDs werden gefunden, sobald sie seit dem Start der App gehört bzw. angesprochen wurden. Die Suche öffnet nur, sie startet nichts.
-
-### Geändert
-
-- **Übersicht:**
-  - Jede Verbindung hat links einen Balken in der Farbe ihres Status, in der Liste und in der Tabelle.
-  - Jede Zeile zeigt die Datenrate vom Gerät mit Kurve; die Zähler (Telegramme, Anfragen, Lesezugriffe) stehen auf der Seite der Verbindung.
-  - Alle Zeilen sind gleich hoch; lange Texte werden gekürzt.
-  - Ein Ersatz-Gateway steht eingerückt unter seinem Gateway und nennt es im Status.
-- **Seite einer Verbindung:** Die Karte **Daten vom Gerät** mit Kurve gibt es jetzt für jede Art, nicht mehr nur für serielle Geräte.
-- **Menü der Einstellungen:** Die gewählte Seite ist in der Akzentfarbe voll gefüllt und damit sofort zu erkennen. Die Gruppenüberschriften sind größer und dunkler, zwischen den Gruppen steht eine Linie.
-- **Kopfzeile:**
-  - Suche und Einstellungen sind zwei runde Symbol-Schaltflächen oben rechts: Lupe, dann Zahnrad, ohne Text, auch am Handy.
-  - Die Leiste unten am Handy enthält Verbindungen, Ereignisse und Aufzeichnungen.
-
-## 1.20.0 - 2026-12-22
+## 1.20.0 - 2026-12-23
 
 ### Achtung beim Update
 
@@ -54,18 +26,32 @@
   - Eine Verbindung zeigt **Läuft mit Hinweis**, wenn ein bekanntes 1-Wire-Gerät fehlt oder seit dem letzten „Gesehen“ Modbus-Fehlerantworten oder Timeouts dazugekommen sind; der neue Filter **Hinweise** zeigt diese.
   - **Importieren** hat jetzt auch auf dieser Seite einen Knopf.
 - **Seite einer Verbindung:** Oben steht die Adresse zum Eintragen in Home Assistant, mit Knopf zum Kopieren.
+- **HTTPS bei Netzwerkgeräten:**
+  - Mit **Gerät spricht HTTPS** verschlüsselt die App zum Gerät, Anfragen und Antworten sind im Mitschnitt lesbar; die Programme benutzen `http://`.
+  - Mit **Programm verbindet sich mit HTTPS** ist auch die Strecke zwischen Programm und App verschlüsselt, mit einem von der App erzeugten Zertifikat (auf der Seite der Verbindung herunterladen und deine Programme ihm vertrauen lassen) oder einem aus `/ssl`.
+  - Das Zertifikat des Geräts wird beim ersten Kontakt gemerkt, geprüft oder nicht geprüft. Mit **Merken** wird ein geändertes abgelehnt und steht unter **Braucht Aufmerksamkeit**, bis du es übernimmst.
+  - Neue Ereignisse „Zertifikat hat sich geändert“ und „TLS-Handshake fehlgeschlagen“, auch als Auslöser in Home Assistant.
+  - Die App darf jetzt den Ordner `/ssl` von Home Assistant lesen (nur lesend), auch die privaten Schlüssel darin.
+  - Grenze: Bei HTTPS zu den Programmen verliert ein Programm, das nur seine Senderichtung schließt, die Antwort.
+- **Suche:**
+  - Die Lupe oben oder ⌘K / Strg K findet Verbindungen, die Geräte dahinter (1-Wire, EnOcean-Sender, Modbus-Unit-IDs), Seiten und Aktionen und springt direkt hin; die Zeile eines Geräts wird markiert.
+  - EnOcean-Sender und Modbus-Unit-IDs werden gefunden, sobald sie seit dem Start der App gehört bzw. angesprochen wurden. Die Suche öffnet nur, sie startet nichts.
 
 ### Geändert
 
-- **Watchdog:**
-  - Die App gilt jetzt auch dann als nicht gesund, wenn ein Modbus-, 1-Wire- oder Netzwerk-Port, der schon gelauscht hat, ausfällt und so bleibt. Ein Port, den ein anderes Programm von Anfang an belegt, zählt nicht, damit die App nicht immer wieder neu startet.
+- **Watchdog:** Die App gilt jetzt auch dann als nicht gesund, wenn ein Modbus-, 1-Wire- oder Netzwerk-Port, der schon gelauscht hat, ausfällt und so bleibt. Ein Port, den ein anderes Programm von Anfang an belegt, zählt nicht, damit die App nicht immer wieder neu startet.
 - **Seite Verbindungen:**
-  - Je Verbindung eine Zeile statt Karten, mit der Adresse zum Kopieren und den Kennzahlen, die zur Art passen; am Handy eine kurze Zeile mit Schalter.
   - Die Arten sortierst du am Griff der Gruppenüberschrift statt am Filterknopf.
+  - Je Verbindung eine Zeile statt Karten, mit der Adresse zum Kopieren; am Handy eine kurze Zeile mit Schalter.
+  - Jede Verbindung hat links einen Balken in der Farbe ihres Status, in der Liste und in der Tabelle.
+  - Jede Zeile zeigt die Datenrate vom Gerät mit Kurve; die Zähler (Telegramme, Anfragen, Lesezugriffe) stehen auf der Seite der Verbindung.
+  - Alle Zeilen sind gleich hoch; lange Texte werden gekürzt.
+  - Ein Ersatz-Gateway steht eingerückt unter seinem Gateway und nennt es im Status.
 - **Seite einer Verbindung:**
   - Reiter statt einer langen Seite: Übersicht, Live und Mitschnitt, Register, Sender oder Geräte, Werkzeuge und Einstellungen; jeder Reiter hat eine eigene Adresse.
   - Live-Daten, Aufzeichnung in eine Datei, Mitschnitt bei Fehlern und die Dateien der Verbindung liegen zusammen in einem Reiter.
   - Im Reiter Einstellungen ist jeder Bereich eine Zeile mit dem, was gilt, zum Aufklappen; Speichern und Verwerfen erscheinen erst nach einer Änderung.
+  - Die Karte **Daten vom Gerät** mit Kurve gibt es jetzt für jede Art, nicht mehr nur für serielle Geräte.
 - **Verbindung hinzufügen:** drei Schritte: Gerät oder Art wählen, nur das Nötige prüfen, dann die Adresse zum Eintragen sehen und auf den ersten Client warten; Importieren steht auch im ersten Schritt.
 - **Aufzeichnungen:**
   - Aus dem Bereich „Mitschnitt“ wird **Aufzeichnungen** mit allen Dateien, die gerade geschriebenen zuerst.
@@ -77,11 +63,15 @@
   - „Netzwerk“ heißt jetzt **Wer darf sich verbinden**, „Protokolle und Aufbewahrung“ **Aufbewahrung und Protokoll**.
   - Änderungen sammeln sich seitenübergreifend und werden mit einer Leiste gemeinsam gespeichert oder verworfen; Speichern schickt nur, was du geändert hast.
   - Die vier Möglichkeiten unter „Wer darf sich verbinden?“ stehen zu zweit nebeneinander.
+  - Die gewählte Seite ist in der Akzentfarbe voll gefüllt und damit sofort zu erkennen. Die Gruppenüberschriften sind größer und dunkler, zwischen den Gruppen steht eine Linie.
 - **Handy und Touch:**
   - Die Live-Ansicht zeigt 8 Bytes je Zeile mit ASCII daneben.
   - Die Filter unter Verbindungen stehen in einer scrollbaren Zeile, und die Stufen unter Ereignisse sind nur so breit wie ihr Text.
   - Filter, Schalter und Stifte lassen sich leichter antippen.
   - Der Kurztext der Wartung ist verständlicher.
+- **Kopfzeile:**
+  - Suche und Einstellungen sind zwei runde Symbol-Schaltflächen oben rechts: Lupe, dann Zahnrad, ohne Text, auch am Handy.
+  - Die Leiste unten am Handy enthält Verbindungen, Ereignisse und Aufzeichnungen.
 
 ### Behoben
 

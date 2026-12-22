@@ -10,35 +10,7 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
-## Unreleased
-
-### New
-
-- **HTTPS for network devices:**
-  - **The device speaks HTTPS** lets the app encrypt to the device, so requests and answers are readable in the trace; programs use `http://`.
-  - **Programs connect with HTTPS** also encrypts between program and app, with a certificate the app makes (download it on the connection's page and let your programs trust it) or one from `/ssl`.
-  - The device's certificate is remembered at the first contact, verified, or not checked. With **Remember**, a changed one is refused and listed under **Needs attention** until you accept it.
-  - New events "certificate has changed" and "TLS handshake failed", also as triggers in Home Assistant.
-  - The app can now read Home Assistant's `/ssl` folder (read only), including the private keys in it.
-  - Limit: with HTTPS to the programs, a program that ends only its sending direction loses the answer.
-- **Search:**
-  - The magnifier at the top, or ⌘K / Ctrl K, finds connections, the devices behind them (1-Wire, EnOcean senders, Modbus unit IDs), pages and actions, and takes you straight there; a device's row is marked.
-  - EnOcean senders and Modbus unit IDs are found once they were heard or asked for since the app started. The search only opens things, it starts nothing.
-
-### Changed
-
-- **Overview:**
-  - Each connection has a bar on the left in the colour of its state, in the list and in the table.
-  - Every row shows the data rate from the device with its curve; the counters (telegrams, requests, reads) are on the connection's page.
-  - All rows are equally high; long texts are cut short.
-  - A fallback gateway stands indented below its gateway and names it in its state.
-- **Connection page:** the card **Data from the device** with its curve, so far for serial devices only, is there for every kind.
-- **Settings menu:** The selected page is filled in the accent colour, so you see it at once. The group headings are larger and darker, with a line between the groups.
-- **Header:**
-  - Search and settings are two round icon buttons at the top right: magnifier, then gear, without words, on the phone too.
-  - The phone bar at the bottom holds Connections, Events and Recordings.
-
-## 1.20.0 - 2026-12-22
+## 1.20.0 - 2026-12-23
 
 ### Breaking / before updating
 
@@ -54,18 +26,32 @@
   - A connection shows **Running with a note** when a known 1-Wire device is missing, or when Modbus exceptions or timeouts came since the last "Seen"; a new filter **Notes** shows these.
   - **Import** has a button on this page too.
 - **A connection's page:** the address to enter in Home Assistant stands at the top, with a button to copy it.
+- **HTTPS for network devices:**
+  - **The device speaks HTTPS** lets the app encrypt to the device, so requests and answers are readable in the trace; programs use `http://`.
+  - **Programs connect with HTTPS** also encrypts between program and app, with a certificate the app makes (download it on the connection's page and let your programs trust it) or one from `/ssl`.
+  - The device's certificate is remembered at the first contact, verified, or not checked. With **Remember**, a changed one is refused and listed under **Needs attention** until you accept it.
+  - New events "certificate has changed" and "TLS handshake failed", also as triggers in Home Assistant.
+  - The app can now read Home Assistant's `/ssl` folder (read only), including the private keys in it.
+  - Limit: with HTTPS to the programs, a program that ends only its sending direction loses the answer.
+- **Search:**
+  - The magnifier at the top, or ⌘K / Ctrl K, finds connections, the devices behind them (1-Wire, EnOcean senders, Modbus unit IDs), pages and actions, and takes you straight there; a device's row is marked.
+  - EnOcean senders and Modbus unit IDs are found once they were heard or asked for since the app started. The search only opens things, it starts nothing.
 
 ### Changed
 
-- **Watchdog:**
-  - The app now also counts as unhealthy when a Modbus, 1-Wire or network port that was listening stops doing so and stays that way. A port another program holds from the start does not count, so the app is not restarted over and over.
+- **Watchdog:** The app now also counts as unhealthy when a Modbus, 1-Wire or network port that was listening stops doing so and stays that way. A port another program holds from the start does not count, so the app is not restarted over and over.
 - **Connections page:**
-  - One row per connection instead of cards, with the address to copy and the figures that fit its kind; on a phone a short row with its switch.
   - To reorder the kinds, drag a group by the grip in its heading instead of a filter chip.
+  - One row per connection instead of cards, with the address to copy; on a phone a short row with its switch.
+  - Each connection has a bar on the left in the colour of its state, in the list and in the table.
+  - Every row shows the data rate from the device with its curve; the counters (telegrams, requests, reads) are on the connection's page.
+  - All rows are equally high; long texts are cut short.
+  - A fallback gateway stands indented below its gateway and names it in its state.
 - **A connection's page:**
   - Tabs instead of one long page: Overview, Live and recording, Registers, Senders or Devices, Tools and Settings; every tab has its own address.
   - The live view, recording to a file, capture on faults and the connection's files are together on one tab.
   - On the Settings tab each area is one line with what applies and opens on demand; Save and Discard appear once something is changed.
+  - the card **Data from the device** with its curve, so far for serial devices only, is there for every kind.
 - **Adding a connection:** three steps: choose a device or kind, check only what is needed, then see the address to enter and wait for the first client; Import is offered in the first step too.
 - **Recordings:**
   - The former "Trace" section is now **Recordings**, with all files, those being written first.
@@ -78,11 +64,15 @@
   - "Network" is now called **Who may connect**, and "Logs and retention" **Retention and logging**.
   - Changes collect across the pages and are saved or discarded together with one bar; saving sends only what you changed.
   - The four choices under "Who may connect?" stand two by two.
+  - The selected page is filled in the accent colour, so you see it at once. The group headings are larger and darker, with a line between the groups.
 - **Phone and touch:**
   - The live view shows 8 bytes per line with ASCII beside them.
   - The filters on Connections are one row that scrolls, and the level labels under Events are as narrow as their text.
   - Filters, switches and the pencils are larger to tap.
   - The short text of the maintenance card is clearer.
+- **Header:**
+  - Search and settings are two round icon buttons at the top right: magnifier, then gear, without words, on the phone too.
+  - The phone bar at the bottom holds Connections, Events and Recordings.
 
 ### Fixed
 

@@ -89,15 +89,19 @@ client that does not read, a connection with a note (**Seen** for Modbus) and a 
 three show in short form, the rest behind "Show more".
 
 **The list** below shows the connections grouped by kind (serial, Modbus, EnOcean, 1-Wire,
-network), one row each with the state, the address for Home Assistant (to copy), clients, the
-figures of its kind (data rate for serial, requests and answer time for Modbus, telegrams and air
-time for EnOcean, reads and devices for 1-Wire), the last data and the switch. On a phone and in
-narrow windows each connection is a short row with its port and switch. The buttons above filter
-by kind, by **problems** or by **notes**. To put the kinds in an order of your own, drag a group
-by the grip ⠿ in its heading, or pick the grip with Tab and move it with the arrow keys; the app
-keeps the order for every browser and device. Within a kind, a gateway and its fallback come
-first, together, switched off connections last, the rest by name; a row stays where it is when a
-problem comes or goes.
+network). Each row has a bar on the left in the colour of its state (green running, blue fallback
+or reserved, orange waiting or with a note, red error, grey off) and shows the state, the address
+for Home Assistant (to copy), clients, the data rate from the device with its curve of the last
+minute, the last data and the switch. Beside the state stand small hints such as "recording", the
+air time for EnOcean or missing 1-Wire devices. All rows are equally high: what does not fit is
+cut short or left out and is on the connection's page, as are the counters (telegrams, requests,
+reads). On a phone and in narrow windows each connection is a short row with its state, port,
+clients, data rate and switch. The buttons above filter by kind, by **problems** or by **notes**.
+To put the kinds in an order of your own, drag a group by the grip ⠿ in its heading, or pick the
+grip with Tab and move it with the arrow keys; the app keeps the order for every browser and
+device. Within a kind, a gateway and its fallback come first, together, the fallback indented
+below it as **Fallback of …**, switched off connections last, the rest by name; a row stays where
+it is when a problem comes or goes.
 
 **Templates** fill in the fields; everything stays editable. **Device**: the list shows each
 serial adapter with its stable name (`/dev/serial/by-id/…`), vendor, product and serial
@@ -138,7 +142,7 @@ ones below, with a filter by connection.
 
 | Tab | What it holds |
 |---|---|
-| **Overview** | state and counters, clients, recent events, addresses; for Modbus also **Use in Home Assistant** |
+| **Overview** | state and counters, **Data from the device** with its curve (once data came), clients, recent events, addresses; for Modbus also **Use in Home Assistant** |
 | **Live and recording** (on a phone **Live**) | the live data, recording to file, **Capture on faults**, the files of this connection |
 | **Registers** (Modbus) | exceptions, figures per unit ID, read and write registers, register entities, writes |
 | **Senders** (EnOcean) | who has sent |
