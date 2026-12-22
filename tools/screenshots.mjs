@@ -54,8 +54,24 @@ const evalJs = async (expression) => (await send("Runtime.evaluate", { expressio
 
 const FIND = `const f=(r,fn)=>{for(const e of r.querySelectorAll('*')){if(fn(e))return e;if(e.shadowRoot){const x=f(e.shadowRoot,fn);if(x)return x}}};`;
 // the status as it would look on a running system
-const PATCH = `(() => { const orig = window.fetch.bind(window); window.fetch = async (u, o) => { const r = await orig(u, o);
+const PATCH = `(() => { let polls = 0;
+  // Two entries under "Needs attention" are enough for a picture (the moved adapter and the Modbus
+  // errors): the other broken examples appear healthy, and the data rates move so the curves show.
+  const calm = (d) => {
+    polls++;
+    const overview = !location.hash.startsWith("#/connection/");
+    d.new_clients = [];
+    d.connections.forEach((c, i) => {
+      const m = c[c.kind] || {};
+      if (m.reachable === false) { Object.assign(m, { reachable: true, connected: true, last_error: null }); c.present = true; c.last_data = Date.now() / 1000; }
+      if (c.tcp?.tls) delete c.tcp.tls.offered;
+      if (overview && c.kind === "onewire") m.missing = [];
+      if (c.enabled && c.present !== false) c.rate_from_device = Math.round(40 + 25 * Math.sin(polls * 0.9 + i) + 12 * Math.sin(polls * 2.3 + i * 2));
+    });
+  };
+  const orig = window.fetch.bind(window); window.fetch = async (u, o) => { const r = await orig(u, o);
   if (String(u).includes("api/state")) { const d = await r.clone().json(); d.version = "${VERSION}"; d.ser2net_running = true; d.ser2net_version = "4.6.11";
+    calm(d);
     return new Response(JSON.stringify(d), { status: 200, headers: { "content-type": "application/json" } }); } return r; }; })();`;
 
 const state = await (await fetch(BASE + "api/state")).json();
@@ -68,7 +84,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: PATCH });
 async function shot(file, height, prepare) {
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height, deviceScaleFactor: 2, mobile: false });
   await prepare();
-  await sleep(2500);
+  await sleep(file.endsWith("import.png") ? 2500 : 24000);  // some polls, for the data curves
   const r = await send("Page.captureScreenshot", { format: "png" });
   fs.writeFileSync(`${OUT}/${file}`, Buffer.from(r.result.data, "base64"));
   console.log("wrote", file);
@@ -94,7 +110,7 @@ for (let i = 0; ; i++) {
 for (const lang of ["de", "en"]) {
   fs.mkdirSync(`${OUT}/${lang}`, { recursive: true });
   const dir = (f) => `${lang}/${f}`;
-  await shot(dir("overview.png"), 900, () => go(lang, "#/connections"));
+  await shot(dir("overview.png"), 1352, () => go(lang, "#/connections"));
   await shot(dir("modbus.png"), 1000, () => go(lang, `#/connection/${IDS.modbus}`));
   await shot(dir("edit.png"), 1000, () => go(lang, `#/connection/${IDS.zwave}/settings`));
   await shot(dir("trace.png"), 1000, () => go(lang, `#/connection/${IDS.ehz}/live`));
