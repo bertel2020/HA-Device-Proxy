@@ -270,6 +270,14 @@ export async function copyText(text) {
   }
 }
 
+/** Running, but something to look at: a 1-Wire device that is missing, or Modbus exceptions and
+ * timeouts that came since the counters were marked as seen. */
+const hasNote = (c) => {
+  const m = c[c.kind] || {};
+  if (c.kind === "onewire") return !!m.missing?.length;
+  return c.kind === "modbus" && ["timeouts", "exceptions"].some((f) => (m[f] ?? 0) > (m.seen?.[f] ?? 0));
+};
+
 /** The state of a connection as one word plus a chip class. */
 export function connectionState(c, ser2netRunning) {
   if (!c.enabled) return ["stDisabled", ""];
@@ -283,7 +291,7 @@ export function connectionState(c, ser2netRunning) {
     if (m.reachable === false) return ["stUnreachable", "bad"];
     if (m.exclusive_peer) return ["stReserved", "info"];
     if (c.kind === "enocean" && !m.connected) return ["stConnecting", "warn"];
-    return ["stRunning", "ok"];
+    return hasNote(c) ? ["stRunningNote", "warn"] : ["stRunning", "ok"];
   }
   if (!ser2netRunning) return ["stWaiting", "warn"];
   if (c.pending === "reconfigured") return ["stPending", "info"];

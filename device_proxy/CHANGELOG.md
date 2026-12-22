@@ -12,6 +12,12 @@
 
 ## Unreleased
 
+### New
+
+- **Running with a note:** a connection says so when a known 1-Wire device is missing, or when Modbus exceptions or timeouts came since the last "Seen".
+- **Address at the top:** a connection's page shows the address to enter in Home Assistant, with a button to copy it.
+- **Import:** the button is now on the Connections page too.
+
 ### Changed
 
 - **Phone:** the live view shows 8 bytes per line with ASCII beside them, the filters on Connections are one row that scrolls, and the level labels under Events are as narrow as their text.
@@ -20,6 +26,7 @@
 
 ### Fixed
 
+- **History and stability:** the timeline under Events no longer stays empty.
 - **Charts on a connection's page:** the curve now spans the whole card, so it matches the times written below it.
 - **Keyboard:** the focus frame around the sections in the header is no longer cut off.
 - **Rename a client:** the pencil beside a client's name no longer has a grey box around it.

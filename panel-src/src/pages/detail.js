@@ -729,6 +729,16 @@ export class DetailPage extends Page {
     `);
   }
 
+  /** Under the head: what to enter in Home Assistant, without opening the card with all addresses. */
+  _headAddress(c) {
+    const ha = c.addresses.find((a) => a.target === "ha");
+    const url = ha?.reachable ? Object.values(ha.urls)[0] : "";
+    if (!url) return "";
+    return html`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:-8px 0 16px">
+      <span class="hint">${t("headAddress")}</span>
+      <span style="display:inline-flex;align-items:center;gap:4px;min-width:0"><span class="mono" style="overflow-wrap:anywhere">${url}</span>${this._copyBtn("head", url)}</span></div>`;
+  }
+
   _addresses(c) {
     return foldCard("device_proxy.addresses", "t-addr", t("addresses"), t("addressesSub"), html`
       <div class="addrs">
@@ -1034,6 +1044,7 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
           ${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), s.source === "custom" && c.kind === "serial")}
         </div>
       </div>
+      ${this._headAddress(c)}
       <div class="stack">${changeNote(this, s, c.id)}${movedNote(c, (d) => this._useMoved(c, d))}${this._exclusiveNote(c)}${body}</div>`;
   }
 }

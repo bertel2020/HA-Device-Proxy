@@ -255,6 +255,10 @@ sooner), the cache when at least 10 % of the requests repeat another client's re
 second before (with that share), and what a long queue or many exceptions mean. They are
 suggestions, not settings: check them against the device's documentation.
 
+**Running with a note**: a running connection shows this instead of "Running" when a known
+1-Wire device is missing, or a Modbus one had exceptions or timeouts since the last "Seen". It
+does not count as a problem.
+
 **Seen**: once a problem is over, say after a short outage of the device, "Seen" next to the
 timeouts, exceptions, errors and refused writes marks them as seen: they count from 0 again,
 with "since …", and the tips on timeouts and exceptions count from there (only after 50 new

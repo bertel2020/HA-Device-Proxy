@@ -37,6 +37,7 @@ export class EventsPage extends Page {
     this.tab = "live";
     this.conn = "";
     this.query = "";
+    this.contains = ""; // without it the DOM's Node.contains went to the server as the search
     this.levels = new Set(["info", "warning", "error"]);
     this.paused = null;
   }

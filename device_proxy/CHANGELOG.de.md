@@ -12,6 +12,12 @@
 
 ## Unreleased
 
+### Neu
+
+- **Läuft mit Hinweis:** Eine Verbindung zeigt das, wenn ein bekanntes 1-Wire-Gerät fehlt oder seit dem letzten „Gesehen“ Modbus-Fehlerantworten oder Timeouts dazugekommen sind.
+- **Adresse im Kopf:** Die Seite einer Verbindung zeigt die Adresse zum Eintragen in Home Assistant, mit Knopf zum Kopieren.
+- **Importieren:** Den Knopf gibt es jetzt auch auf der Seite Verbindungen.
+
 ### Geändert
 
 - **Handy:** Die Live-Ansicht zeigt 8 Bytes je Zeile mit ASCII daneben, die Filter unter Verbindungen stehen in einer scrollbaren Zeile, und die Stufen unter Ereignisse sind nur so breit wie ihr Text.
@@ -20,6 +26,7 @@
 
 ### Behoben
 
+- **Verlauf und Stabilität:** Die Zeitleiste unter Ereignisse bleibt nicht mehr leer.
 - **Diagramme auf der Seite einer Verbindung:** Die Kurve reicht jetzt über die ganze Karte und passt damit zu den Zeiten darunter.
 - **Tastatur:** Der Fokusrahmen um die Bereiche in der Kopfzeile wird nicht mehr abgeschnitten.
 - **Client umbenennen:** Der Stift neben dem Namen hat keinen grauen Kasten mehr.

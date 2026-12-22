@@ -270,6 +270,10 @@ Lesezugriff eines anderen Clients aus der Sekunde davor wiederholen (mit diesem 
 eine lange Warteschlange oder viele Fehlerantworten bedeuten. Es sind Vorschläge, keine
 Einstellungen: prüfe sie gegen die Dokumentation des Geräts.
 
+**Läuft mit Hinweis**: Eine laufende Verbindung zeigt das statt „Läuft“, wenn ein bekanntes
+1-Wire-Gerät fehlt oder bei Modbus seit dem letzten „Gesehen“ Fehlerantworten oder Timeouts dazugekommen
+sind. Es zählt nicht als Problem.
+
 **Gesehen**: Ist ein Problem vorbei, etwa nach einem kurzen Ausfall des Geräts, markiert „Gesehen“
 neben Timeouts, Fehlerantworten, Fehlern und abgewiesenen Schreibzugriffen diese als gesehen: sie
 zählen wieder ab 0, mit „seit …“, und die Tipps zu Timeouts und Fehlerantworten rechnen ab da

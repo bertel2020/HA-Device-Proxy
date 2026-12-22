@@ -211,6 +211,8 @@
     "listen_apps": "Home Assistant and apps",
     "listen_all": "all networks",
     "stRunning": "Running",
+    "stRunningNote": "Running with a note",
+    "headAddress": "Address for Home Assistant",
     "stDisabled": "Disabled",
     "stMissing": "Device missing",
     "stWaiting": "Waiting for ser2net",

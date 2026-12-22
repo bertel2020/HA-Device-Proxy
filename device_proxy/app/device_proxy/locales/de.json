@@ -211,6 +211,8 @@
     "listen_apps": "Home Assistant und Apps",
     "listen_all": "alle Netze",
     "stRunning": "Läuft",
+    "stRunningNote": "Läuft mit Hinweis",
+    "headAddress": "Adresse für Home Assistant",
     "stDisabled": "Deaktiviert",
     "stMissing": "Gerät fehlt",
     "stWaiting": "Wartet auf ser2net",

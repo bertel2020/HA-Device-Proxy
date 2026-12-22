@@ -88,6 +88,8 @@ export class ConnectionsPage extends Page {
     @media (max-width: 600px) {
       .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 12px; padding: 4px 16px; }
       .filters > * { flex: none; }
+      .imp { width: 44px; padding: 0; } /* the sign alone, so both buttons stay in one row */
+      .imp span { display: none; }
     }
   `];
 
@@ -298,6 +300,7 @@ export class ConnectionsPage extends Page {
       <div class="head">
         <div><h1>${t("connectionsTitle")}</h1><p class="sub">${t("connectionsSub")}</p></div>
         <div style="display:flex;flex-wrap:wrap;gap:8px">
+          ${all.length ? html`<button class="btn btn-s imp" aria-label=${t("srcImport")} title=${t("srcImport")} @click=${this._openImport}>${icon("upload")}<span>${t("srcImport")}</span></button>` : ""}
           <a class="btn btn-p" href="#/edit/new">${icon("plus")}${t("addConnection")}</a>
         </div>
       </div>
