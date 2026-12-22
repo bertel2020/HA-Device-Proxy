@@ -302,6 +302,10 @@ export class EnOceanSenders extends LitElement {
   async _show(id) {
     await this.updateComplete;
     if (this.find !== id) return;
+    // .find opens it once (_keepOpen): folded by hand since, it is opened here, without storing that
+    const fold = this.renderRoot.querySelector("details");
+    fold._byHand = false;
+    fold.open = true;
     flashRow(this.renderRoot, id);
     this.dispatchEvent(new CustomEvent("dp-found", { bubbles: true, composed: true }));
   }

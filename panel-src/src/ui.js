@@ -346,8 +346,9 @@ export function foldCard(key, id, title, sub, body, force = false, sectionId = "
     </style>
     <details class="tc" ?open=${pref === "1" || (pref === null && open) || force} @toggle=${(e) => {
       if (pref === null && e.target.open === open) return; // opened by itself: nothing chosen yet
+      if (force && e.target.open && !e.target._byHand) return; // forced open: an earlier fold stays chosen
       try { localStorage.setItem(key, e.target.open ? "1" : "0"); } catch { /* private window */ } }}>
-      <summary><h2 id=${id} style="display:inline">${title}</h2><span class="hint">· ${sub}</span>
+      <summary @click=${(e) => { e.currentTarget.parentElement._byHand = true; }}><h2 id=${id} style="display:inline">${title}</h2><span class="hint">· ${sub}</span>
         <span class="chev"><span class="off">${t("toolsShow")}</span><span class="on">${t("toolsHide")}</span>${icon("chevron", 18)}</span></summary>
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">${body}</div>
     </details>
