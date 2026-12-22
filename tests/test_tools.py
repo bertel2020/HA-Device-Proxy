@@ -217,6 +217,65 @@ def test_diagnostics_hide_names_in_earlier_config_changes() -> None:
     assert "notify_service" in text  # that it changed stays
 
 
+def test_diagnostics_hide_fingerprints_and_certificate_files() -> None:
+    import io
+    import zipfile
+
+    from device_proxy.diagnostics import build
+    from device_proxy.events import message
+
+    prints = [":".join([pair] * 32) for pair in ("A1", "B2", "C3", "D4")]
+    app, pinned, offered, earlier = (
+        {"fingerprint": p, "not_after": 2000000000.0, "since": 1000.0} for p in prints
+    )
+    files = {"tls_ssl_cert": "anna's home.pem", "tls_ssl_key": "anna.key"}
+    missing = "/ssl/anna's home.pem is missing"
+    unusable = "cannot use certificate /ssl/anna's home.pem with key /ssl/anna.key: [SSL] mismatch"
+    denied = "cannot read /ssl/anna.key: [Errno 13] Permission denied: '/ssl/anna.key'"
+    changed = {"target": "192.168.1.5:443", "fingerprint": earlier["fingerprint"]}
+    failed = {"port": 8443, "error": "/ssl/annas old one.pem is missing"}
+    snapshot = {
+        "connections": [
+            {
+                **files,
+                "clients": [],
+                "tcp": {
+                    "listen_error": missing,
+                    "last_error": unusable,
+                    "tls": {"app": app, "pinned": pinned, "offered": offered},
+                },
+            },
+            {"clients": [], "tcp": {"last_error": denied, "tls": None}},
+        ],
+    }
+    data = build(
+        version="1",
+        ser2net_version="4",
+        snapshot=snapshot,
+        config={"settings": {}, "connections": [{"kind": "tcp", "name": "web", **files}]},
+        runtime_yaml="",
+        events=[
+            {"kind": kind, "params": params, "message": message(kind, params)}
+            for kind, params in (("tls_cert_changed", changed), ("listen_failed", failed))
+        ]
+        + [{"kind": "config_changed", "params": {"changes": [{"values": files}]}}],
+    )
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    text = "".join(archive.read(n).decode() for n in archive.namelist())
+    assert "anna" not in text and "home.pem" not in text
+    for print_ in prints:
+        assert print_ not in text and print_[:11] not in text
+    status = json.loads(archive.read("status.json"))
+    first, second = (c["tcp"] for c in status["connections"])
+    assert first["tls"]["pinned"] == {"not_after": 2000000000.0, "since": 1000.0}
+    assert first["listen_error"] == "/ssl/*** is missing"
+    assert first["last_error"] == (
+        "cannot use certificate /ssl/*** with key /ssl/***: [SSL] mismatch"
+    )
+    assert second["last_error"].endswith("Permission denied: '/ssl/***'")
+    assert "tls_cert_changed" in text and "has changed" in text  # that it happened stays
+
+
 def test_own_mqtt_broker_settings_are_checked() -> None:
     import pytest
 

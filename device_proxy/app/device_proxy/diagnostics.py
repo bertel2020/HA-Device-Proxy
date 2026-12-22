@@ -2,8 +2,9 @@
 
 IP addresses are replaced (of clients and the host; only the default private ranges and
 loopback stay), host names of Modbus devices, owservers and the notify service are replaced,
-the names given to 1-Wire devices are left out of the events (their IDs stay), and clients
-are counted, not listed, so the file can be attached to an issue.
+the names given to 1-Wire devices are left out of the events (their IDs stay), fingerprints of
+certificates and the names of certificate files in /ssl are left out, and clients are counted,
+not listed, so the file can be attached to an issue.
 """
 
 from __future__ import annotations
@@ -23,6 +24,12 @@ from .store import PRIVATE_SETTINGS, SECRET_SETTINGS, hidden
 
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 IPV6 = re.compile(r"[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f]*")
+FINGERPRINT = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}\b")  # SHA-256
+# a file in /ssl in the messages of certs.py: up to what follows the name there
+SSL_FILE = re.compile(
+    r"/ssl/.+?(?= is missing| is protected | holds no | with key |: |'(?:$|[\s:,)])|$)"
+)
+TLS_FILES = {"tls_ssl_cert", "tls_ssl_key"}
 KEEP = {"127.0.0.0", "127.0.0.1", "10.0.0.0", "172.16.0.0", "192.168.0.0", "0.0.0.0"}
 KEEP6 = {"::1", "::", "fc00::", "fe80::"}
 
@@ -59,6 +66,21 @@ def masked(value: Any) -> Any:
         return {k: "***" if k in MASKED and v else masked(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [masked(v) for v in value]
+    return value
+
+
+def without_certificates(value: Any) -> Any:
+    """The value without fingerprints of certificates and names of files in /ssl, at any depth."""
+    if isinstance(value, str):
+        return SSL_FILE.sub("/ssl/***", FINGERPRINT.sub("***", value))
+    if isinstance(value, dict):
+        return {
+            k: "***" if k in TLS_FILES and v else without_certificates(v)
+            for k, v in value.items()
+            if not (k == "fingerprint" and isinstance(v, str))
+        }
+    if isinstance(value, list | tuple):
+        return [without_certificates(v) for v in value]
     return value
 
 
@@ -149,7 +171,9 @@ def build(
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, data in files.items():
-            text = json.dumps(redact(data), ensure_ascii=False, indent=1, default=str)
+            text = json.dumps(
+                redact(without_certificates(data)), ensure_ascii=False, indent=1, default=str
+            )
             archive.writestr(name, clean(text))
         archive.writestr("ser2net.yaml", clean(redact(runtime_yaml)))
     return buffer.getvalue()
