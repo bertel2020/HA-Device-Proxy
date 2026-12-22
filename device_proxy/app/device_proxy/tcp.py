@@ -19,7 +19,7 @@ import asyncio
 import contextlib
 import socket
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
@@ -34,6 +34,7 @@ EventSink = Callable[..., None]  # (level, kind, **params)
 TraceSink = Callable[[Chunk], None]
 
 CONNECT_TIMEOUT = 5.0
+DESCRIBE_TIMEOUT = 5.0  # s for openssl to read a device's certificate
 IDLE_AFTER = 300.0  # seconds without a connection: the host is no longer a client
 SWEEP = 10.0
 LISTEN_RETRY = 10.0
@@ -143,6 +144,8 @@ class TcpProxy:
         self._server: asyncio.Server | None = None
         self._open = 0
         self.pins = certs.Pins()
+        # the connections that have certificates to lose, should the pins file be damaged
+        self.pin_peers: Callable[[], Iterable[str]] = lambda: ()
         self._accepted: certs.Cert | None = None  # the device's certificate last let through
         self._offered: certs.Cert | None = None  # one that was refused, until accept_cert
 
@@ -272,7 +275,8 @@ class TcpProxy:
         try:
             up_reader, upstream = await asyncio.wait_for(self._connect(), CONNECT_TIMEOUT)
         except (OSError, TimeoutError, ValueError) as err:  # ValueError: no usable TLS name
-            self._down("no answer" if isinstance(err, TimeoutError) else str(err))
+            reason = str(err) or "the device ended the TLS handshake"
+            self._down("no answer" if isinstance(err, TimeoutError) else reason)
             writer.transport.abort()  # as the device would: no answer, not an empty one
             return
         # before the pumps: no byte of the client goes to a certificate that is not accepted
@@ -330,11 +334,13 @@ class TcpProxy:
         """May the client's bytes go to the device that showed this certificate?"""
         try:
             der = upstream.get_extra_info("ssl_object").getpeercert(binary_form=True)
-            cert = await self._described(der)
-            if self.c.tls_verify != "pin":  # "verify" was done by the handshake
-                self._accepted = cert
-                return True
-            return self._matches_pin(cert)
+            if self.c.tls_verify == "pin":
+                return self._matches_pin(await self._described(der))
+            try:  # "verify" was done by the handshake, the certificate is only shown
+                self._accepted = await self._described(der)
+            except certs.CertError:
+                self._accepted = None
+            return True
         except certs.CertError as err:
             self._down(str(err))
             return False
@@ -347,7 +353,12 @@ class TcpProxy:
         for known in (self._accepted, self._offered):
             if known is not None and known.fingerprint == fingerprint:
                 return known  # no openssl run for every connection
-        return await asyncio.to_thread(certs.describe, der)
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(certs.describe, der, DESCRIBE_TIMEOUT), DESCRIBE_TIMEOUT
+            )
+        except TimeoutError as err:
+            raise certs.CertError("openssl did not read the certificate in time") from err
 
     def _matches_pin(self, cert: certs.Cert) -> bool:
         """Compares with the remembered certificate, remembering this one on first contact.
@@ -355,8 +366,16 @@ class TcpProxy:
         try:
             pinned = self.pins.get(self.c.id, self.c.upstream)
             if pinned is None:
-                self.pins.set(self.c.id, self.c.upstream, cert)
-                pinned = cert
+                # in "pin" mode _accepted is of this target (restart_key): the file lost it
+                pinned = self._accepted
+                if pinned is None:
+                    if self.pins.lost(self.c.id):
+                        raise certs.CertError(
+                            "the remembered certificate was lost and has to be accepted again"
+                        )
+                    pinned = cert
+                if pinned.fingerprint == cert.fingerprint:
+                    self.pins.set(self.c.id, self.c.upstream, pinned)
         except certs.CertError:
             self._offered = cert  # accept_cert is the way out
             raise
@@ -384,7 +403,8 @@ class TcpProxy:
             try:
                 self.pins.set(self.c.id, self.c.upstream, cert)
             except certs.CertError:
-                self.pins.reset()  # a damaged file, which only this puts aside
+                # only a damaged file is replaced, and only here
+                self.pins.reset(i for i in self.pin_peers() if i != self.c.id)
                 self.pins.set(self.c.id, self.c.upstream, cert)
         except certs.CertError as err:
             self.stats.last_error, self.stats.last_error_at = str(err), time.time()

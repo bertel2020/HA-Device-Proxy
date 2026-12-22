@@ -12,11 +12,13 @@ import ipaddress
 import json
 import logging
 import os
+import shutil
 import ssl
 import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +36,7 @@ OWN_DAYS = 3650
 OWN_NAMES = ("IP:127.0.0.1", "IP:172.30.32.1", "DNS:homeassistant.local")
 ALPN = ["http/1.1"]  # HTTP/2 would make the trace unreadable
 OPENSSL_TIMEOUT = 60.0
+LOST = {"lost": True}  # in the pins file: there was a certificate, it went with a damaged file
 
 _own_lock = threading.Lock()
 _pins_lock = threading.Lock()
@@ -41,6 +44,10 @@ _pins_lock = threading.Lock()
 
 class CertError(Exception):
     """A certificate or the remembered ones cannot be used: the message says why."""
+
+
+class DamagedError(CertError):
+    """The remembered certificates were read and are not usable."""
 
 
 @dataclass(frozen=True)
@@ -54,8 +61,9 @@ def fingerprint(der: bytes) -> str:
     return hashlib.sha256(der).digest().hex(":").upper()
 
 
-def describe(der: bytes) -> Cert:
-    out = _openssl(["x509", "-inform", "DER", "-noout", "-enddate"], der).decode(errors="replace")
+def describe(der: bytes, timeout: float = OPENSSL_TIMEOUT) -> Cert:
+    args = ["x509", "-inform", "DER", "-noout", "-enddate"]
+    out = _openssl(args, der, timeout).decode(errors="replace")
     try:
         not_after = ssl.cert_time_to_seconds(out.strip().removeprefix("notAfter="))
     except ValueError as err:
@@ -162,10 +170,10 @@ def _make_own(lan_ip: str | None) -> None:
         os.replace(cert, TLS_DIR / OWN_CERT)
 
 
-def _openssl(args: list[str], data: bytes = b"") -> bytes:
+def _openssl(args: list[str], data: bytes = b"", timeout: float = OPENSSL_TIMEOUT) -> bytes:
     try:
         result = subprocess.run(
-            ["openssl", *args], input=data, capture_output=True, timeout=OPENSSL_TIMEOUT
+            ["openssl", *args], input=data, capture_output=True, timeout=timeout
         )
     except (OSError, subprocess.SubprocessError) as err:
         raise CertError(f"openssl did not run: {err}") from err
@@ -191,9 +199,13 @@ class Pins:
 
     def get(self, connection_id: str, target: str) -> Cert | None:
         entry = self._load().get(connection_id)
-        if entry is None or entry["target"] != target:
+        if entry is None or entry.get("target") != target:
             return None
         return Cert(entry["fingerprint"], float(entry["not_after"]), float(entry["since"]))
+
+    def lost(self, connection_id: str) -> bool:
+        """Was its certificate lost? Then the next one must not be taken without asking."""
+        return self._load().get(connection_id) == LOST
 
     def set(self, connection_id: str, target: str, cert: Cert) -> None:
         with _pins_lock:
@@ -201,18 +213,20 @@ class Pins:
             entries[connection_id] = {"target": target, **asdict(cert)}
             self._save(entries)
 
-    def reset(self) -> None:
-        """Puts a damaged file aside, when the user asks to remember anew; a file that can be
-        read stays."""
+    def reset(self, lost: Iterable[str] = ()) -> None:
+        """Replaces a damaged file, when the user asks to remember anew, and notes the
+        connections whose certificates went with it. A file that is fine stays, and so does one
+        that could not be read: that may pass."""
         with _pins_lock:
             try:
                 self._load()
-            except CertError as err:
-                _LOGGER.warning("%s: put aside", err)
+            except DamagedError as err:
+                _LOGGER.warning("%s: kept as %s", err, self.path.with_suffix(".damaged"))
                 try:
-                    os.replace(self.path, self.path.with_suffix(".damaged"))
+                    shutil.copyfile(self.path, self.path.with_suffix(".damaged"))
                 except OSError as failed:
                     raise CertError(f"cannot replace {self.path}: {failed}") from failed
+                self._save({connection_id: dict(LOST) for connection_id in lost})
 
     def prune(self, connection_ids: builtins.set[str]) -> None:  # set() is a method here
         """Forgets removed connections; a damaged file is left as it is."""
@@ -230,10 +244,12 @@ class Pins:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
-        except (OSError, ValueError) as err:
+        except OSError as err:
             raise CertError(f"cannot read {self.path}: {err}") from err
+        except ValueError as err:
+            raise DamagedError(f"cannot read {self.path}: {err}") from err
         if not isinstance(data, dict) or not all(_is_entry(v) for v in data.values()):
-            raise CertError(f"cannot read {self.path}: not a list of certificates")
+            raise DamagedError(f"cannot read {self.path}: not a list of certificates")
         return data
 
     def _save(self, entries: dict[str, dict[str, Any]]) -> None:
@@ -247,7 +263,7 @@ class Pins:
 
 
 def _is_entry(value: object) -> bool:
-    return (
+    return value == LOST or (
         isinstance(value, dict)
         and all(isinstance(value.get(k), str) for k in ("target", "fingerprint"))
         and all(isinstance(value.get(k), int | float) for k in ("not_after", "since"))

@@ -87,6 +87,8 @@ class ProxiesPart(ControllerState):
                 proxy.router = self._modbus_proxy
             if isinstance(proxy, (ModbusProxy, TcpProxy)):
                 proxy.on_fault = partial(self._incident_fault, connection_id)
+            if isinstance(proxy, TcpProxy):
+                proxy.pin_peers = self._pinning
             if isinstance(proxy, EnOceanProxy):
                 proxy.serves = self._serves(c)  # a fallback: no port of its own
             self.proxies[connection_id] = proxy
@@ -97,6 +99,10 @@ class ProxiesPart(ControllerState):
                 touched.append(c.name)
         self._wire_fallbacks()
         return touched
+
+    def _pinning(self) -> list[str]:
+        """The connections that may have a remembered certificate (certs.Pins)."""
+        return [c.id for c in self.config.connections if c.kind == "tcp" and c.tls_device]
 
     def _serves(self, c: Connection, config: AppConfig | None = None) -> str:
         """The name of the gateway this EnOcean connection is the fallback of, or ""."""

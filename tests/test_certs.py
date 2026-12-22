@@ -335,12 +335,23 @@ def test_a_certificate_that_cannot_be_looked_at_is_not_made_anew(
     assert cert.read_bytes() == before
 
 
-def test_reset_only_moves_a_damaged_file_away(tmp_path: Path) -> None:
-    pins = Pins(tmp_path / "pins.json")
+def test_reset_only_replaces_a_damaged_file_and_says_what_was_lost(tmp_path: Path) -> None:
+    path = tmp_path / "pins.json"
+    pins = Pins(path)
     pins.set("a", "host:1", Cert("AA", 1.0, 2.0))
-    pins.reset()
-    assert pins.get("a", "host:1") == Cert("AA", 1.0, 2.0)
-    (tmp_path / "pins.json").write_text("{ not json", encoding="utf-8")
-    pins.reset()
+    pins.reset(["a", "b"])
+    assert pins.get("a", "host:1") == Cert("AA", 1.0, 2.0) and not pins.lost("a")
+    path.write_text("{ not json", encoding="utf-8")
+    pins.reset(["a", "b"])
     assert pins.get("a", "host:1") is None
+    assert pins.lost("a") and pins.lost("b") and not pins.lost("c")
     assert (tmp_path / "pins.damaged").read_text(encoding="utf-8") == "{ not json"
+    pins.set("a", "host:1", Cert("BB", 1.0, 2.0))
+    assert not pins.lost("a") and pins.lost("b")
+
+
+def test_reset_leaves_a_file_that_cannot_be_read(tmp_path: Path) -> None:
+    (tmp_path / "pins.json").mkdir()  # reading it is an OSError
+    with pytest.raises(CertError):
+        Pins(tmp_path / "pins.json").reset(["a"])
+    assert (tmp_path / "pins.json").is_dir() and not (tmp_path / "pins.damaged").exists()

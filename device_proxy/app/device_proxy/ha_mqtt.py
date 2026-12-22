@@ -116,7 +116,14 @@ EVENT_TYPES = {
         *_REFUSED,
         *_RESTARTS,
     ),
-    "tcp": ("tcp_down", "tcp_back", "client_new", *_REFUSED, *_RESTARTS),
+    "tcp": (
+        "tcp_down",
+        "tcp_back",
+        "tls_cert_changed",
+        "client_new",
+        *_REFUSED,
+        *_RESTARTS,
+    ),
     "onewire": (
         "onewire_down",
         "onewire_back",
