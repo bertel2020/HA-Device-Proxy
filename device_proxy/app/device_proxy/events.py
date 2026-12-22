@@ -43,6 +43,7 @@ SUMMED = {
     "tcp_down",
     "tcp_back",
     "tls_cert_changed",
+    "tls_client_rejected",
     "onewire_down",
     "onewire_back",
     "onewire_write_blocked",
@@ -160,6 +161,10 @@ MESSAGES = {
     "tcp_back": "Device reachable again: {target}",
     "tls_cert_changed": (
         "Certificate of {target} has changed, nothing is sent to it (new one: {fingerprint})"
+    ),
+    "tls_client_rejected": (
+        "TLS handshake with {address} failed: the program does not speak HTTPS or does not "
+        "trust the certificate"
     ),
     "onewire_loaded": (
         "{state}: 1-Wire owserver {target} · port {port} · up to {max_clients} clients"

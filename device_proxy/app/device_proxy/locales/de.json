@@ -1914,6 +1914,7 @@
     "onewire_back": "owserver wieder erreichbar: {target}",
     "tcp_back": "Gerät wieder erreichbar: {target}",
     "tls_cert_changed": "Zertifikat von {target} hat sich geändert, es wird nichts gesendet (neues: {fingerprint})",
+    "tls_client_rejected": "TLS-Handshake mit {address} fehlgeschlagen: Das Programm spricht kein HTTPS oder vertraut dem Zertifikat nicht",
     "onewire_write_blocked": "Schreiben abgewiesen von {address}: {path}",
     "onewire_bad_request": "Keine owserver-Anfrage von {address}: {reason} ({bytes} Bytes empfangen: {data})",
     "onewire_owserver_ended": "owserver beendet (Exit-Code {code}), neuer Start in {delay} s: {error}",

@@ -51,6 +51,8 @@ class ProxiesPart(ControllerState):
             if c is not None and bool(self._serves(c)) == bool(getattr(proxy, "serves", "")):
                 if proxy.key == PROXIED[c.kind].restart_key(c, listen):
                     proxy.c = c  # name, trace or notifications changed: no restart
+                    if isinstance(proxy, TcpProxy):
+                        proxy.lan_ip = self.lan_ip
                     if isinstance(proxy, EnOceanProxy):
                         proxy.serves = self._serves(c)
                     continue
@@ -89,6 +91,7 @@ class ProxiesPart(ControllerState):
                 proxy.on_fault = partial(self._incident_fault, connection_id)
             if isinstance(proxy, TcpProxy):
                 proxy.pin_peers = self._pinning
+                proxy.lan_ip = self.lan_ip
             if isinstance(proxy, EnOceanProxy):
                 proxy.serves = self._serves(c)  # a fallback: no port of its own
             self.proxies[connection_id] = proxy
@@ -208,6 +211,8 @@ class ProxiesPart(ControllerState):
             await self.end_exclusive(connection_id, "expired")
         now = time.monotonic()
         for proxy in self.proxies.values():
+            if isinstance(proxy, TcpProxy):
+                proxy.lan_ip = self.lan_ip
             s = proxy.stats
             self._rate(proxy.c.alias, s.bytes_from_device, s.bytes_to_device, now)
         await self._restart_failed()

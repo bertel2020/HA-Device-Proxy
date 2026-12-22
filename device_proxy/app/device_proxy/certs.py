@@ -83,10 +83,27 @@ def device_context(c: Connection) -> ssl.SSLContext:
     return context
 
 
+def _server_files(c: Connection) -> tuple[Path, Path]:
+    if c.tls_cert == "ssl":
+        return SSL_DIR / c.tls_ssl_cert, SSL_DIR / c.tls_ssl_key
+    return TLS_DIR / OWN_CERT, TLS_DIR / OWN_KEY
+
+
+def server_stamp(c: Connection) -> tuple[int | None, ...]:
+    """Changes when the files of server_context() do: their modification times."""
+    stamp: list[int | None] = []
+    for path in _server_files(c):
+        try:
+            stamp.append(path.stat().st_mtime_ns)
+        except OSError:
+            stamp.append(None)
+    return tuple(stamp)
+
+
 def server_context(c: Connection, lan_ip: str | None) -> ssl.SSLContext:
     """For the programs. Made anew each time, so renewed files in /ssl are used."""
     if c.tls_cert == "ssl":
-        cert, key = SSL_DIR / c.tls_ssl_cert, SSL_DIR / c.tls_ssl_key
+        cert, key = _server_files(c)
         for path in (cert, key):
             if not path.is_file():
                 raise CertError(f"{path} is missing")

@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import os
 import ssl
 import subprocess
 import time
@@ -621,6 +622,263 @@ async def test_the_controller_names_the_connections_that_pin(tmp_path: Path) -> 
         await controller._reconcile_proxies()
         proxy = controller.proxies["0000000a"]
         assert isinstance(proxy, TcpProxy) and list(proxy.pin_peers()) == ["0000000a"]
+    finally:
+        controller.config = AppConfig()
+        await controller._reconcile_proxies()
+
+
+# HTTPS to the programs
+
+
+@pytest.fixture(scope="module")
+def own_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("own") / "tls"
+
+
+@pytest.fixture
+def own(own_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The app's certificate, made once for all tests."""
+    monkeypatch.setattr(certs, "TLS_DIR", own_dir)
+    certs.ensure_own(None)
+    return own_dir / certs.OWN_CERT
+
+
+@pytest.fixture
+def ssl_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "ssl"
+    path.mkdir()
+    monkeypatch.setattr(certs, "SSL_DIR", path)
+    return path
+
+
+def put_certificate(folder: Path) -> None:
+    server_context(folder, "new")
+    os.replace(folder / "new.pem", folder / "fullchain.pem")
+    os.replace(folder / "new.key", folder / "privkey.pem")
+
+
+def program(trusted: Path | None = None) -> ssl.SSLContext:
+    if trusted is not None:
+        return ssl.create_default_context(cafile=str(trusted))
+    context = ssl.create_default_context()
+    context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+    return context
+
+
+async def ask_tls(port: int, context: ssl.SSLContext) -> bytes:
+    reader, writer = await asyncio.open_connection("127.0.0.1", port, ssl=context)
+    writer.write(REQUEST)
+    try:
+        return await asyncio.wait_for(reader.read(), 10)
+    finally:
+        writer.close()
+
+
+async def shown(port: int) -> bytes:
+    """The certificate the forwarder shows."""
+    _reader, writer = await asyncio.open_connection("127.0.0.1", port, ssl=program())
+    der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+    writer.close()
+    return bytes(der)
+
+
+async def until(condition: Any) -> None:
+    async with asyncio.timeout(5):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
+def rejected(seen: Seen) -> list[dict[str, Any]]:
+    return [p for kind, p in seen.events if kind == "tls_client_rejected"]
+
+
+async def test_https_on_both_sides(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path
+) -> None:
+    async with forwarder(Device(contexts[0]), tls_app=True) as (proxy, seen):
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port, ssl=program(own))
+        assert writer.get_extra_info("ssl_object").selected_alpn_protocol() is None
+        writer.write(REQUEST)
+        # the device closes after its answer: the program is told at once
+        assert await asyncio.wait_for(reader.read(), 10) == ANSWER
+        writer.close()
+        assert [c.data for c in seen.chunks] == [REQUEST, ANSWER]
+        assert await ask_tls(proxy.port, program(own)) == ANSWER
+        assert not rejected(seen)
+
+
+async def test_plain_http_to_tls_port(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path
+) -> None:
+    device = Device(contexts[0])
+    async with forwarder(device, tls_app=True) as (proxy, seen):
+        assert await ask(proxy.port) == b""
+        await until(lambda: rejected(seen))
+        assert rejected(seen) == [{"address": "127.0.0.1"}]
+        assert not device._writers and not seen.chunks and not proxy.clients
+        assert "client_connected" not in seen.kinds()
+        assert await ask_tls(proxy.port, program(own)) == ANSWER
+
+
+async def test_rejecting_client_is_reported_once_a_minute(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert tcp.REJECT_REPORT_EVERY == 60
+    async with forwarder(Device(contexts[0]), tls_app=True) as (proxy, seen):
+
+        async def refuse() -> None:
+            with pytest.raises(ssl.SSLCertVerificationError):
+                await ask_tls(proxy.port, ssl.create_default_context())
+
+        await refuse()
+        await refuse()
+        await asyncio.sleep(0.2)
+        assert len(rejected(seen)) == 1
+        monkeypatch.setattr(tcp, "REJECT_REPORT_EVERY", 0.1)
+        await refuse()
+        await until(lambda: len(rejected(seen)) == 2)
+
+
+async def test_blocked_host_stays_out_with_tls(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path
+) -> None:
+    device = Device(contexts[0])
+    async with forwarder(device, tls_app=True) as (proxy, seen):
+        proxy.refuse = lambda _host, _name: True
+        with pytest.raises(OSError):
+            await ask_tls(proxy.port, program(own))
+        assert "client_refused_blocked" in seen.kinds() and not rejected(seen)
+        assert not device._writers
+
+
+async def test_new_files_in_ssl_are_used_without_restart(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], ssl_dir: Path
+) -> None:
+    put_certificate(ssl_dir)
+    async with forwarder(Device(contexts[0]), tls_app=True, tls_cert="ssl") as (proxy, _seen):
+        old = await shown(proxy.port)
+        assert await shown(proxy.port) == old
+        put_certificate(ssl_dir)
+        new = await shown(proxy.port)
+        assert new != old
+        # a renewal that left unusable files: the certificate in use stays
+        (ssl_dir / "privkey.pem").write_text("half written", encoding="utf-8")
+        assert await shown(proxy.port) == new
+        assert proxy.listening and "privkey.pem" in proxy.stats.last_error
+        (ssl_dir / "fullchain.pem").unlink()
+        assert await shown(proxy.port) == new
+
+
+async def test_missing_cert_does_not_listen(ssl_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tcp, "LISTEN_RETRY", 0.1)
+    seen = Seen()
+    c = replace(to(9), tls_app=True, tls_cert="ssl")
+    proxy = TcpProxy(
+        c, "all", lambda _level, kind, **p: seen.events.append((kind, p)), seen.chunks.append
+    )
+    task = asyncio.create_task(proxy.run())
+    await until(lambda: proxy.listen_error)
+    await asyncio.sleep(0.3)
+    assert proxy.listening is False and proxy._server is None
+    assert "fullchain.pem" in proxy.listen_error
+    assert seen.kinds() == ["listen_failed"]
+    put_certificate(ssl_dir)  # tried again, like a busy port
+    await until(lambda: proxy.listening)
+    assert proxy.listen_error == "" and await shown(proxy.port)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_a_failing_openssl_does_not_listen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_args: object, **_kwargs: object) -> bytes:
+        raise certs.CertError("openssl did not run")
+
+    monkeypatch.setattr(certs, "TLS_DIR", tmp_path / "tls")
+    monkeypatch.setattr(certs, "_openssl", broken)
+    proxy = TcpProxy(
+        replace(to(9), tls_app=True), "all", lambda *_a, **_k: None, lambda _chunk: None
+    )
+    task = asyncio.create_task(proxy.run())
+    await until(lambda: proxy.listen_error)
+    assert proxy.listening is False and "openssl" in proxy.listen_error
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_a_hanging_handshake_gives_its_place_back(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tcp, "CONNECT_TIMEOUT", 1.0)
+    monkeypatch.setattr(tcp, "CONNECTIONS_PER_HOST", 2)
+    async with forwarder(Device(contexts[0]), tls_app=True, max_clients=1) as (proxy, seen):
+        silent = [await asyncio.open_connection("127.0.0.1", proxy.port) for _ in range(2)]
+        await asyncio.sleep(0.1)
+        assert not proxy.clients and proxy.state()["connections"] == 0
+        with pytest.raises(OSError):  # as many at once as a host may have connections
+            await ask_tls(proxy.port, program(own))
+        assert proxy.stats.refused == 1
+        for reader, writer in silent:
+            with contextlib.suppress(ConnectionError):
+                assert await asyncio.wait_for(reader.read(), 3) == b""
+            writer.close()
+        assert len(rejected(seen)) == 1
+        assert await ask_tls(proxy.port, program(own)) == ANSWER
+
+
+@pytest.mark.parametrize("how", ["disconnect_host", "disconnect_clients", "stop"])
+async def test_a_handshake_in_progress_can_be_ended(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, how: str
+) -> None:
+    async with forwarder(Device(contexts[0]), tls_app=True) as (proxy, seen):
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        await asyncio.sleep(0.1)
+        if how == "disconnect_host":
+            proxy.disconnect_host("127.0.0.1")
+        elif how == "disconnect_clients":
+            proxy.disconnect_clients()
+        if how != "stop":
+            with contextlib.suppress(ConnectionError):
+                assert await asyncio.wait_for(reader.read(), 2) == b""
+            assert not rejected(seen)
+    with contextlib.suppress(ConnectionError):
+        assert await asyncio.wait_for(reader.read(), 2) == b""
+    writer.close()
+
+
+async def test_a_greeting_that_comes_before_the_certificate_is_ready_is_not_lost(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    load = certs.server_context
+
+    def slow(c: Connection, lan_ip: str | None) -> ssl.SSLContext:
+        time.sleep(0.3)
+        return load(c, lan_ip)
+
+    async with forwarder(Device(contexts[0]), tls_app=True) as (proxy, _seen):
+        monkeypatch.setattr(certs, "server_context", slow)
+        os.utime(own)  # loaded again for the next connection
+        assert await ask_tls(proxy.port, program(own)) == ANSWER
+
+
+async def test_the_controller_gives_the_lan_address(tmp_path: Path, own: Path) -> None:
+    db = Database(tmp_path / "h.db")
+    controller = Controller(
+        Store(db, tmp_path / "c.json"),
+        EventLog(db),
+        tmp_path / "s.yaml",
+        trace=TraceHub(tmp_path / "t", tmp_path / "shm"),
+    )
+    web = replace(to(9), id="0000000a", port=15022)
+    controller.config = AppConfig(connections=(web,))
+    try:
+        await controller._reconcile_proxies()
+        proxy = controller.proxies["0000000a"]
+        assert isinstance(proxy, TcpProxy) and proxy.lan_ip is None
+        controller.lan_ip = "192.168.1.9"  # found out later
+        await controller._reconcile_proxies()
+        assert proxy.lan_ip == "192.168.1.9"
     finally:
         controller.config = AppConfig()
         await controller._reconcile_proxies()

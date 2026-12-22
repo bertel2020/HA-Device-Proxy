@@ -1841,7 +1841,8 @@
     "tcp_loaded": "{state}: TCP {target} · port {port} · up to {max_clients} clients",
     "tcp_down": "Device not reachable: {target} ({error})",
     "tcp_back": "Device reachable again: {target}",
-    "tls_cert_changed": "Certificate of {target} has changed, nothing is sent to it (new one: {fingerprint})"
+    "tls_cert_changed": "Certificate of {target} has changed, nothing is sent to it (new one: {fingerprint})",
+    "tls_client_rejected": "TLS handshake with {address} failed: the program does not speak HTTPS or does not trust the certificate"
   },
   "notes": {
     "device_missing_unstable": "Device {device} is not plugged in right now and may change after a restart – better choose a by-id or by-path name.",

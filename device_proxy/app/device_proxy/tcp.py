@@ -4,7 +4,9 @@ bytes pass unchanged, in both directions, so HTTP, WebSocket and any other TCP p
 as before. TLS passes too and stays unreadable.
 
 With tls_device the app speaks TLS to the device itself, so the trace is readable. Nothing of a
-client goes to the device before its certificate is accepted (certs.py).
+client goes to the device before its certificate is accepted (certs.py). With tls_app too, the
+programs speak TLS to the app; who may not connect is turned away before the handshake, and a
+client counts only once it has succeeded.
 
 With tcp_decode "http" the trace says what a request and its answer are (http_view.py), and
 an answer that does not come or says 5xx starts a capture.
@@ -17,11 +19,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import socket
+import ssl
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, replace
-from typing import Any
+from typing import Any, cast
 
 from . import certs
 from .clients import plain_host
@@ -29,6 +33,8 @@ from .http_view import Exchange
 from .modbus import keepalive
 from .model import Connection, peer_allowed
 from .trace import Chunk
+
+_LOGGER = logging.getLogger(__name__)
 
 EventSink = Callable[..., None]  # (level, kind, **params)
 TraceSink = Callable[[Chunk], None]
@@ -43,6 +49,7 @@ CONNECTIONS_PER_HOST = 32
 # s without bytes after which a connection ends once one side has sent all it had: a client
 # that closed looks the same as one that only ended its direction, and a device may stay silent
 HALF_CLOSED_IDLE = 60.0
+REJECT_REPORT_EVERY = 60.0  # s between two events about one host's failed TLS handshakes
 BLOCK = 16384
 MARK = "tcp "  # before the client in a trace line (traceview.is_tcp)
 
@@ -143,6 +150,13 @@ class TcpProxy:
         self.port = c.port  # the port listened on (tests: the one the system picked for 0)
         self._server: asyncio.Server | None = None
         self._open = 0
+        self.lan_ip: str | None = None  # for the app's certificate, set by the controller
+        self._context: ssl.SSLContext | None = None  # for the programs (tls_app)
+        self._stamp: tuple[int | None, ...] = ()  # of the files _context was made from
+        self._failed_stamp: tuple[int | None, ...] | None = None  # of files that are unusable
+        # connections in their TLS handshake, not yet a client's
+        self._greeting: dict[asyncio.Task[Any], tuple[str, asyncio.StreamWriter]] = {}
+        self._rejected: dict[str, float] = {}  # host: when its failed handshake was last said
         self.pins = certs.Pins()
         # the connections that have certificates to lose, should the pins file be damaged
         self.pin_peers: Callable[[], Iterable[str]] = lambda: ()
@@ -159,8 +173,10 @@ class TcpProxy:
         try:
             while self._server is None:
                 try:
+                    if self.c.tls_app:  # without a certificate the port stays closed
+                        await self._server_context()
                     await self._start_server()
-                except OSError as err:
+                except (OSError, certs.CertError) as err:
                     self.listen_error = str(err)
                     if not failed:
                         failed = True
@@ -174,6 +190,8 @@ class TcpProxy:
             if self._server is not None:
                 self._server.close()
                 tasks = [t for client in self.clients.values() for t in client.tasks]
+                tasks += list(self._greeting)
+                self._end_greetings()
                 for client in self.clients.values():
                     self._end(client, abort=True)
                 if tasks:
@@ -189,6 +207,25 @@ class TcpProxy:
         sockets = sorted(self._server.sockets, key=lambda s: s.family != socket.AF_INET)
         self.port = int(sockets[0].getsockname()[1])
         self.listening, self.listen_error = True, ""
+
+    async def _server_context(self) -> ssl.SSLContext:
+        """For the programs, made anew when its files have changed. Unusable new files leave
+        the one in use: never plain text, and a renewal halfway does not stop anyone."""
+        stamp = certs.server_stamp(self.c)
+        if self._context is not None and stamp == self._stamp:
+            return self._context
+        try:
+            context = await asyncio.to_thread(certs.server_context, self.c, self.lan_ip)
+        except certs.CertError as err:
+            if self._context is None:
+                raise
+            if stamp != self._failed_stamp:
+                self._failed_stamp = stamp
+                self.stats.last_error, self.stats.last_error_at = str(err), time.time()
+                _LOGGER.warning("%s: %s; the certificate in use stays", self.c.name, err)
+            return self._context
+        self._context, self._stamp, self._failed_stamp = context, stamp, None
+        return context
 
     # clients
 
@@ -222,6 +259,52 @@ class TcpProxy:
             return None
         return host
 
+    async def _greet(self, host: str, writer: asyncio.StreamWriter) -> bool:
+        """The TLS handshake with a program. False: it is not let in."""
+        # at once, before the first await: what is read now would be lost to the handshake
+        raw = cast(asyncio.Transport, writer.transport)
+        raw.pause_reading()
+        client = self.clients.get(host)
+        held = len(client.writers) if client else 0
+        held += sum(other == host for other, _ in self._greeting.values())
+        if held >= CONNECTIONS_PER_HOST:
+            self.stats.refused += 1
+            return False
+        task = asyncio.current_task()
+        assert task is not None
+        self._greeting[task] = (host, writer)
+        done = False
+        try:
+            context = await self._server_context()
+            await asyncio.wait_for(
+                writer.start_tls(context, ssl_shutdown_timeout=CLOSE_TIMEOUT), CONNECT_TIMEOUT
+            )
+            done = True
+        except (OSError, TimeoutError):  # ssl.SSLError is an OSError
+            self._reject(host)
+        except asyncio.CancelledError:  # by _end_greetings
+            pass
+        finally:
+            del self._greeting[task]
+            if not done:
+                raw.abort()
+        return done
+
+    def _reject(self, host: str) -> None:
+        now = asyncio.get_running_loop().time()
+        self._rejected = {
+            h: at for h, at in self._rejected.items() if now - at < REJECT_REPORT_EVERY
+        }
+        if host not in self._rejected:
+            self._rejected[host] = now
+            self.on_event("warning", "tls_client_rejected", address=host)
+
+    def _end_greetings(self, wanted: Callable[[str], bool] = lambda _host: True) -> None:
+        for task, (host, writer) in list(self._greeting.items()):
+            if wanted(host):
+                writer.transport.abort()
+                task.cancel()
+
     def _client_for(self, host: str) -> _Host | None:
         client = self.clients.get(host)
         if client is not None:
@@ -239,6 +322,8 @@ class TcpProxy:
 
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         host = self._allowed(writer)
+        if host is not None and self.c.tls_app and not await self._greet(host, writer):
+            host = None
         client = None if host is None else self._client_for(host)
         if client is None:
             writer.close()
@@ -454,6 +539,9 @@ class TcpProxy:
                     self._fault(link, "tcp_error", f"the device broke the connection: {err}")
                 return False
             if not data:
+                # TLS cannot end one direction: a program is told the device is done by closing
+                if not to_device and not writer.can_write_eof():
+                    return False
                 with contextlib.suppress(OSError):
                     if writer.can_write_eof():
                         writer.write_eof()
@@ -549,9 +637,11 @@ class TcpProxy:
         return len(writers)
 
     def disconnect_clients(self, keep: str | None = None) -> int:
+        self._end_greetings(lambda host: host != keep)
         return sum(self._end(c) for c in list(self.clients.values()) if c.address != keep)
 
     def disconnect_host(self, host: str) -> int:
+        self._end_greetings(lambda other: other == host)
         client = self.clients.get(host)
         return 0 if client is None else self._end(client)
 
