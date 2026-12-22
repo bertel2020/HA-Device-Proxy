@@ -731,6 +731,12 @@ feeds Home Assistant itself.
 
 Both are also buttons in Home Assistant (see below).
 
+**The whole app**: with **Watchdog** switched on on the app's page in Home Assistant, the app is
+restarted when it stays unhealthy: ser2net no longer answers, the app hangs, an EnOcean gateway
+does not take clients on its port, or a Modbus, 1-Wire or network port that was listening has
+stopped. A port another program holds from the start does not count, since a restart would not
+free it; the connection says that it cannot be opened.
+
 ## Status, traces and line errors
 
 - **Status**: device present (and which adapter it is), clients with address, time and bytes,

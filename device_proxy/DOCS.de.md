@@ -775,6 +775,13 @@ Schalter, an dem nichts anderes hängt, und niemals den, der Home Assistant selb
 
 Beides gibt es auch als Buttons in Home Assistant (siehe unten).
 
+**Die ganze App**: Ist auf der Seite der App in Home Assistant der **Watchdog** eingeschaltet,
+wird die App neu gestartet, wenn sie nicht gesund bleibt: ser2net antwortet nicht mehr, die App
+hängt, ein EnOcean-Gateway nimmt auf seinem Port keine Clients an, oder ein Modbus-, 1-Wire- oder
+Netzwerk-Port, der schon gelauscht hat, ist ausgefallen. Ein Port, den ein anderes Programm von
+Anfang an belegt, zählt nicht, denn ein Neustart gäbe ihn nicht frei; die Verbindung meldet, dass
+er nicht geöffnet werden kann.
+
 ## Status, Mitschnitt und Leitungsfehler
 
 - **Status**: Gerät vorhanden (und welcher Adapter es ist), Clients mit Adresse, Zeit und Bytes,

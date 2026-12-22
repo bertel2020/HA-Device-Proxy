@@ -2,7 +2,8 @@
 
 Was sich nur auf Home Assistant OS mit echten Geräten prüfen lässt. Alles andere prüfen
 `pytest`, `tests/integration/check_ser2net.py` (ser2net im Image, in der CI) und die
-Dauerläufe `tools/soak_test.py` (Modbus) und `tools/soak_enocean.py` (EnOcean mit Ersatz).
+Dauerläufe `tools/soak_test.py` (Modbus), `tools/soak_enocean.py` (EnOcean mit Ersatz) und
+`tools/soak_onewire.py` (1-Wire); die Oberfläche öffnet `tools/smoke.mjs` Seite für Seite.
 Die Spalte **Automatisch** sagt, was davon schon ohne Hardware abgedeckt ist; geprüft wird
 hier, was dort nicht nachgestellt werden kann: echte Treiber, USB, der Supervisor, Ingress
 und die Geräte selbst.
@@ -96,3 +97,4 @@ Unerwartetes steht.
 | A10 | Volle Platte | (nur wenn gefahrlos möglich) `/config` fast voll | Speichern sagt „nicht gespeichert“, Verbindungen laufen weiter, Mitschnitt pausiert mit Hinweis | pytest | |
 | A11 | Handy | Panel in der HA-App auf dem Handy | Alle Seiten bedienbar, nichts läuft seitlich über | Browser 375 px | |
 | A12 | Screenreader | VoiceOver oder TalkBack über Verbindungen, Bearbeiten, Einstellungen | Felder und Auswahlgruppen werden sinnvoll vorgelesen, Pfeiltasten wechseln die Auswahl | | |
+| A13 | Watchdog | Watchdog auf der Seite der App einschalten; einen Modbus-Port vorher durch ein anderes Programm belegen und die App starten | App läuft und wird nicht neu gestartet; die Verbindung meldet den belegten Port; Zustand des Containers „healthy“ | `tests/test_health.py` | |
