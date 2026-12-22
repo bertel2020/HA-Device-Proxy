@@ -493,6 +493,55 @@ async def test_a_pins_file_deleted_while_running_does_not_pin_anew(
         assert device.got == b"" and "tls_cert_changed" in seen.kinds()
 
 
+async def test_a_pins_file_deleted_before_a_change_is_not_forgotten_by_a_restart(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], pins_file: Path
+) -> None:
+    device = Device(contexts[0])
+    await device.start()
+    c = to(device.port)
+    async with running(c, c.id) as (proxy, _):
+        assert await ask(proxy.port) == ANSWER
+        old = tls(proxy)["pinned"]["fingerprint"]
+        pins_file.unlink()
+        await change_certificate(device, contexts[1])
+        assert await ask(proxy.port) == b""
+        kept = certs.Pins().get(c.id, c.upstream)
+        assert kept is not None and kept.fingerprint == old
+    async with running(c, c.id) as (proxy, seen):
+        assert await ask(proxy.port) == b""
+        await asyncio.sleep(0.1)
+        assert device.got == b"" and "tls_cert_changed" in seen.kinds()
+    device.close()
+
+
+async def test_a_reset_whose_certificate_cannot_be_kept_still_asks_after_a_restart(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+    pins_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pins_file.write_text("{ not json", encoding="utf-8")
+
+    def full(*_args: object) -> None:
+        raise certs.CertError("cannot write: disk full")
+
+    device = Device(contexts[0])
+    await device.start()
+    c = to(device.port)
+    async with running(c, c.id) as (proxy, _):
+        assert await ask(proxy.port) == b""
+        with monkeypatch.context() as patched:
+            patched.setattr(certs.Pins, "set", full)
+            assert proxy.accept_cert(tls(proxy)["offered"]["fingerprint"]) is False
+        assert certs.Pins().lost(c.id)
+    async with running(c, c.id) as (proxy, _):
+        assert await ask(proxy.port) == b""
+        await asyncio.sleep(0.1)
+        assert device.got == b"" and "accepted again" in proxy.stats.last_error
+        assert proxy.accept_cert(tls(proxy)["offered"]["fingerprint"]) is True
+        assert await ask(proxy.port) == ANSWER
+    device.close()
+
+
 async def test_a_pins_file_that_cannot_be_read_is_not_touched(
     contexts: tuple[ssl.SSLContext, ssl.SSLContext],
     pins_file: Path,
@@ -606,7 +655,7 @@ async def test_a_changed_certificate_reaches_home_assistant() -> None:
     assert "tls_cert_changed" in ha_mqtt.EVENT_TYPES["tcp"]
 
 
-async def test_the_controller_names_the_connections_that_pin(tmp_path: Path) -> None:
+async def test_the_controller_names_the_connections_that_may_have_a_pin(tmp_path: Path) -> None:
     db = Database(tmp_path / "h.db")
     controller = Controller(
         Store(db, tmp_path / "c.json"),
@@ -622,7 +671,9 @@ async def test_the_controller_names_the_connections_that_pin(tmp_path: Path) -> 
     try:
         await controller._reconcile_proxies()
         proxy = controller.proxies["0000000a"]
-        assert isinstance(proxy, TcpProxy) and list(proxy.pin_peers()) == ["0000000a"]
+        assert isinstance(proxy, TcpProxy)
+        # HTTPS switched off now may be on again later, and must not pin anew unasked
+        assert list(proxy.pin_peers()) == ["0000000a", "0000000b"]
     finally:
         controller.config = AppConfig()
         await controller._reconcile_proxies()

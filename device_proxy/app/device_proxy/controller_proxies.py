@@ -112,8 +112,9 @@ class ProxiesPart(ControllerState):
                 await proxy.refresh_certificate()
 
     def _pinning(self) -> list[str]:
-        """The connections that may have a remembered certificate (certs.Pins)."""
-        return [c.id for c in self.config.connections if c.kind == "tcp" and c.tls_device]
+        """The connections that may have a remembered certificate (certs.Pins), also from
+        before HTTPS to their device was switched off."""
+        return [c.id for c in self.config.connections if c.kind == "tcp"]
 
     def _serves(self, c: Connection, config: AppConfig | None = None) -> str:
         """The name of the gateway this EnOcean connection is the fallback of, or ""."""

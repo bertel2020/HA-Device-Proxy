@@ -491,8 +491,8 @@ class TcpProxy:
                             "the remembered certificate was lost and has to be accepted again"
                         )
                     pinned = cert
-                if pinned.fingerprint == cert.fingerprint:
-                    self.pins.set(self.c.id, self.c.upstream, pinned)
+                # also when this is another one: a restart must not take it for the first
+                self.pins.set(self.c.id, self.c.upstream, pinned)
         except certs.CertError:
             self._offered = cert  # accept_cert is the way out
             raise
@@ -520,8 +520,9 @@ class TcpProxy:
             try:
                 self.pins.set(self.c.id, self.c.upstream, cert)
             except certs.CertError:
-                # only a damaged file is replaced, and only here
-                self.pins.reset(i for i in self.pin_peers() if i != self.c.id)
+                # only a damaged file is replaced, and only here; this connection is noted as
+                # lost too, should its certificate not get into the new file
+                self.pins.reset(self.pin_peers())
                 self.pins.set(self.c.id, self.c.upstream, cert)
         except certs.CertError as err:
             self.stats.last_error, self.stats.last_error_at = str(err), time.time()
