@@ -62,4 +62,5 @@ test("actions open a place, those of a connection need a query that fits it", ()
   assert.deepEqual(general.map((e) => [e.href, e.act]), [["#/edit/new", undefined], [undefined, "import"]]);
   assert.deepEqual(find("haus", "actions").map((e) => e.href), ["#/connection/a/live", "#/connection/a/settings"]);
   assert.deepEqual(find("haus pallive", "actions").map((e) => e.href), ["#/connection/a/live"]);
+  assert.deepEqual(find("pallive", "actions"), []);
 });

@@ -2,8 +2,8 @@
 
 const GROUPS = ["connections", "devices", "pages", "actions"];
 
-const entry = (group, title, sub, icon, more, ...words) =>
-  ({ group, title, sub, icon, ...more, hay: [title, ...words].filter(Boolean).join(" ").toLowerCase() });
+const text = (words) => words.filter(Boolean).join(" ").toLowerCase();
+const entry = (group, title, sub, icon, more, ...words) => ({ group, title, sub, icon, ...more, hay: text([title, ...words]) });
 
 /** The devices behind a connection, each with the tab that lists it. */
 function devicesOf(c, senders, names, t) {
@@ -25,7 +25,7 @@ export function paletteEntries({ connections, senders, names, pages, t }) {
     out.push(entry("connections", c.name, `${t(`kindName_${c.kind}`)} · ${c.port}`, c.kind, { href: base }, ...words));
     out.push(...devicesOf(c, senders, names, t));
     for (const [tab, key, icon] of [["live", "palLive", "pulse"], ["settings", "palSettings", "gear"]])
-      out.push(entry("actions", t(key), c.name, icon, { href: `${base}/${tab}`, onQuery: true }, ...words));
+      out.push(entry("actions", t(key), c.name, icon, { href: `${base}/${tab}`, onQuery: text(words) }, ...words));
   }
   for (const p of pages) out.push(entry("pages", p.title, "", "file", { href: p.href }));
   out.push(entry("actions", t("addConnection"), "", "plus", { href: "#/edit/new" }));
@@ -33,11 +33,14 @@ export function paletteEntries({ connections, senders, names, pages, t }) {
   return out;
 }
 
-/** Every word of the query has to occur, as it is written; without one only pages and general actions. */
+/**
+ * Every word of the query has to occur, as it is written; without one only pages and general actions.
+ * An action of a connection (onQuery: that connection's words) also needs one word that fits the connection.
+ */
 export function searchPalette(query, entries, limit = 6) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = entries.filter((e) => (words.length
-    ? words.every((w) => e.hay.includes(w))
+    ? words.every((w) => e.hay.includes(w)) && (!e.onQuery || words.some((w) => e.onQuery.includes(w)))
     : !e.onQuery && (e.group === "pages" || e.group === "actions")));
   return GROUPS.map((group) => ({ group, items: hits.filter((e) => e.group === group).slice(0, limit) }))
     .filter((g) => g.items.length);
