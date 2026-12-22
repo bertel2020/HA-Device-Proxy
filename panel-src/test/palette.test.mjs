@@ -66,7 +66,7 @@ test("connections are found by kind, port, path, host and address", () => {
 test("a 1-Wire device is found by its chip and shows its connection", () => {
   const [device] = find("ds18b20", "devices");
   assert.equal(device.title, "Heizraum Keller");
-  assert.equal(device.sub, "Haus");
+  assert.equal(device.sub, "Haus · 28.A1B2C3D4E5F6");
 });
 test("actions open a place, those of a connection need a query that fits it", () => {
   const general = searchPalette("", entries).find((g) => g.group === "actions").items;
@@ -74,4 +74,12 @@ test("actions open a place, those of a connection need a query that fits it", ()
   assert.deepEqual(find("haus", "actions").map((e) => e.href), ["#/connection/a/live", "#/connection/a/settings"]);
   assert.deepEqual(find("haus pallive", "actions").map((e) => e.href), ["#/connection/a/live"]);
   assert.deepEqual(find("pallive", "actions"), []);
+});
+test("a named device shows its ID on the second line", () => {
+  assert.equal(find("heizraum", "devices")[0].sub, "Haus · 28.A1B2C3D4E5F6");
+  assert.equal(find("05-12", "devices")[0].sub, "OG");
+  const named = paletteEntries({ connections, senders: { b: [{ id: "05-12-34-AB", name: "Taster" }] }, names: { onewire: {} }, pages: [], t });
+  assert.equal(searchPalette("05-12", named)[0].items[0].sub, "OG · 05-12-34-AB");
+  assert.equal(searchPalette("28.a1", named)[0].items[0].sub, "Haus");
+  assert.equal(find("mbunit", "devices")[0].sub, "Zähler Keller");
 });

@@ -50,7 +50,7 @@ export class PanelSearch extends LitElement {
       .box { max-width: none; max-height: 85vh; max-height: 85dvh; border-width: 0 0 1px; border-radius: 0 0 var(--radius) var(--radius); }
       .field { padding-right: 8px; }
       .field kbd, .keys { display: none; }
-      .shut { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+      .shut { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; padding: 0; }
     }
   `];
 

@@ -30,6 +30,7 @@ export class DeviceProxyApp extends LitElement {
     .bar { max-width: var(--page-max); margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
     .menubtn { margin-left: -8px; color: var(--text); }
     .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 0; min-height: 60px; min-width: 0; flex: 1 1 0; }
+    .ident { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
     /* the title gives way first: its chips wrap under the name, so the tabs stay on the row */
     .brand .name { flex: none; }
     /* one line under the name: what runs, and the version; ser2net's version in the tooltip. The problems count stands at the tab. */
@@ -73,6 +74,11 @@ export class DeviceProxyApp extends LitElement {
       .bar, main, .offline { padding-left: 16px; padding-right: 16px; }
       /* the chips wrap under the name */
       .bar { flex-wrap: nowrap; gap: 0 8px; }
+      /* the buttons at the right take their room: the name gives way and the status line is cut short */
+      .brand .name { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+      .brand b, .status .what { overflow: hidden; text-overflow: ellipsis; }
+      .status .dot, .status .ver { flex: none; }
+      .status .what { min-width: 0; }
       main { padding-bottom: calc(var(--nav-b) + 32px); }
       nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; gap: 2px; padding: 4px 4px max(4px, env(safe-area-inset-bottom, 0px)); overflow: visible;
         order: 0; background: var(--surface); border-top: 1px solid var(--line); }
@@ -83,6 +89,14 @@ export class DeviceProxyApp extends LitElement {
       nav a svg { width: 22px; height: 22px; opacity: 1; }
       nav .count { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; box-shadow: 0 0 0 2px var(--surface); }
       .toast { bottom: calc(var(--nav-b) + 16px); }
+    }
+    /* very narrow: the version stays in the tooltip */
+    @media (max-width: 420px) {
+      .status .ver { display: none; }
+      /* less air, so that the app's name stays whole beside the menu button */
+      .bar { padding: 0 12px; gap: 0 4px; }
+      .ident { gap: 8px; }
+      .header-end { gap: 0; }
     }
   `];
 
@@ -311,9 +325,9 @@ export class DeviceProxyApp extends LitElement {
     const problems = s ? s.connections.filter((c) => connectionState(c, running)[1] === "bad").length : 0;
     return html`
       <header><div class="bar">
-        <div class="brand">${this.haMenu ? html`<button class="iconbtn menubtn" aria-label=${t("haMenu")} title=${t("haMenu")} @click=${this._haMenuToggle}>${icon("menu", 22)}</button>` : ""}${logo()}<div class="name"><b>${t("appTitle")}</b>
+        <div class="brand"><div class="ident">${this.haMenu ? html`<button class="iconbtn menubtn" aria-label=${t("haMenu")} title=${t("haMenu")} @click=${this._haMenuToggle}>${icon("menu", 22)}</button>` : ""}${logo()}<div class="name"><b>${t("appTitle")}</b>
           ${s ? html`<span class="status ${serial && !running ? "bad" : "ok"}" title=${`App ${s.version}${serial ? ` · ser2net ${s.ser2net_version || "?"}` : ""}`}><span
-            class="dot"></span>${t(serial && !running ? "notRunning" : "appRunning")}<span class="ver">· App ${s.version}</span></span>` : html`<span style="margin-top:5px">${sk("130px", 9)}</span>`}</div>
+            class="dot"></span><span class="what">${t(serial && !running ? "notRunning" : "appRunning")}</span><span class="ver">· App ${s.version}</span></span>` : html`<span style="margin-top:5px">${sk("130px", 9)}</span>`}</div></div>
           ${s && s.capture ? html`<a class="chip info" href="#/connection/${s.capture.connection}/tools" style="text-decoration:none"><span class="dot"></span>${t("captureChip", { n: s.capture.name })}</a>` : ""}
         </div>
 

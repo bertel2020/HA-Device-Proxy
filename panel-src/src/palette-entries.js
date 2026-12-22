@@ -10,12 +10,13 @@ export const keyOf = (e) => `${e.group} ${e.href || e.act}`;
 
 /** The devices behind a connection, each with the tab that lists it. */
 function devicesOf(c, senders, names, t) {
-  const device = (tab, id, title, ...words) =>
-    entry("devices", title, c.name, c.kind, { href: `#/connection/${c.id}/${tab}/${id}` }, id, ...words);
+  // a name hides the ID: it goes on the second line, so that a hit by ID shows why and equal names differ
+  const device = (tab, id, title, sub = title === id ? c.name : `${c.name} · ${id}`, ...words) =>
+    entry("devices", title, sub, c.kind, { href: `#/connection/${c.id}/${tab}/${id}` }, id, ...words);
   if (c.kind === "onewire") return (c.onewire?.devices || []).map((d) =>
-    device("devices", d.id, names.onewire[d.id] || d.id, d.chip || d.type || d.family));
+    device("devices", d.id, names.onewire[d.id] || d.id, undefined, d.chip || d.type || d.family));
   if (c.kind === "enocean") return (senders[c.id] || []).map((s) => device("senders", s.id, s.name || s.id));
-  if (c.kind === "modbus") return (c.modbus?.units || []).map((u) => device("registers", u.unit, `${t("mbUnit")} ${u.unit}`));
+  if (c.kind === "modbus") return (c.modbus?.units || []).map((u) => device("registers", u.unit, `${t("mbUnit")} ${u.unit}`, c.name));
   return [];
 }
 
