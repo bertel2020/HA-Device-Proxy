@@ -14,6 +14,7 @@
 
 ### Geändert
 
+- **Hilfe und Info:** Als Karten mit Anleitung, „Was ist neu“, Melden und Diagnose-Paket; neu dabei eine Karte zum Unterstützen.
 - **Kopfzeile:** „Einstellungen“ ist am Rechner und Tablet ein Zahnrad ohne Text; am Handy bleibt die Beschriftung.
 
 ## 1.20.0 - 2026-12-22

@@ -11,6 +11,12 @@ export const logo = (size = 36) => html`<svg width=${size} height=${size} viewBo
 
 const ICONS = {
   plus: "M12 5v14M5 12h14",
+  book: "M12 6v15M12 6C10 4.5 7 4 3 4v15c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2z",
+  bug: "M9 9V7a3 3 0 0 1 6 0v2M7 10h10v4a5 5 0 0 1-10 0zM12 12v7M3 13h4M17 13h4M4 20l4-3M20 20l-4-3M4 7l4 4M20 7l-4 4",
+  star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z",
+  coffee: "M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1a3 3 0 0 1 0 6h-1M8 3v3M12 3v3",
+  heart: "M12 20s-8-4.9-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6.1-8 11-8 11z",
+  card: "M3 6h18v12H3zM3 10h18M7 15h3",
   menu: "M4 6h16M4 12h16M4 18h16",
   chevron: "M6 9l6 6 6-6",
   check: "M5 12l5 5L20 7",

@@ -14,6 +14,7 @@
 
 ### Changed
 
+- **Help and info:** Shown as cards with documentation, “What’s new”, reporting and diagnostics; new, a card for supporting the project.
 - **Header:** “Settings” is a gear without words on desktop and tablet; the phone bar keeps the label.
 
 ## 1.20.0 - 2026-12-22
