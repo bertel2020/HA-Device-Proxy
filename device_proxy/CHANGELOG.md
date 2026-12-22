@@ -10,6 +10,12 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
+## Unreleased
+
+### Changed
+
+- **Header:** “Settings” is a gear without words on desktop and tablet; the phone bar keeps the label.
+
 ## 1.20.0 - 2026-12-22
 
 ### Breaking / before updating

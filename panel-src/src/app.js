@@ -1,6 +1,6 @@
 // The page frame: header with the sections, the router (#/…), and the app state every page reads.
 // The state is polled every 2 s while the page is visible; events since the last seen one come with it.
-import { LitElement, css, html } from "lit";
+import { LitElement, css, html, nothing } from "lit";
 import { api } from "./api.js";
 import { lang, setClientNames, setLang, t } from "./i18n.js";
 import { base, tokens } from "./styles.js";
@@ -60,6 +60,13 @@ export class DeviceProxyApp extends LitElement {
     @media (max-width: 960px) { nav { order: 3; flex: 1 1 100%; } nav a { min-height: 44px; } }
     /* just above the phone layout the four tabs only fit without their icons */
     @media (min-width: 601px) and (max-width: 720px) { nav a { padding: 0 10px; } nav a svg { display: none; } }
+    /* the settings are a gear without words, set apart from the sections; the phone bar keeps the name */
+    @media (min-width: 601px) {
+      nav a.gear { position: relative; margin-left: 9px; }
+      nav a.gear::before { content: ""; position: absolute; left: -7px; top: calc(50% - 12px); width: 1px; height: 24px; background: var(--line); }
+      nav a.gear svg { display: block; width: 22px; height: 22px; }
+      nav a.gear span.nl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    }
     @media (max-width: 600px) {
       :host { --nav-b: calc(60px + env(safe-area-inset-bottom, 0px)); }
       /* a backdrop-filter would hold the fixed bar inside the header */
@@ -275,7 +282,7 @@ export class DeviceProxyApp extends LitElement {
     const s = this.state;
     const page = this.route.page;
     const section = ["connection", "edit"].includes(page) ? "connections" : page;
-    const tab = (key, label, symbol, count = 0) => html`<a href="#/${key}" aria-current=${section === key ? "page" : "false"}>${icon(symbol, 16)}<span
+    const tab = (key, label, symbol, count = 0) => html`<a href="#/${key}" class=${key === "settings" ? "gear" : ""} title=${key === "settings" ? t(label) : nothing} aria-current=${section === key ? "page" : "false"}>${icon(symbol, 16)}<span
       class="nl">${t(label)}</span>${count ? html`<span class="count" aria-label=${t("problems", { n: count })}>${count}</span>` : ""}</a>`;
     const running = s && s.ser2net_running;
     // the line says "Running"; only a stopped ser2net that serial connections need (or the own
@@ -291,7 +298,7 @@ export class DeviceProxyApp extends LitElement {
         </div>
 
         <nav aria-label=${t("navMain")}>
-          ${tab("connections", "navConnections", "plug", problems)}${tab("events", "navEvents", "list")}${tab("trace", "navTrace", "pulse")}${tab("settings", "navSettings", "sliders")}
+          ${tab("connections", "navConnections", "plug", problems)}${tab("events", "navEvents", "list")}${tab("trace", "navTrace", "pulse")}${tab("settings", "navSettings", "gear")}
         </nav>
       </div></header>
       ${this.offline ? html`<div class="offline"><div class="note warn" role="status">${t("connectionLost")}</div></div>` : ""}

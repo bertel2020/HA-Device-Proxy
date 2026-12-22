@@ -10,6 +10,12 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Geändert
+
+- **Kopfzeile:** „Einstellungen“ ist am Rechner und Tablet ein Zahnrad ohne Text; am Handy bleibt die Beschriftung.
+
 ## 1.20.0 - 2026-12-22
 
 ### Achtung beim Update
