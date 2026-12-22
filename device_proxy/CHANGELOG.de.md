@@ -21,10 +21,15 @@
   - Neue Ereignisse „Zertifikat hat sich geändert“ und „TLS-Handshake fehlgeschlagen“, auch als Auslöser in Home Assistant.
   - Die App darf jetzt den Ordner `/ssl` von Home Assistant lesen (nur lesend), auch die privaten Schlüssel darin.
   - Grenze: Bei HTTPS zu den Programmen verliert ein Programm, das nur seine Senderichtung schließt, die Antwort.
+- **Suche:**
+  - Die Lupe oben oder ⌘K / Strg K findet Verbindungen, die Geräte dahinter (1-Wire, EnOcean-Sender, Modbus-Unit-IDs), Seiten und Aktionen und springt direkt hin; die Zeile eines Geräts wird markiert.
+  - EnOcean-Sender und Modbus-Unit-IDs werden gefunden, sobald sie seit dem Start der App gehört bzw. angesprochen wurden. Die Suche öffnet nur, sie startet nichts.
 
 ### Geändert
 
-- **Kopfzeile:** „Einstellungen“ ist am Rechner und Tablet ein Zahnrad ohne Text; am Handy bleibt die Beschriftung.
+- **Kopfzeile:**
+  - Suche und Einstellungen sind zwei runde Symbol-Schaltflächen oben rechts: Lupe, dann Zahnrad, ohne Text, auch am Handy.
+  - Die Leiste unten am Handy enthält Verbindungen, Ereignisse und Aufzeichnungen.
 
 ## 1.20.0 - 2026-12-22
 

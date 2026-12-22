@@ -2,6 +2,7 @@ import { DeviceProxyApp, DeviceProxyConfirm } from "./app.js";
 import { EnOceanGateways, EnOceanSenders, EnOceanTools } from "./enocean.js";
 import { OneWireDevices } from "./onewire.js";
 import { RecordPanel } from "./record.js";
+import { PanelSearch } from "./palette.js";
 import { ConnectionsPage } from "./pages/connections.js";
 import { DetailPage } from "./pages/detail.js";
 import { EditPage } from "./pages/edit.js";
@@ -24,6 +25,7 @@ const elements = {
   "dp-ow-devices": OneWireDevices,
   "dp-record": RecordPanel,
   "dp-import": ImportDialog,
+  "dp-palette": PanelSearch,
   "dp-settings": SettingsPage,
   "dp-trace": TracePage,
   "dp-tracefile": TraceFilePage,

@@ -39,6 +39,8 @@ jobs:
         working-directory: panel-src
       - run: node build.mjs --check
         working-directory: panel-src
+      - run: npm test
+        working-directory: panel-src
 
   smoke:
     name: Web interface smoke test

@@ -51,6 +51,39 @@ laufenden ha-modbusproxy); speichern geht trotzdem, die Verbindung startet, soba
 ist.
 
 
+## Suche
+
+Die Lupe oben oder ⌘K (unter Windows und Linux Strg K) öffnet die Suche auf jeder Seite. Die
+Tasten greifen, wenn der Fokus in der App liegt: Hat ihn Home Assistant, vorher in die Seite
+klicken. Über einem anderen Dialog öffnet sie nicht. ↑ und ↓ wählen einen Treffer, Enter öffnet
+ihn, Tab wechselt zur nächsten Gruppe (Umschalt+Tab zur vorigen), Esc schließt. Am Handy füllt die
+Suche die Breite, ein Treffer wird angetippt.
+
+| Gruppe | Treffer über | Ziel |
+|---|---|---|
+| **Verbindungen** | Name, Art, Port, Gerätepfad oder Adresse | Übersicht der Verbindung |
+| **Geräte**: 1-Wire | Name, ID, Chip | Reiter **Geräte** der Verbindung |
+| **Geräte**: EnOcean | Name, ID | Reiter **Sender** |
+| **Geräte**: Modbus | Unit-ID | Reiter **Register** |
+| **Seiten** | Titel einer Hauptseite oder eines Abschnitts der Einstellungen | die Seite |
+| **Aktionen** | **Verbindung hinzufügen**, **Verbindungen importieren**; je Verbindung **Live ansehen** und **Einstellungen öffnen** | die Stelle, an der du es tust |
+
+Groß- und Kleinschreibung ist egal; von mehreren Wörtern müssen alle vorkommen. Jede Gruppe zeigt
+höchstens sechs Treffer; fehlt einer, mehr tippen. Ohne Eingabe stehen nur Seiten und die beiden
+allgemeinen Aktionen da; die Aktionen einer Verbindung erscheinen erst, wenn die Wörter zu ihr
+passen. Nach dem Öffnen eines Geräts wird seine Zeile ins Bild geholt und kurz markiert. Die Suche
+startet und ändert selbst nichts, sie bringt dich nur hin.
+
+Was sie nicht findet:
+
+- **EnOcean:** nur Sender, die seit dem Start der App gehört wurden. Ein benannter, seither aber
+  stiller Sender fehlt, weil er zu keiner Verbindung gehört.
+- **Modbus**-Geräte haben keine Namen; es erscheinen die Unit-IDs, die seit dem Start der App
+  angesprochen wurden.
+- **Z-Wave und Zigbee:** keine Geräte, die App reicht die Daten nur durch.
+- Lässt sich die Liste der EnOcean-Sender nicht abrufen, zeigt die Suche alles andere, ohne
+  Meldung.
+
 ## Verbindungen
 
 **Braucht Aufmerksamkeit** steht oben, sobald etwas nicht stimmt, je Zeile mit dem nächsten

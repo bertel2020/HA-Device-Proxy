@@ -7,7 +7,7 @@ import { clientsTable as owClients, oneWireCard, writesCard as owWrites } from "
 import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, rows as decodeRows, sensorYaml, swapsFor, timingTips, width } from "../modbus.js";
 import { clientName, eventText, has, lang, t, tn } from "../i18n.js";
 import { modeLabel } from "../record.js";
-import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber } from "../ui.js";
+import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber } from "../ui.js";
 import { certificatesCard, offered } from "../tls.js";
 
 const LIVE_MS = 1000;
@@ -109,6 +109,8 @@ export class DetailPage extends Page {
     this.tab = "";
     this._visited = new Set();  // the tabs shown so far: built once, then only hidden, so what was typed stays
     this.addEventListener("dp-jump", (e) => this._jump(e.detail));
+    // the device of the address has been shown: without it there, the same jump works again
+    this.addEventListener("dp-found", () => this._go(this.tab));
   }
 
   /** Another tab: its address replaces this one, so "back" leaves the connection and a reload stays. */
@@ -147,6 +149,11 @@ export class DetailPage extends Page {
   }
 
   updated(changed) {
+    // the units are rows of this page; the other devices are shown by their own lists (.find)
+    if (this.tab === "registers" && this.sub && ["sub", "tab", "connectionId"].some((k) => changed.has(k))) {
+      flashRow(this.renderRoot, this.sub);
+      this._go(this.tab);
+    }
     if (!changed.has("tab") && !changed.has("connectionId")) return;
     if (this.tab === "live") this._poll();
     // a phone's tab row scrolls: the chosen one stays in view
@@ -860,7 +867,7 @@ export class DetailPage extends Page {
       <div class="row"><h2 id="t-units">${t("mbUnits")}</h2><span class="hint">${t("mbUnitsSub")}</span></div>
       <div class="scroll"><table class="cards"><thead><tr><th>${t("mbUnit")}</th><th style="text-align:right">${t("mbRequests")}</th>
         <th style="text-align:right" title=${t("mbTipExceptions")}>${t("mbExceptions")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right">${t("mbTimeShort")}</th><th>${t("mbLastAnswer")}</th></tr></thead>
-        <tbody>${m.units.map((u) => html`<tr><td class="mono"><span class="cardlbl">${t("mbUnit")} </span>${u.unit}</td><td data-l=${t("mbRequests")} style="text-align:right">${u.requests}</td>
+        <tbody>${m.units.map((u) => html`<tr data-find=${u.unit}><td class="mono"><span class="cardlbl">${t("mbUnit")} </span>${u.unit}</td><td data-l=${t("mbRequests")} style="text-align:right">${u.requests}</td>
           <td data-l=${t("mbExceptions")} style="text-align:right">${u.exceptions}</td><td data-l=${t("mbFailed")} style="text-align:right;${u.failed > (u.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${u.failed}</td>
           <td data-l=${t("mbTimeShort")} style="text-align:right">${u.answered ? `${u.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbLastAnswer")}>${u.last_answer ? fmtAgo(u.last_answer) : t("never")}</td></tr>`)}</tbody></table></div>
     </section>`;
@@ -1004,9 +1011,9 @@ export class DetailPage extends Page {
         () => html`${this._recStrip(c)}<div class="lv">${this._live(c.kind)}<dp-record .state=${s} .connectionId=${c.id}></dp-record></div>`],
       modbus ? ["registers", t("tabRegisters"), badge(excUnseen, true, t("mbExceptions")),
         () => html`${this._exceptionLog(c)}${this._units(m)}${this._modbusRegisters(c)}${this._registerValues(c)}${this._writeLog(c)}`] : null,
-      enocean ? ["senders", t("tabSenders"), "", () => html`<dp-eo-senders .connection=${c} .active=${this.tab === "senders"}></dp-eo-senders>`] : null,
+      enocean ? ["senders", t("tabSenders"), "", () => html`<dp-eo-senders .connection=${c} .active=${this.tab === "senders"} .find=${this.tab === "senders" ? this.sub || "" : ""}></dp-eo-senders>`] : null,
       onewire ? ["devices", t("tabDevices"), badge(devices, missing > 0),
-        () => html`<dp-ow-devices .connection=${c} .settings=${s.settings}></dp-ow-devices>${owWrites(c, s.settings, (address) => clientLabel(this, address, c.id))}`] : null,
+        () => html`<dp-ow-devices .connection=${c} .settings=${s.settings} .find=${this.tab === "devices" ? this.sub || "" : ""}></dp-ow-devices>${owWrites(c, s.settings, (address) => clientLabel(this, address, c.id))}`] : null,
       // without the own ser2net.yaml's serial connections and switched-off ones there may be nothing to do
       (serial ? s.source !== "custom" : modbus || enocean || c.enabled) ? ["tools", t("tools"), "", toolsTab] : null,
       ["settings", t("settingsTitle"), "", () => html`<dp-edit .state=${s} .connectionId=${c.id} .sub=${this.tab === "settings" ? this.sub || "" : ""}></dp-edit>`],

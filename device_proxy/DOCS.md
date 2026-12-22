@@ -46,6 +46,39 @@ warns when the chosen port is already taken by another program (e.g. a still run
 ha-modbusproxy); saving works anyway, the connection starts once the port is free.
 
 
+## Search
+
+The magnifier at the top, or ⌘K (Ctrl K on Windows and Linux), opens the search from any page.
+The keys work while the focus is in the app: click into the page first if Home Assistant has it.
+It does not open over another dialog. ↑ and ↓ choose a hit, Enter opens it, Tab goes to the next
+group (Shift+Tab to the one before) and Esc closes. On a phone the search fills the width and you
+tap a hit.
+
+| Group | Found by | Opens |
+|---|---|---|
+| **Connections** | name, kind, port, device path or address | the connection's overview |
+| **Devices**: 1-Wire | name, ID, chip | the connection's **Devices** tab |
+| **Devices**: EnOcean | name, ID | the **Senders** tab |
+| **Devices**: Modbus | unit ID | the **Registers** tab |
+| **Pages** | the title of a main page or of a section in the settings | that page |
+| **Actions** | **Add connection**, **Import connections**; per connection **Watch live** and **Open settings** | the place where you do it |
+
+Upper and lower case do not matter; of several words all have to occur. Each group shows at most
+six hits, so type more if one is missing. Before you type, only pages and the two general actions
+are offered; the actions of a connection appear once your words fit that connection. After opening
+a device its row is brought into view and marked for a moment. The search never starts or changes
+anything by itself, it only takes you there.
+
+What it does not find:
+
+- **EnOcean:** only senders heard since the app started. A named sender that has been silent since
+  then is missing, because it belongs to no connection.
+- **Modbus** devices have no names; the unit IDs that have been asked for since the app started are
+  listed.
+- **Z-Wave and Zigbee:** no devices, the app only passes the data through.
+- If the list of EnOcean senders cannot be fetched, the search shows everything else, without a
+  message.
+
 ## Connections
 
 **Needs attention** stands at the top as soon as something is wrong, one line each with the next

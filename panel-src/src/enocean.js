@@ -1,10 +1,11 @@
 // EnOcean gateways: the frame check, the issues in plain words, the status card and the tools
 // (send one frame, test the gateway, capture with the lock for PCT14).
 import { LitElement, css, html } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { api, url } from "./api.js";
 import { fieldError, lang, t, tn } from "./i18n.js";
 import { base, tokens } from "./styles.js";
-import { confirmDialog, fmtAgo, fmtSince, fmtTime, foldCard, icon, jumpTo, proxyTarget, toolsCard } from "./ui.js";
+import { confirmDialog, flashRow, fmtAgo, fmtSince, fmtTime, foldCard, icon, jumpTo, proxyTarget, toolsCard } from "./ui.js";
 
 export const TEMPLATES = {
   fam_usb: { esp_protocol: "esp2", model: "fam_usb", link: "serial", baud: 9600 },
@@ -271,7 +272,7 @@ export function issuesCard(list) {
 /** The tools card of one gateway; its own element, so typing does not wait for the state poll. */
 /** The sender IDs the gateway heard: for placing repeaters and finding a new switch's ID. */
 export class EnOceanSenders extends LitElement {
-  static properties = { connection: { attribute: false }, active: { attribute: false }, rows: { state: true }, copied: { state: true }, onlyNew: { state: true }, names: { state: true }, nameError: { state: true } };
+  static properties = { connection: { attribute: false }, active: { attribute: false }, find: { attribute: false }, rows: { state: true }, copied: { state: true }, onlyNew: { state: true }, names: { state: true }, nameError: { state: true } };
 
   static styles = [tokens, base, css`
     :host { display: block; }
@@ -288,6 +289,24 @@ export class EnOceanSenders extends LitElement {
   /** Shown again after another tab: not only at the next tick. */
   updated(changed) {
     if (changed.has("active") && changed.get("active") === false && this.active) this._load();
+    // the sender the search asked for: in the whole list, open from now on (closing it again as
+    // .find goes would undo the jump), and read anew, as it may have been heard only just now
+    if (changed.has("find") && this.find) {
+      this.onlyNew = false;
+      this._keepOpen = true;
+      this._load();
+    }
+  }
+
+  /** Once the rows are there; one that is gone meanwhile just leaves the list shown. */
+  async _show(id) {
+    await this.updateComplete;
+    if (this.find !== id) return;
+    // .find opens it once (_keepOpen): folded by hand since, it is opened here, without storing that
+    const fold = this.renderRoot.querySelector("details");
+    fold.open = true;
+    flashRow(this.renderRoot, id);
+    this.dispatchEvent(new CustomEvent("dp-found", { bubbles: true, composed: true }));
   }
 
   disconnectedCallback() {
@@ -309,7 +328,9 @@ export class EnOceanSenders extends LitElement {
     const id = this.connection.id;
     try {
       const rows = await api(`api/tools/${id}/enocean/senders`);
-      if (this.connection && this.connection.id === id) this.rows = rows; // not a late answer for the last gateway
+      if (!this.connection || this.connection.id !== id) return; // a late answer for the last gateway
+      this.rows = rows;
+      if (this.find) this._show(this.find);
     } catch { /* the gateway restarts */ }
   }
 
@@ -342,14 +363,14 @@ export class EnOceanSenders extends LitElement {
         ${this.nameError ? html`<div class="note bad" role="alert">${this.nameError}</div>` : ""}` : ""}
       ${rows.length ? html`<div class="scroll"><table class="cards wide"><thead><tr><th>ID</th><th>${t("eoSendersName")}</th><th>${t("eoSendersType")}</th><th style="text-align:right">${t("eoSendersCount")}</th>
           <th>${t("eoSendersLast")}</th>${esp3 ? html`<th style="text-align:right">${t("eoSendersSignal")}</th>` : ""}<th style="text-align:right">${t("eoSendersHops")}</th>${both ? html`<th>${t("eoSendersHeard")}</th>` : ""}</tr></thead>
-        <tbody>${rows.map((r) => html`<tr><td><span class="id">${r.id}</span>
+        <tbody>${repeat(rows, (r) => r.id, (r) => html`<tr data-find=${r.id}><td><span class="id">${r.id}</span>
             <button class="btn btn-g tap" style="min-height:24px;padding:0 6px;font-size: max(10.5px, calc(12px * var(--fs, 1)))" @click=${() => this._copy(r.id)}>${this.copied === r.id ? t("copied") : t("copy")}</button>
             ${r.own ? html`<span class="chip">${t("eoSendersOwn")}</span>` : r.new ? html`<span class="chip info">${t("eoSendersNewChip")}</span>` : ""}</td>
           <td data-l=${t("eoSendersName")}>${this.names ? html`<input class="inp" style="min-width:140px" maxlength="40" aria-label=${t("eoSendersName")} .value=${this.names[r.id] ?? r.name ?? ""} @input=${(e) => { this.names = { ...this.names, [r.id]: e.target.value }; }}>` : r.name || ""}</td>
           <td data-l=${t("eoSendersType")}>${r.rorg}</td><td data-l=${t("eoSendersCount")} style="text-align:right">${r.count.toLocaleString(lang)}</td><td data-l=${t("eoSendersLast")}>${fmtAgo(r.last)}</td>
           ${esp3 ? html`<td data-l=${t("eoSendersSignal")} style="text-align:right">${bars(r.dbm)}</td>` : ""}<td data-l=${t("eoSendersHops")} style="text-align:right">${r.hops}</td>
           ${both ? html`<td data-l=${t("eoSendersHeard")}>${[...r.heard].sort().reverse().map((h) => t(h === "main" ? "eoHeardMain" : "eoHeardFallback")).join(" + ")}</td>` : ""}</tr>`)}</tbody></table></div>`
-        : html`<p class="hint">${t(this.rows ? "eoSendersNone" : "eoSendersOpen")}</p>`}`, false, "", true);
+        : html`<p class="hint">${t(this.rows ? "eoSendersNone" : "eoSendersOpen")}</p>`}`, !!this._keepOpen, "", true);
   }
 }
 

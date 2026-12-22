@@ -170,6 +170,19 @@ for (const run of RUNS) {
   await settle();
   if (!(await evalJs(`(() => { const find = (r) => [...r.querySelectorAll('*')].some((e) => e.localName === 'textarea' || (e.shadowRoot && find(e.shadowRoot))); return find(document); })()`))) fail("the dialog did not open");
 
+  // the panel search, with real key events; it does not open over a dialog
+  where = `${label} search`;
+  const field = `(() => { const q = (r) => r?.querySelector('dp-palette')?.shadowRoot?.querySelector('input[role=combobox]'); return !!q(document.querySelector('device-proxy').shadowRoot); })()`;
+  const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+    for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, modifiers });
+    await settle();
+  };
+  await evalJs(`document.querySelector('device-proxy').dispatchEvent(new CustomEvent('dp-import-close')); 1`);
+  await settle();
+  await press("k", "KeyK", 75, 2); // 2: Ctrl
+  if (!(await evalJs(field))) fail("the search did not open");
+  await press("Escape", "Escape", 27);
+  if (await evalJs(field)) fail("the search did not close");
   // the demo's HTTPS device shows another certificate than remembered: asked with both fingerprints
   where = `${label} certificate dialog`;
   await evalJs(`location.reload(); 1`);

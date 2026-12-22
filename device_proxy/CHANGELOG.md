@@ -21,10 +21,15 @@
   - New events "certificate has changed" and "TLS handshake failed", also as triggers in Home Assistant.
   - The app can now read Home Assistant's `/ssl` folder (read only), including the private keys in it.
   - Limit: with HTTPS to the programs, a program that ends only its sending direction loses the answer.
+- **Search:**
+  - The magnifier at the top, or ⌘K / Ctrl K, finds connections, the devices behind them (1-Wire, EnOcean senders, Modbus unit IDs), pages and actions, and takes you straight there; a device's row is marked.
+  - EnOcean senders and Modbus unit IDs are found once they were heard or asked for since the app started. The search only opens things, it starts nothing.
 
 ### Changed
 
-- **Header:** “Settings” is a gear without words on desktop and tablet; the phone bar keeps the label.
+- **Header:**
+  - Search and settings are two round icon buttons at the top right: magnifier, then gear, without words, on the phone too.
+  - The phone bar at the bottom holds Connections, Events and Recordings.
 
 ## 1.20.0 - 2026-12-22
 

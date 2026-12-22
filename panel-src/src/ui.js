@@ -12,6 +12,7 @@ export const logo = (size = 36) => html`<svg width=${size} height=${size} viewBo
 const ICONS = {
   plus: "M12 5v14M5 12h14",
   menu: "M4 6h16M4 12h16M4 18h16",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
   chevron: "M6 9l6 6 6-6",
   check: "M5 12l5 5L20 7",
   upload: "M12 15V3M7 8l5-5 5 5M5 21h14",
@@ -344,9 +345,12 @@ export function foldCard(key, id, title, sub, body, force = false, sectionId = "
       .tc .chev .on { display: none; } .tc[open] .chev .on { display: inline; } .tc[open] .chev .off { display: none; }
     </style>
     <details class="tc" ?open=${pref === "1" || (pref === null && open) || force} @toggle=${(e) => {
+      const byHand = e.target._byHand;
+      e.target._byHand = false; // one click, one toggle: what opens it later is not the user's
       if (pref === null && e.target.open === open) return; // opened by itself: nothing chosen yet
+      if (force && e.target.open && !byHand) return; // forced open: an earlier fold stays chosen
       try { localStorage.setItem(key, e.target.open ? "1" : "0"); } catch { /* private window */ } }}>
-      <summary><h2 id=${id} style="display:inline">${title}</h2><span class="hint">· ${sub}</span>
+      <summary @click=${(e) => { e.currentTarget.parentElement._byHand = true; }}><h2 id=${id} style="display:inline">${title}</h2><span class="hint">· ${sub}</span>
         <span class="chev"><span class="off">${t("toolsShow")}</span><span class="on">${t("toolsHide")}</span>${icon("chevron", 18)}</span></summary>
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">${body}</div>
     </details>
@@ -355,6 +359,18 @@ export function foldCard(key, id, title, sub, body, force = false, sectionId = "
 
 /** The Tools card. */
 export const toolsCard = (key, id, sub, body, force = false) => foldCard(key, id, t("tools"), sub, body, force, "", true);
+
+/** The row [data-find="<id>"], a device the search found: to the middle of the page and marked for a
+ *  moment. false as long as there is no such row. */
+export function flashRow(root, id) {
+  const row = root.querySelector(`[data-find="${CSS.escape(String(id))}"]`);
+  if (!row) return false;
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  row.style.background = "var(--accent-soft)";
+  clearTimeout(row._flash);
+  row._flash = setTimeout(() => { row.style.background = ""; }, 2000);
+  return true;
+}
 
 export const navigate = (hash) => { location.hash = hash; };
 
