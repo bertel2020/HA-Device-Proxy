@@ -765,11 +765,12 @@ und neuer Fingerabdruck und das Ablaufdatum. Der Knopf erscheint, sobald ein Pro
 hat, sich zu verbinden. Änderst du Adresse oder Port des Geräts, wird das gemerkte Zertifikat
 verworfen und das nächste wie beim ersten Kontakt gespeichert.
 
-**Beschädigte Datei der gemerkten Zertifikate.** Kann die App sie nicht lesen, fängt sie nicht
+**Beschädigte Datei der gemerkten Zertifikate.** Ist die Datei beschädigt, fängt die App nicht
 stillschweigend neu an: Verbindungen mit **Merken** werden abgelehnt, bis du ein Zertifikat
 übernimmst. Das Übernehmen ersetzt die Datei und vergisst damit die Zertifikate der anderen
-Verbindungen, die dann erneut fragen. Eine Verbindung, die ihr Gerät seit ihrem letzten Start
-erreicht hat, kennt ihr Zertifikat noch und fragt nur, wenn es abweicht.
+Verbindungen, die dann erneut fragen; eine, bei der **Gerät spricht HTTPS** aus ist, fragt, sobald
+du es einschaltest. Eine Verbindung, die ihr Gerät seit ihrem letzten Start erreicht hat, kennt ihr
+Zertifikat noch und fragt nur, wenn es abweicht.
 
 **Zertifikat der App** (nur bei **Programm verbindet sich mit HTTPS**):
 
@@ -777,22 +778,32 @@ erreicht hat, kennt ihr Zertifikat noch und fragt nur, wenn es abweicht.
   10 Jahre gültig, für `homeassistant.local`, `127.0.0.1`, `172.30.32.1` und die LAN-Adresse von
   Home Assistant. Unter einem davon müssen die Programme die App erreichen.
 - **Aus /ssl:** Zertifikat und Schlüssel von Home Assistant (Vorgabe `fullchain.pem` und
-  `privkey.pem`; ein Schlüssel mit Passwort geht nicht). Die Programme müssen die App unter
-  einem Namen aus diesem Zertifikat erreichen. Erneuerte Dateien werden ohne Neustart benutzt.
-  Ohne brauchbare Dateien lauscht die Verbindung nicht und sagt warum; werden sie im laufenden
-  Betrieb unbrauchbar, bleibt das benutzte Zertifikat.
+  `privkey.pem`; ein Schlüssel mit Passwort geht nicht). Trage nur Namen von Dateien ein, die direkt
+  in `/ssl` liegen; Unterordner gehen nicht. Die Programme müssen die App unter einem Namen aus
+  diesem Zertifikat erreichen. Erneuerte Dateien werden ohne Neustart benutzt. Ohne brauchbare
+  Dateien lauscht die Verbindung nicht und sagt warum; werden sie im laufenden Betrieb unbrauchbar,
+  bleibt das benutzte Zertifikat.
 
 **Dem Zertifikat der App vertrauen.** Wähle auf der **Übersicht** der Verbindung in der Karte
-**Zertifikate** **Herunterladen** (`device-proxy.crt`, das Zertifikat ohne Schlüssel).
-Importiere es als vertrauenswürdige Zertifizierungsstelle dort, wo dein Programm nachsieht: in
-seiner eigenen Einstellung für eine Zertifikats- oder CA-Datei oder im Zertifikatsspeicher des
-Rechners oder Browsers, auf dem es läuft. Vergleiche den Fingerabdruck mit dem in der Karte.
-Ein Programm, das nichts davon bietet, kann sich nur verbinden, wenn sich seine
-Zertifikatsprüfung abschalten lässt. Ändert sich die LAN-Adresse von Home Assistant, sagt die
-Karte das und bietet **Neu erzeugen** an; danach muss jedes Programm das neue Zertifikat
-importieren. Von selbst wird es nie neu erzeugt. Zertifikat und Schlüssel sind Teil der
-Sicherungen von Home Assistant, damit Programme der App nach dem Zurückspielen weiter
-vertrauen.
+**Zertifikate** **Herunterladen** (`device-proxy.crt`, das Zertifikat ohne Schlüssel). Vergleiche
+den Fingerabdruck mit dem in der Karte. Importiere es möglichst nur in das eine Programm, das es
+braucht: in dessen eigener Einstellung für eine Zertifikats- oder CA-Datei. Nur wenn es keine hat,
+importiere es als vertrauenswürdige Zertifizierungsstelle in den Zertifikatsspeicher des Browsers
+oder Rechners, auf dem es läuft; dann vertraut ihm alles, was diesen Speicher benutzt. Ein Programm,
+das nichts davon bietet, kann sich nur verbinden, wenn sich seine Zertifikatsprüfung abschalten
+lässt. Ändert sich die LAN-Adresse von Home Assistant, sagt die Karte das und bietet **Neu
+erzeugen** an; danach muss jedes Programm das neue Zertifikat importieren. Von selbst wird es nie
+neu erzeugt. Zertifikat und Schlüssel sind Teil der Sicherungen von Home Assistant, damit Programme
+der App nach dem Zurückspielen weiter vertrauen.
+
+**Was der Schlüssel kann.** Wer den Schlüssel hat, etwa aus einer Sicherung, kann sich gegenüber
+jedem Programm, das dem Zertifikat vertraut, als die App ausgeben und mitlesen und ändern, was es
+sendet. Mit dem Schlüssel lassen sich auch weitere Zertifikate ausstellen, aber nur für die Namen
+und Adressen, für die das Zertifikat der App gilt: `homeassistant.local` (und Namen darunter),
+`127.0.0.1`, `172.30.32.1` und die LAN-Adresse. Für andere Websites taugt er nicht; Programme, die
+Zertifikate prüfen, lehnen solche ab. `127.0.0.1` ist dabei der eigene Rechner des Programms, wo
+immer es läuft. Bewahre Sicherungen sicher auf, und kommt eine in falsche Hände, entferne das
+Zertifikat aus allen Programmen.
 
 Die Adresse zum Kopieren beginnt mit `https://`, wenn sich die Programme mit HTTPS verbinden.
 Ein Programm, das das Zertifikat ablehnt oder an so einem Port unverschlüsseltes HTTP spricht,
@@ -1204,9 +1215,10 @@ Gerät ab: `python tools/dev_server.py 8399 --replay datei.json`.
 
 **Einstellungen → Hilfe und Info → Diagnose-Paket herunterladen** liefert ein ZIP mit Versionen,
 Konfiguration, Status, Geräten und den letzten Ereignissen. IP-Adressen, Hostnamen und die
-MQTT-Anmeldung werden ersetzt und Clients nur gezählt. Bei einem 1-Wire-Bus enthält es die Geräte
-mit Werten und Fehlern, die Zähler und letzten Meldungen des owserver und die Schreibzugriffe,
-mit den IDs der Geräte, aber ohne die Namen, die du ihnen gegeben hast. Verbindungsnamen und Gerätepfade bleiben
+MQTT-Anmeldung werden ersetzt, Fingerabdrücke von Zertifikaten und die Namen der Zertifikatsdateien
+weggelassen und Clients nur gezählt. Bei einem 1-Wire-Bus enthält es die Geräte mit Werten und
+Fehlern, die Zähler und letzten Meldungen des owserver und die Schreibzugriffe, mit den IDs der
+Geräte, aber ohne die Namen, die du ihnen gegeben hast. Verbindungsnamen und Gerätepfade bleiben
 drin (ein Pfad `/dev/serial/by-id/…` enthält die Seriennummer des Adapters): kurz hineinschauen,
 bevor du es an ein öffentliches Issue hängst.
 

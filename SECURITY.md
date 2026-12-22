@@ -36,7 +36,11 @@ that give away what they say they leave out.
 - The app can read Home Assistant's `/ssl` folder, all private keys in it, and not write it. It
   needs that for connections that show programs a certificate from there.
 - The app's own certificate and its key are kept in its data and so are part of Home Assistant's
-  backups. Who has the key can pose as the app to programs that trust the certificate.
+  backups. Who has the key can pose as the app to programs that trust the certificate, and
+  can sign further certificates, but only for the certificate's own names and addresses
+  (`homeassistant.local` and names below it, `127.0.0.1`, `172.30.32.1`, the LAN address): a
+  critical name constraint makes programs refuse any other. Import the certificate only into the
+  one program that needs it where possible, not into the store of the whole computer.
 - With HTTPS to a network device the app decrypts what passes: the live view hides passwords,
   recordings and the pcap export hold them in clear text. **Remember** trusts the certificate the
   device shows at the first contact; **Do not verify** accepts any certificate.

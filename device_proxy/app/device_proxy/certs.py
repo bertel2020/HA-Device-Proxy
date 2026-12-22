@@ -39,7 +39,8 @@ ALPN = ["http/1.1"]  # HTTP/2 would make the trace unreadable
 OPENSSL_TIMEOUT = 60.0
 READ_TIMEOUT = 5.0  # s for openssl to read a certificate the panel shows
 READ_AGAIN = 60.0  # s before a certificate openssl could not read is tried again
-_PEM = re.compile(rb"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.DOTALL)
+# no "-" inside: from the start of a cut off certificate it must not reach over a key
+_PEM = re.compile(rb"-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----")
 LOST = {"lost": True}  # in the pins file: there was a certificate, it went with a damaged file
 
 _own_lock = threading.Lock()
@@ -256,10 +257,12 @@ def _make_own(lan_ip: str | None) -> None:
         cert, key = Path(folder, OWN_CERT), Path(folder, OWN_KEY)
         command = ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", str(OWN_DAYS)]
         command += ["-subj", "/CN=Device Proxy", "-keyout", str(key), "-out", str(cert)]
-        # a certificate programs can trust by itself, also under strict checking
+        # a certificate programs can trust by itself, also under strict checking. It is an
+        # authority, so its key could sign others: only ones for its own names are valid
         for extension in (
             f"subjectAltName={','.join(names)}",
-            "basicConstraints=critical,CA:TRUE",
+            "basicConstraints=critical,CA:TRUE,pathlen:0",
+            f"nameConstraints=critical,{','.join(_permitted(name) for name in names)}",
             "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign",
             "extendedKeyUsage=serverAuth",
         ):
@@ -269,6 +272,15 @@ def _make_own(lan_ip: str | None) -> None:
         # the key first: stopped between the two, a first certificate is just made again
         os.replace(key, TLS_DIR / OWN_KEY)
         os.replace(cert, TLS_DIR / OWN_CERT)
+
+
+def _permitted(name: str) -> str:
+    """A subjectAltName entry as the name constraint for just this name. OWN_NAMES has both
+    kinds, DNS and IP: a kind without a constraint would be free."""
+    kind, _, value = name.partition(":")
+    if kind == "IP":
+        value += f"/{ipaddress.ip_network(value).netmask}"
+    return f"permitted;{kind}:{value}"
 
 
 def _openssl(args: list[str], data: bytes = b"", timeout: float = OPENSSL_TIMEOUT) -> bytes:

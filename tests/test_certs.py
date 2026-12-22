@@ -215,6 +215,60 @@ async def test_own_certificate_is_accepted_by_a_program_that_trusts_it() -> None
     assert await handshake(server, client, "homeassistant.local") == "http/1.1"
 
 
+def signed_by_own(folder: Path, names: str) -> ssl.SSLContext:
+    """What somebody with the key of the app's certificate could make: one for other names."""
+    cert, key = certs.ensure_own(None)
+    command = ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2"]
+    command += ["-subj", "/CN=other", "-CA", str(cert), "-CAkey", str(key)]
+    command += ["-addext", f"subjectAltName={names}", "-addext", "basicConstraints=CA:FALSE"]
+    command += ["-keyout", str(folder / "other.key"), "-out", str(folder / "other.pem")]
+    subprocess.run(command, check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(folder / "other.pem", folder / "other.key")
+    return context
+
+
+@pytest.mark.parametrize("lan_ip", [None, LAN_IP, "fd00:1:2::5"])
+@pytest.mark.parametrize(
+    ("names", "host"),
+    [
+        ("DNS:example.com", "example.com"),
+        ("IP:93.184.216.34", "93.184.216.34"),
+        ("IP:2001:db8::1", "2001:db8::1"),
+        ("DNS:homeassistant.local,DNS:example.com", "example.com"),
+    ],
+)
+async def test_the_key_of_the_own_certificate_vouches_for_nothing_else(
+    dirs: Path, lan_ip: str | None, names: str, host: str
+) -> None:
+    trusted = certs.ensure_own(lan_ip)[0]
+    client = ssl.create_default_context(cafile=str(trusted))
+    with pytest.raises(ssl.SSLCertVerificationError, match="permitted subtree violation"):
+        await handshake(signed_by_own(dirs, names), client, host)
+    # for its own names it does: it is the constraint that refuses the others
+    await handshake(signed_by_own(dirs, "IP:127.0.0.1"), client, "127.0.0.1")
+
+
+@pytest.mark.parametrize("lan_ip", [None, LAN_IP, "fd00:1:2::5"])
+async def test_the_own_certificate_is_good_for_each_of_its_names(lan_ip: str | None) -> None:
+    server = certs.server_context(connection(tls_device=True, tls_app=True), lan_ip)
+    client = ssl.create_default_context(cafile=str(certs.ensure_own(lan_ip)[0]))
+    client.verify_flags |= ssl.VERIFY_X509_STRICT
+    names = ["homeassistant.local", "127.0.0.1", "172.30.32.1", *([lan_ip] if lan_ip else [])]
+    for name in names:
+        await handshake(server, client, name)
+
+
+def test_the_own_certificate_cannot_make_authorities() -> None:
+    text = subprocess.run(
+        ["openssl", "x509", "-in", str(certs.ensure_own(None)[0]), "-noout", "-text"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert "CA:TRUE, pathlen:0" in text and "Name Constraints: critical" in text
+
+
 async def test_both_contexts_speak_http_1_1_only() -> None:
     server = certs.server_context(connection(tls_device=True, tls_app=True), None)
     client = certs.device_context(connection(tls_device=True))
@@ -257,6 +311,18 @@ def test_key_with_a_password_does_not_ask(dirs: Path) -> None:
     )
     with pytest.raises(CertError, match="password"):
         certs.server_context(connection(tls_cert="ssl"), None)
+
+
+def test_public_pem_never_spans_a_key(tmp_path: Path) -> None:
+    pair(tmp_path, "c.pem", "k.pem")
+    cert, key = ((tmp_path / name).read_bytes() for name in ("c.pem", "k.pem"))
+    begin, end = b"-----BEGIN CERTIFICATE-----\n", b"-----END CERTIFICATE-----\n"
+    file = tmp_path / "mixed.pem"
+    file.write_bytes(begin + b"MIIB\n" + key + cert)  # the first one was cut off
+    assert certs.public_pem(file) == cert
+    file.write_bytes(begin + key + end)
+    with pytest.raises(CertError, match="no certificate"):
+        certs.public_pem(file)
 
 
 # remembered certificates

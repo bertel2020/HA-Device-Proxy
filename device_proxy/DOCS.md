@@ -721,11 +721,12 @@ there or on the connection's page; it shows the old and the new fingerprint and 
 The button appears once a program has tried to connect. Changing the address or port of the
 device drops the remembered certificate, and the next one is saved as at the first contact.
 
-**Damaged file of remembered certificates.** If the app cannot read it, it does not start over
+**Damaged file of remembered certificates.** If the file is damaged, the app does not start over
 silently: connections with **Remember** are refused until you accept a certificate. Accepting
-replaces the file and so forgets the certificates of the other connections, which then ask
-again. A connection that has reached its device since it was last started still knows its
-certificate and asks only if it differs.
+replaces the file and so forgets the certificates of the other connections, which then ask again;
+one whose **The device speaks HTTPS** is off asks once you switch it on. A connection that has
+reached its device since it was last started still knows its certificate and asks only if it
+differs.
 
 **Certificate of the app** (only with **Programs connect with HTTPS**):
 
@@ -733,20 +734,29 @@ certificate and asks only if it differs.
   10 years, for `homeassistant.local`, `127.0.0.1`, `172.30.32.1` and the LAN address of Home
   Assistant. Programs have to reach the app under one of these.
 - **From /ssl**: a certificate and key of Home Assistant (by default `fullchain.pem` and
-  `privkey.pem`; a key with a password cannot be used). Programs have to reach the app under a
-  name in that certificate. Renewed files are used without a restart. Without usable files the
-  connection does not listen and says why; if they become unusable while it runs, the
-  certificate in use stays.
+  `privkey.pem`; a key with a password cannot be used). Enter only the names of files directly in
+  `/ssl`; subfolders do not work. Programs have to reach the app under a name in that certificate.
+  Renewed files are used without a restart. Without usable files the connection does not listen and
+  says why; if they become unusable while it runs, the certificate in use stays.
 
-**Trusting the app's certificate.** On the connection's **Overview**, card **Certificates**,
-choose **Download** (`device-proxy.crt`, the certificate without its key). Import it as a trusted
-certificate authority where your program looks for them: its own setting for a certificate or CA
-file, or the certificate store of the computer or browser it runs on. Compare the fingerprint with
-the one on the card. A program that offers none of this can only connect if it lets you switch off
-its certificate check. If the LAN address of Home Assistant changes, the card says so and offers
-**Make anew**; afterwards every program has to import the new certificate. It is never made anew
-by itself. The certificate and its key are part of Home Assistant's backups, so programs keep
-trusting the app after a restore.
+**Trusting the app's certificate.** On the connection's **Overview**, card **Certificates**, choose
+**Download** (`device-proxy.crt`, the certificate without its key). Compare the fingerprint with the
+one on the card. If possible, import it only into the one program that needs it: its own setting for
+a certificate or CA file. Only if it has none, import it as a trusted certificate authority into the
+certificate store of the browser or computer it runs on; then everything that uses that store trusts
+it. A program that offers none of this can only connect if it lets you switch off its certificate
+check. If the LAN address of Home Assistant changes, the card says so and offers **Make anew**;
+afterwards every program has to import the new certificate. It is never made anew by itself. The
+certificate and its key are part of Home Assistant's backups, so programs keep trusting the app
+after a restore.
+
+**What the key can do.** Whoever has the key, for example from a backup, can pose as the app to
+every program that trusts the certificate, and read and change what it sends. The key can also sign
+further certificates, but only for the names and addresses the app's certificate is made for:
+`homeassistant.local` (and names below it), `127.0.0.1`, `172.30.32.1` and the LAN address. It is
+of no use for other websites; programs that check certificates refuse those. `127.0.0.1` is the
+program's own computer, wherever that is. Keep backups safe, and if one gets into the wrong hands,
+remove the certificate from all programs.
 
 The address to copy starts with `https://` when programs connect with HTTPS. A program that
 rejects the certificate, or speaks plain HTTP to such a port, is listed as a warning, at most
@@ -1130,13 +1140,13 @@ plays a test case back as a device: `python tools/dev_server.py 8399 --replay fi
 
 ## Diagnostics
 
-**Settings → Help and info → Download diagnostics** gets a ZIP with versions, configuration,
-status, devices and the recent events. IP addresses, host names and the MQTT login are
-replaced and clients only counted. For a 1-Wire bus it holds the devices with their values and
-faults, the owserver's counters and last messages and the writes, with the IDs of the devices
-but without the names you gave them. Connection names and device paths stay in (a
-`/dev/serial/by-id/…` path contains the adapter's serial number): take a quick look before you
-attach it to a public issue.
+**Settings → Help and info → Download diagnostics** gets a ZIP with versions, configuration, status,
+devices and the recent events. IP addresses, host names and the MQTT login are replaced,
+fingerprints of certificates and the names of certificate files are left out, and clients are only
+counted. For a 1-Wire bus it holds the devices with their values and faults, the owserver's counters
+and last messages and the writes, with the IDs of the devices but without the names you gave them.
+Connection names and device paths stay in (a `/dev/serial/by-id/…` path contains the adapter's
+serial number): take a quick look before you attach it to a public issue.
 
 ## When something does not work
 
