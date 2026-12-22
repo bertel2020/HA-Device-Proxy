@@ -27,6 +27,7 @@
 
 ### Changed
 
+- **Settings menu:** The selected page is filled in the accent colour, so you see it at once.
 - **Header:**
   - Search and settings are two round icon buttons at the top right: magnifier, then gear, without words, on the phone too.
   - The phone bar at the bottom holds Connections, Events and Recordings.

@@ -1023,7 +1023,7 @@ ${e("fbPromoteBaseDiffers",r)}`:"";if(await S(this,e("fbPromoteConfirm",{a:t.nam
     @media (min-width: 864px) {
       .layout { flex-wrap: nowrap; }
       .side { position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; }
-      .side a[aria-current="page"], .layout.index .side a.first { background: var(--accent-soft); color: var(--accent-hover); }
+      .side a[aria-current="page"], .layout.index .side a.first { background: var(--accent); color: var(--on-accent); font-weight: 500; }
     }
     /* phone and narrow tablet: the list of pages with what each is set to, or one page with the way back */
     @media (max-width: 863px) {
