@@ -54,7 +54,7 @@ export function certificatesCard(page, c, s) {
   return html`<section class="card" aria-labelledby="t-certs">
     <h2 id="t-certs">${t("tlsCerts")}</h2>
     ${offered(c) ? html`<div class="note bad acts" role="status"><span>${offeredText(c)}</span>${acceptButton(page, c)}</div>` : ""}
-    ${entry(t("tlsVerify"), tls.pinned, t("tlsNoContact"))}
+    ${entry(t("tlsVerify"), tls.pinned, t(offered(c) ? "tlsUnknownShort" : "tlsNoContact"))}
     ${c.tls_app ? entry(t("tlsCert"), tls.app || own, t("tlsNone"), own ? html`
       ${stale ? html`<div class="note warn" style="margin-top:8px">${t("tlsStale", { a: s.lan_ip })}</div>` : ""}
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><a class="btn btn-s" href=${url("api/tls/certificate")} download="device-proxy.crt">${t("download")}</a>

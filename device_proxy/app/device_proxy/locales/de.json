@@ -1792,7 +1792,7 @@
     "tlsAccepted": "Zertifikat übernommen",
     "tlsOld": "Alt",
     "tlsNew": "Neu",
-    "tlsDamaged": "Die gemerkten Zertifikate waren nicht lesbar. Mit dem Übernehmen werden auch die der anderen Verbindungen vergessen; sie fragen dann erneut.",
+    "tlsDamaged": "Die gemerkten Zertifikate waren nicht lesbar. Mit dem Übernehmen werden auch die der anderen Verbindungen vergessen; sie fragen dann erneut. Eine Verbindung, die ihr Gerät seit ihrem Start schon erreicht hat, fragt nur, wenn das Zertifikat abweicht.",
     "tcpDevice": "Gerät im Netzwerk",
     "tcpDeviceSub": "Deine Programme verbinden sich mit der App statt mit dem Gerät. Die Bytes gehen unverändert durch.",
     "tcpDecode": "Mitschnitt lesen als",

@@ -1792,7 +1792,7 @@
     "tlsAccepted": "Certificate accepted",
     "tlsOld": "Old",
     "tlsNew": "New",
-    "tlsDamaged": "The remembered certificates could not be read. Accepting also forgets those of the other connections; they will ask again.",
+    "tlsDamaged": "The remembered certificates could not be read. Accepting also forgets those of the other connections; they will ask again. A connection that has already reached its device since it started asks only if the certificate differs.",
     "tcpDevice": "Device in the network",
     "tcpDeviceSub": "Your programs connect to the app instead of the device. The bytes pass unchanged.",
     "tcpDecode": "Read the recording as",
