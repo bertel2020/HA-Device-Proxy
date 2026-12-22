@@ -38,6 +38,8 @@
 
 ### Behoben
 
+- **Tastatur bei Umschaltern:** Der Fokusrahmen an den Umschaltern mit nebeneinanderliegenden Knöpfen ist jetzt ganz zu sehen.
+- **Reiter bei schmalem Fenster:** Zwischen 600 und 720 px Breite wird „Einstellungen“ nicht mehr abgeschnitten.
 - **Verlauf und Stabilität:** Die Zeitleiste unter Ereignisse bleibt nicht mehr leer.
 - **Diagramme auf der Seite einer Verbindung:** Die Kurve reicht jetzt über die ganze Karte und passt damit zu den Zeiten darunter.
 - **Tastatur:** Der Fokusrahmen um die Bereiche in der Kopfzeile wird nicht mehr abgeschnitten.

@@ -20,7 +20,7 @@
 
 ### Changed
 
-- **Appearance in the settings:** Colour scheme, light or dark, and font size are chosen under Settings → Appearance and language; the palette icon at the top right is gone.
+- **Appearance in the settings:** Colour scheme, light or dark, and text size are chosen under Settings → Appearance and language; the palette icon at the top right is gone.
 - **Events in one list:** live and history are merged, with a choice of period; stability stands above in short and can be opened per connection.
 - **Settings as separate pages:** eleven short pages in four groups instead of one long one; on a phone a list showing what is set. Language and look have their own page.
 - **One save bar:** changes to the settings collect across the pages and are saved or discarded together, including "Who may connect" and the notice about new computers, which applied at once before.
@@ -39,6 +39,8 @@
 
 ### Fixed
 
+- **Keyboard on switches:** The focus ring on switches with buttons side by side is now fully visible.
+- **Tabs in a narrow window:** Between 600 and 720 px width, "Settings" is no longer cut off.
 - **History and stability:** the timeline under Events no longer stays empty.
 - **Charts on a connection's page:** the curve now spans the whole card, so it matches the times written below it.
 - **Keyboard:** the focus frame around the sections in the header is no longer cut off.

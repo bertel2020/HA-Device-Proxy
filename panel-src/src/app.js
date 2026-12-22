@@ -29,7 +29,7 @@ export class DeviceProxyApp extends LitElement {
     .bar { max-width: var(--page-max); margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
     .menubtn { margin-left: -8px; color: var(--text); }
     .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 0; min-height: 60px; min-width: 0; flex: 1 1 0; }
-    /* the title gives way first: its chips wrap under the name, so the tabs and the button stay on the row */
+    /* the title gives way first: its chips wrap under the name, so the tabs stay on the row */
     .brand .name { flex: none; }
     /* one line under the name: what runs, and the version; ser2net's version in the tooltip. The problems count stands at the tab. */
     .status { display: flex; align-items: center; gap: 6px; font-size: calc(13px * var(--fs, 1)); white-space: nowrap; }
@@ -48,7 +48,7 @@ export class DeviceProxyApp extends LitElement {
     nav .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--warn-soft); color: var(--warn);
       font-size: max(10.5px, calc(11px * var(--fs, 1))); font-weight: 600; line-height: 1; }
     .iconbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: none; background: none; color: var(--muted); cursor: pointer; padding: 0; }
-    .iconbtn:hover, .iconbtn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-hover); }
+    .iconbtn:hover { background: var(--accent-soft); color: var(--accent-hover); }
     /* wide screens: lists and detail pages use up to 1600 px (three columns), forms stay readable */
     :host { --page-max: 1600px; }
     main { max-width: var(--page-max); margin: 0 auto; padding: 24px 24px 56px; }
@@ -58,6 +58,8 @@ export class DeviceProxyApp extends LitElement {
       padding: 12px 18px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: min(560px, calc(100vw - 32px)); z-index: 10; }
     /* the sections need about 900 px beside the title; below that the tabs get a row of their own */
     @media (max-width: 960px) { nav { order: 3; flex: 1 1 100%; } nav a { min-height: 44px; } }
+    /* just above the phone layout the four tabs only fit without their icons */
+    @media (min-width: 601px) and (max-width: 720px) { nav a { padding: 0 10px; } nav a svg { display: none; } }
     @media (max-width: 600px) {
       :host { --nav-b: calc(60px + env(safe-area-inset-bottom, 0px)); }
       /* a backdrop-filter would hold the fixed bar inside the header */

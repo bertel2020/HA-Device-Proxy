@@ -203,6 +203,9 @@ ${CARDS("table.cards.wide")}  }
   button.iconbtn.tap:hover { background: var(--accent-soft); color: var(--accent-hover); }
   button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
     outline: 3px solid var(--focus); outline-offset: 2px; }
+  /* the switch clips what stands outside: the ring goes inside the button */
+  .seg button:focus-visible { outline-offset: -3px; }
+  .seg button[aria-pressed="true"]:focus-visible { outline-color: var(--on-accent); }
   /* a dialog box takes the focus when it opens (tabindex -1); it is not a control, so no ring around the whole box */
   [tabindex="-1"]:focus { outline: none; }
   /* while a page loads: grey bars in the shape of what comes; shown only after 300 ms, so a quick answer does not flash */
