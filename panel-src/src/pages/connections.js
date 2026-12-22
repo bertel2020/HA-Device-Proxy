@@ -1,13 +1,13 @@
 import { css, html, svg } from "lit";
-import { api, url, useMovedDevice } from "../api.js";
-import { linkName } from "../onewire.js";
+import { api, useMovedDevice } from "../api.js";
+import { linkName, names } from "../onewire.js";
 import { Page } from "../app.js";
-import { clientName, lang, plain, t, tn } from "../i18n.js";
-import { changeNote, confirmDialog, connectionState, movedNote, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, icon, navigate, proxyTarget, rateHistory, sparkline, toggle } from "../ui.js";
+import { clientName, has, lang, plain, t, tn } from "../i18n.js";
+import { changeNote, confirmDialog, connectionState, copyText, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, fmtTime, icon, markSeen, navigate, proxyTarget, rateHistory, sparkline, toggle, usesDevice } from "../ui.js";
 
 const KINDS = ["serial", "modbus", "enocean", "onewire", "tcp"];
 const FILTER_KEY = "device_proxy.filter";
-const CLIENTS_SHOWN = 3; // more go to the detail page
+const ATTENTION_PHONE = 3; // more are behind a button on a phone
 const GRIP = html`<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">${[3, 8, 13].map((y) => svg`<circle cx="2.5" cy=${y} r="1.4"></circle><circle cx="7.5" cy=${y} r="1.4"></circle>`)}</svg>`;
 
 /** Who may connect, in one short phrase: the network setting with its networks. */
@@ -18,78 +18,162 @@ function reach(s) {
   return n === 0 ? t("listen_lan_none") : n === 1 ? t("netLanOneShort") : t("netLanNShort", { n });
 }
 
+const stateOf = (c, running) => connectionState(c, running)[0];
+const isNote = (c, running) => stateOf(c, running) === "stRunningNote";
+
+/** What a 1-Wire bus or a Modbus device has to say for "Running with a note". */
+function noteText(c, settings) {
+  const m = c[c.kind] || {};
+  if (c.kind === "onewire") {
+    const named = names(settings.onewire_names);
+    const gone = (m.devices || []).filter((d) => m.missing.includes(d.id));
+    const list = m.missing.map((id) => named[id] || id);
+    const since = gone.length === 1 && gone[0].missing_since;
+    const text = list.length === 1 ? (since ? t("attOwMissing_1", { n: list[0], t: fmtSince(since) }) : t("attOwMissing_1b", { n: list[0] }))
+      : t("attOwMissing", { c: list.length, n: list.join(", ") });
+    const rising = m.statistics?.rising_at && Date.now() / 1000 - m.statistics.rising_at < 3600; // as on the detail page
+    return rising ? `${text}, ${t("attBusErrors")}` : text;
+  }
+  const since = (f) => Math.max(0, (m[f] ?? 0) - (m.seen?.[f] ?? 0));
+  const exceptions = since("exceptions"), timeouts = since("timeouts");
+  const last = (m.exception_log || []).at(-1);
+  const parts = [];
+  if (exceptions) {
+    let text = tn("attExc", exceptions, { n: exceptions.toLocaleString(lang) });
+    if (last) {
+      const name = has(`ex_${last.code}`) ? t(`ex_${last.code}`) : t("ex_other");
+      const to = last.address === null || last.address === undefined ? "" : last.count > 1 ? `${last.address}–${last.address + last.count - 1}` : `${last.address}`;
+      text += ` (${to ? `${t("attRegister", { r: to })}, ` : ""}${name})`;
+    }
+    parts.push(text);
+  }
+  if (timeouts) parts.push(tn("attTimeouts", timeouts, { n: timeouts.toLocaleString(lang) }));
+  return parts.join(", ");
+}
+
 export class ConnectionsPage extends Page {
   _openImport() { this.dispatchEvent(new CustomEvent("dp-import-open", { bubbles: true, composed: true })); }
 
-  static properties = { state: { attribute: false }, busy: { state: true }, filter: { state: true }, moving: { state: true } };
+  static properties = { state: { attribute: false }, busy: { state: true }, filter: { state: true }, moving: { state: true }, allAttention: { state: true }, copied: { state: true } };
 
   static styles = [...Page.styles, css`
-    /* the figures of all connections as tiles: the label above, the value, a small line below (as in fritzbox-network) */
-    .band { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px 24px; padding: 16px 20px; margin-bottom: 16px; }
-    .tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .tile b { font-size: calc(var(--num-l) * var(--fs, 1)); font-weight: 300; letter-spacing: -.02em; line-height: 1.25; font-variant-numeric: tabular-nums;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tile b.txt { font-size: calc(var(--num-text) * var(--fs, 1)); font-weight: 400; letter-spacing: 0; line-height: 1.35; padding: 3px 0; white-space: normal; }
-    .tile small { font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); }
-    .tile.warn b { color: var(--warn); } .tile.ok b { color: var(--ok); }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 16px; }
-    .group { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 8px 0 -4px; font-size: calc(14px * var(--fs, 1)); font-weight: 500; color: var(--muted); }
-    .group:first-child { margin-top: 0; }
-    .conn.pair-start { grid-column-start: 1; }
-    .conn { position: relative; overflow: hidden; transition: box-shadow .15s, border-color .15s; }
-    .conn::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--ok); }
-    .conn.st-warn::before { background: var(--warn); } .conn.st-bad::before { background: var(--bad); } .conn.st-info::before { background: var(--accent); }
-    .conn.st-off::before, .conn.off::before { background: var(--input-line); }
-    .conn[data-go] { cursor: pointer; }
-    .conn:hover { border-color: var(--input-line); box-shadow: 0 2px 4px var(--shadow-c), 0 12px 28px -12px var(--shadow-c); }
-    .kind { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-hover); flex: none; }
-    .conn.off { background: var(--surface-2); }
-    .why { font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
-    .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-    .title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .title h2 { font-size: calc(18px * var(--fs, 1)); }
-    .dev { font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); overflow-wrap: anywhere; margin-top: 6px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .clients { border-top: 1px solid var(--line-2); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
-    /* clients, data and last data as tiles; the curve under the rate */
-    .figs { border-top: 1px solid var(--line-2); padding-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .figs .tile b { font-size: calc(var(--num-m) * var(--fs, 1)); }
-    .figs .tile b small { font-size: calc(13px * var(--fs, 1)); color: var(--muted); font-weight: 400; letter-spacing: 0; }
-    .figs .tile b.when { font-size: calc(16px * var(--fs, 1)); font-weight: 400; letter-spacing: 0; line-height: 1.7; }
-    .figs .tile b.none { color: var(--muted); }
-    .figs .tile svg { margin-top: 4px; max-width: 100%; }
-    .client { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
-    .tech { font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
-    .iconbtn { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; color: var(--muted); }
+    :host { container-type: inline-size; }
+    .head { align-items: center; }
+    .head .sub a { white-space: nowrap; }
+    .page { display: flex; flex-direction: column; gap: 16px; }
+    .page > .head { margin-bottom: 4px; }
+    .head > .title-phone { display: none; }
+    .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--warn-soft); color: var(--warn);
+      font-size: max(10.5px, calc(11px * var(--fs, 1))); font-weight: 600; }
+    /* what needs attention: one line each, with the next step */
+    .att { gap: 6px; }
+    .att ul { list-style: none; margin: 0; padding: 0; }
+    .att li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+    .att li:last-child { border-bottom: 0; }
+    .sign { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--control-radius); flex: none; background: var(--accent-soft); color: var(--accent-hover); }
+    .sign.bad { background: var(--bad-soft); color: var(--bad); } .sign.warn { background: var(--warn-soft); color: var(--warn); }
+    .what { flex: 1 1 360px; min-width: 0; overflow-wrap: anywhere; }
+    .what b { font-weight: 500; }
+    .what .sep, .what .rest { color: var(--muted); }
+    .what .short { display: none; }
+    .what .mono { font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--text); }
+    .what .path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
+    .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .acts .btn { min-height: 36px; }
+    .att .go { display: none; }
+    .att .more { display: none; }
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filters button { min-height: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--input-line); background: var(--surface);
+      color: var(--text); font: inherit; font-size: calc(13px * var(--fs, 1)); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .filters button.warn { color: var(--warn); }
+    .filters button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
+    /* a group per kind: a table where there is room, else a list */
+    .grp { transition: opacity .15s; }
+    .grp.moving { opacity: .6; }
+    .wide { padding: 12px; }
+    .wide table { table-layout: fixed; }
+    .wide th, .wide td { vertical-align: middle; }
+    .wide tbody th { font-weight: 400; color: var(--text); font-size: inherit; border-bottom: 1px solid var(--line-2); padding: 9px 8px; }
+    .wide tbody td { padding: 9px 8px; overflow-wrap: anywhere; }
+    .wide tbody tr:last-child > * { border-bottom: 0; }
+    .wide tbody tr { cursor: pointer; }
+    .wide tbody tr:hover, .list li:hover { background: var(--surface-2); }
+    .gtitle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .gtitle .name { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: calc(14px * var(--fs, 1)); }
+    .gtitle .name svg { color: var(--muted); }
+    .gtitle .n { color: var(--muted); font-weight: 400; }
+    .grip { display: grid; place-items: center; width: 24px; height: 28px; border-radius: var(--control-radius); color: var(--muted); opacity: .6;
+      cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .grip:hover, .grip:focus-visible, .grp.moving .grip { opacity: 1; color: var(--text); background: var(--line); }
+    .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .grp.moving .grip { cursor: grabbing; }
+    .who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .who a { color: var(--text); font-size: calc(15px * var(--fs, 1)); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+    .who a:hover { color: var(--accent-hover); text-decoration: underline; }
+    .line { display: block; margin-top: 3px; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); overflow-wrap: anywhere; }
+    .flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .flags:empty { display: none; }
+    .flags .chip { min-height: 22px; padding: 0 9px; white-space: normal; }
+    .small { display: block; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); }
+    .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .quiet { color: var(--warn); }
+    .dim { color: var(--muted); }
+    .rate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    .addr { display: flex; align-items: center; gap: 2px; }
+    .addr .mono { font-size: calc(13px * var(--fs, 1)); min-width: 0; overflow-wrap: anywhere; }
+    .last { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+    .iconbtn { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--control-radius); cursor: pointer; color: var(--muted); }
+    .addr .iconbtn { color: var(--accent); }
     .iconbtn:hover { background: var(--line); color: var(--text); }
     .iconbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+    .narrow { display: none; }
+    .list { padding: 0; gap: 0; overflow: hidden; }
+    .list ul { list-style: none; margin: 0; padding: 0; }
+    .list li { display: flex; align-items: center; gap: 12px; padding: 0 14px 0 0; border-bottom: 1px solid var(--line-2); }
+    .list li:last-child { border-bottom: 0; }
+    .list .row-link { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 9px 0 9px 14px; color: var(--text); text-decoration: none; }
+    .list .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+    .list .top b { font-weight: 500; font-size: calc(15px * var(--fs, 1)); overflow-wrap: anywhere; }
+    .list .top .chip { min-height: 24px; padding: 0 9px; }
+    .list .line { margin: 0; font-size: calc(13px * var(--fs, 1)); }
+    .off, .list li.off { background: var(--surface-2); }
     .empty { text-align: center; padding: 48px 20px; align-items: center; }
-    .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
-    .filters button { min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--input-line); background: var(--surface);
-      color: var(--text); font: inherit; font-size: calc(13px * var(--fs, 1)); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-    .filters button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
-    /* a kind's chip: the pill around the filter button and the grip that moves it */
-    .kchip { display: inline-flex; align-items: center; border-radius: 16px; border: 1px solid var(--input-line); background: var(--surface); transition: opacity .15s; }
-    .kchip:has(> button[aria-pressed="true"]) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
-    .filters .kchip > button { border: 0; background: none; color: inherit; padding-right: 2px; }
-    .grip { display: grid; place-items: center; width: 24px; height: 28px; margin-right: 3px; border-radius: 14px; color: var(--muted); opacity: .55;
-      cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
-    .grip:hover, .grip:focus-visible, .kchip.moving .grip { opacity: 1; color: var(--text); background: var(--line); }
-    .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .kchip.moving { opacity: .6; } .kchip.moving .grip { cursor: grabbing; }
-    @media (max-width: 600px), (pointer: coarse) {
-      .filters button { min-height: 42px; border-radius: 22px; }
-      .kchip { border-radius: 22px; }
-      .grip { width: 32px; height: 40px; border-radius: 20px; }
-      .iconbtn { width: 44px; height: 44px; }
+    @container (max-width: 920px) {
+      .wide { display: none; }
+      .narrow { display: flex; flex-direction: column; gap: 6px; }
     }
-    /* phones: the filters in one row that scrolls, as the sections of the settings */
+    @media (max-width: 600px), (pointer: coarse) {
+      .filters button { min-height: 44px; border-radius: 22px; }
+      .iconbtn { width: 44px; height: 44px; }
+      .grip { width: 44px; height: 44px; }
+      .acts .btn { min-height: 44px; }
+    }
     @media (max-width: 600px) {
-      .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 12px; padding: 4px 16px; }
+      /* the summary stays on a phone too, small */
+      .head .sub { display: block; font-size: calc(13px * var(--fs, 1)); margin-top: 2px; }
+      .head > div:first-child { flex: 1 1 100%; order: 2; }
+      .head h1 { display: none; }
+      .head > .title-phone { display: block; flex: 1; }
+      .page > .head { gap: 4px 8px; }
+      /* the filters in one row that scrolls, as the sections of the settings */
+      .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
       .filters > * { flex: none; }
-      .imp { width: 44px; padding: 0; } /* the sign alone, so both buttons stay in one row */
-      .imp span { display: none; }
+      .imp, .add { width: 44px; min-height: 44px; padding: 0; } /* the signs alone, beside the title */
+      .imp span, .add span { display: none; }
+      .att { padding: 14px; }
+      .att .later, .att-sub { display: none; }
+      .att.all .later { display: flex; }
+      .att .more { display: flex; justify-content: center; min-height: 44px; }
+      .att li { flex-wrap: nowrap; align-items: flex-start; gap: 4px 12px; }
+      .att li.client { flex-wrap: wrap; }
+      .what { flex: 1 1 0; }
+      .what b { display: block; }
+      .what .sep, .what .full { display: none; }
+      .what .short { display: block; font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
+      .att li .acts { display: none; }
+      .att li.client .acts { display: flex; flex: 1 1 100%; justify-content: flex-end; }
+      .att .go { display: grid; }
+      .go svg { transform: rotate(-90deg); }
     }
   `];
 
@@ -130,20 +214,21 @@ export class ConnectionsPage extends Page {
     }
   }
 
-  /** Dragging a chip by its grip: over another chip it takes that one's place. */
+  /** Dragging a group by its grip: over another group's heading it takes that one's place. */
   _grab(e, kind) {
     if (e.button !== 0) return;
     e.preventDefault();
     const grip = e.currentTarget;
     grip.setPointerCapture(e.pointerId);
     this.moving = kind;
-    let moved = false;
+    let moved = false, last = "";
     const move = (ev) => {
-      const over = [...this.renderRoot.querySelectorAll(".kchip")].find((el) => {
+      const over = [...this.renderRoot.querySelectorAll(".grp")].find((el) => {
         const r = el.getBoundingClientRect();
-        return el.dataset.kind !== kind && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top - 4 && ev.clientY <= r.bottom + 4;
-      });
-      if (over && this._move(kind, over.dataset.kind)) moved = true;
+        return el.dataset.kind !== this.moving && ev.clientY >= r.top - 8 && ev.clientY <= r.top + 56;
+      })?.dataset.kind;
+      if (over && over !== last && this._move(kind, over)) moved = true;
+      last = over || "";
     };
     const done = () => {
       grip.removeEventListener("pointermove", move);
@@ -164,7 +249,8 @@ export class ConnectionsPage extends Page {
     const to = shown[shown.indexOf(kind) + step];
     if (!to || !this._move(kind, to)) return;
     await this.updateComplete;
-    this.renderRoot.querySelector(`.kchip[data-kind="${kind}"] .grip`)?.focus();
+    // the heading of the table or of the list, whichever shows
+    [...this.renderRoot.querySelectorAll(`.grp[data-kind="${kind}"] .grip`)].find((el) => el.offsetParent)?.focus();
     clearTimeout(this._keyTimer); // one save for a few presses in a row
     this._keyTimer = setTimeout(() => this._saveOrder(), 600);
   }
@@ -196,77 +282,210 @@ export class ConnectionsPage extends Page {
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
 
-  _card(c, running, own, pairStart = false) {
-    if (c.kind !== "serial") own = false; // the app's own proxies work with an own ser2net.yaml too
-    const [stateKey, stateClass] = connectionState(c, running);
-    const off = !c.enabled, missing = c.enabled && c.present === false;
-    const errors = c.line_errors ? Object.values(c.line_errors).reduce((a, b) => a + b, 0) : 0;
-    const modbus = c.kind === "modbus", m = c.modbus || {};
-    const enocean = c.kind === "enocean", eo = c.enocean;
-    const onewire = c.kind === "onewire", ow = c.onewire;
-    const tcp = c.kind === "tcp";
-    const proxied = c.kind !== "serial";
-    const chips = tcp ? [c.tcp_decode === "http" ? "HTTP" : "TCP", `Port ${c.port}`]
-      : modbus ? [t(`link_${c.link}`), `Port ${c.port}`]
-      : enocean ? [`${c.esp_protocol.toUpperCase()} · ${c.link === "serial" ? c.baud : "TCP"}`, `Port ${c.port}`]
-      : onewire ? [c.link === "usb" ? t("owLink_usb") : c.link === "link" ? linkName(c) : "owserver", `Port ${c.port}`]
-      : [fmtSerial(c), c.mode, `Port ${c.port}`];
-    if (modbus && (c.link === "rtu" || c.link === "rtu_listen")) chips.splice(1, 0, fmtSerial(c));
-    if (modbus && m.answered) chips.push(t("mbAvg", { ms: m.time_avg_ms }));
-    if (enocean && eo) chips.push(t("eoDutyChip", { p: eo.duty_cycle.of_limit.toLocaleString(lang) }));
-    if (enocean && eo && eo.base_id) chips.push(`ID ${eo.base_id}`);
-    if (onewire && ow && ow.devices_at) chips.push(t("owDevicesN", { n: ow.devices.length }));
-    const fallbackOf = enocean && eo?.serves ? eo.serves : "";
-    const fallback = enocean && c.fallback ? (this.state.connections.find((x) => x.id === c.fallback) || {}).name : "";
-    if (c.nodelay && !proxied) chips.push("nodelay");
-    if (c.latency === "set" || c.latency === "already") chips.push("FTDI 1 ms");
-    const tech = [t(`kind_${c.kind}`), ...chips].join(" · ");
-    const stuck = c.clients.filter((cl) => cl.stuck);
-    const live = c.enabled && (c.present || proxied);
-    const quiet = c.last_data && c.silence_minutes && Date.now() / 1000 - c.last_data >= c.silence_minutes * 60;
-    const recording = c.trace !== "off" ? t("recording", { m: t(`${modbus || onewire ? "trmb" : "tr"}_${c.trace}`) }) : "";
-    const hasChips = fallbackOf || fallback || recording || c.kept_open || (enocean && (c.clients.some((cl) => cl.replay) || (eo && eo.duty_cycle.of_limit >= 80))) || errors || c.latency === "read_only" || (modbus && m.failed) || stuck.length;
-    return html`<section class="card conn st-${stateClass || "off"} ${off ? "off" : ""} ${pairStart ? "pair-start" : ""}" aria-label=${c.name} data-go
-      @click=${(e) => { if (!e.target.closest("a, button, input, label")) navigate(`#/connection/${c.id}`); }}>
-      <div class="top">
-        <div style="min-width:0">
-          <div class="title"><span class="kind" title=${t(`kind_${c.kind}`)}>${icon(c.kind, 20)}</span><h2>${c.name}</h2><span class="chip ${stateClass}"><span class="dot"></span>${t(stateKey)}</span></div>
-          <div class="dev mono">${proxied ? proxyTarget(c) : c.device}${c.tty && c.tty !== c.device ? html` → ${c.tty}` : ""}</div>
-        </div>
-        ${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
-      </div>
-      <div class="tech">${tech}</div>
-      ${hasChips ? html`      <div class="chips">
-        ${fallbackOf ? html`<span class="chip info">${t("fbChipServes", { a: fallbackOf })}</span>` : ""}
-        ${fallback ? html`<span class="chip ${eo?.fallback?.active === "fallback" ? "warn" : eo?.fallback?.ready ? "" : "bad"}">${eo?.fallback?.active === "fallback" ? t("eoI_fallback", { b: fallback }) : t("fbChipHas", { b: fallback })}</span>` : ""}
-        ${recording ? html`<span class="chip info"><span class="dot"></span>${recording}</span>` : ""}
-        ${c.kept_open ? html`<span class="chip info">${t("keptOpen")}</span>` : ""}
-        ${enocean && c.clients.some((cl) => cl.replay) ? html`<span class="chip info">${t("eoReplayChip")}</span>` : ""}
-        ${enocean && eo && eo.duty_cycle.of_limit >= 80 ? html`<span class="chip bad">${t("eoDutyHigh")}</span>` : ""}
-        ${errors ? html`<span class="chip warn">${t("lineErrors", { n: errors })}</span>` : ""}
-        ${c.latency === "read_only" ? html`<span class="chip warn">${t("latencyRO")}</span>` : ""}
-        ${modbus && m.failed ? html`<span class="chip warn">${t("mbFailedN", { n: m.failed })}</span>` : ""}
-        ${stuck.map((cl) => html`<span class="chip bad">${t("stuck", { a: cl.address })}</span>`)}
-      </div>` : ""}
-      <div class="figs">
-        <div class="tile"><span class="label">${t("tileClients")}</span><b>${c.clients.length}<small> / ${c.max_clients}</small></b></div>
-        <div class="tile"><span class="label">${t("tileData")}</span>${live
-          ? html`<b>${fmtRate(c.rate_from_device)}</b>${sparkline(rateHistory(c.id), { w: 120, h: 22, label: t("dataFromDevice") })}` : html`<b class="none">–</b>`}</div>
-        <div class="tile ${stateClass === "ok" ? quiet ? "warn" : c.last_data ? "ok" : "" : ""}"><span class="label">${t("tileLast")}</span><b class="when">${c.last_data ? fmtAgo(c.last_data) : t("never")}</b></div>
-      </div>
-      ${c.clients.length ? html`<div class="clients">
-        ${c.clients.slice(0, CLIENTS_SHOWN).map((cl) => html`<div class="client"><span><span class="mono" style="font-size: calc(13px * var(--fs, 1))">${cl.address}</span>${clientName(cl.address, c.id) ? html` <b style="font-family:inherit;font-weight:500">${clientName(cl.address, c.id)}</b>` : ""}</span>
-          <span class="hint">${cl.since ? t("since", { t: fmtSince(cl.since) }) : ""}</span></div>`)}
-        ${c.clients.length > CLIENTS_SHOWN ? html`<a class="hint" href="#/connection/${c.id}">${t("moreClients", { n: c.clients.length - CLIENTS_SHOWN })}</a>` : ""}
-      </div>` : off ? html`<div class="why">${t("disabledText")}</div>`
-        : missing ? html`<div class="why">${t("missingHint", { d: c.device })}</div>${movedNote(c, (d) => this._useMoved(c, d))}`
-        : proxied && (c[c.kind] || {}).reachable === false ? html`<div class="why">${t(enocean ? "eoDownText" : onewire ? "owDownText" : "mbDownText", { e: plain((c[c.kind] || {}).last_error || "?") })}</div>` : ""}
-      <div class="foot">
-        <span></span>
-        <div style="display:flex;gap:4px;align-items:center"><a class="btn btn-s" href="#/connection/${c.id}">${t("details")}</a>
-          <a class="iconbtn" href="#/edit/${c.id}" aria-label=${t("edit")} title=${t("edit")}>${icon("pencil", 18)}</a></div>
-      </div>
+  async _copy(c, text) {
+    if (!(await copyText(text))) return;
+    this.copied = c.id;
+    this.toast(t("copied"));
+    setTimeout(() => { if (this.copied === c.id) this.copied = ""; }, 2000);
+  }
+
+  async _known(host) {
+    try {
+      await api("api/clients/known", { method: "POST", body: { host } });
+      this.refresh();
+    } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
+  }
+
+  async _block(host) {
+    if (!(await confirmDialog(this, t("blockAsk", { h: host }), t("newClientBlock")))) return;
+    try {
+      const result = await api("api/clients/block", { method: "POST", body: { host } });
+      if (result?.serial_unaffected) this.toast(t("blockSerialNote", { h: host }));
+      this.refresh();
+    } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
+  }
+
+  /** What needs attention, the worst first: problems, running on a fallback, notes, new computers.
+   * It comes from the state alone, so an entry leaves by itself once it is over. */
+  _attention(s) {
+    const items = [];
+    const add = (rank, c, cls, full, short, acts, extra = "") => items.push({ rank, c, cls, full, short, acts, extra });
+    const open = (c, label = t("attOpen")) => html`<a class="btn btn-s" href="#/connection/${c.id}" aria-label="${c.name}: ${label}">${label}</a>`;
+    for (const c of s.connections) {
+      const [key, cls] = connectionState(c, s.ser2net_running);
+      const m = c[c.kind] || {};
+      if (key === "stMissing") {
+        const found = c.moved_to || [];
+        if (found.length) {
+          add(0, c, "bad", html`${t(found.length === 1 ? "attMoved" : "attMovedMany")} ${found.map((d) => html`<span class="path"><span class="mono" title=${[d.product, d.serial].filter(Boolean).join(" · ")}>${d.stable}</span>
+              <span class="acts"><button class="btn btn-s" aria-label="${c.name}: ${t("movedUse")} ${d.stable}" @click=${() => this._useMoved(c, d)}>${t("movedUse")}</button></span></span>`)}`,
+            t("attMovedShort"), "");
+        } else add(0, c, "bad", html`${t(key)}. ${t("missingHint", { d: c.device })}`, t(key), open(c));
+      } else if (cls === "bad") {
+        const why = m.listen_error || (m.reachable === false && m.last_error ? plain(m.last_error) : "");
+        const link = key === "stUnreachable" && !usesDevice(c)
+          ? html`<a class="btn btn-s" href="#/edit/${c.id}" aria-label="${c.name}: ${t("attCheckAddr")}">${t("attCheckAddr")}</a>` : open(c);
+        add(0, c, "bad", `${t(key)}${why ? `: ${why}` : ""}`, t(key), link);
+      } else if (key === "stOnFallback") {
+        const other = s.connections.find((x) => x.id === c.fallback)?.name;
+        const text = other ? t("eoI_fallback", { b: other }) : t(key);
+        add(1, c, "warn", text, text, open(c));
+      } else if (key === "stRunningNote") {
+        const text = noteText(c, s.settings);
+        const short = c.kind === "onewire" ? tn("attGone", m.missing.length, { n: m.missing.length }) : text.replace(/ \(.*\)/, "");
+        add(2, c, "warn", text, short, c.kind === "onewire" ? open(c, t("attDevices"))
+          : html`<button class="btn btn-g" aria-label="${c.name}: ${t("seen")}" title=${t("seenCounters")} @click=${(e) => markSeen(e, c.id, "counters")}>${icon("check")}${t("seen")}</button>${open(c, t("attView"))}`);
+      }
+      for (const cl of c.clients.filter((x) => x.stuck)) add(1, c, "bad", t("stuck", { a: cl.address }), t("stuck", { a: cl.address }), open(c));
+    }
+    items.sort((a, b) => a.rank - b.rank);
+    for (const n of s.new_clients || []) {
+      const text = t("newClientAt", { c: n.connection, t: fmtTime(n.first) });
+      items.push({ name: t("attNewClient", { h: n.host }), cls: "", full: text, short: text, client: true,
+        acts: html`<button class="btn btn-d" aria-label="${t("newClientBlock")}: ${n.host}" @click=${() => this._block(n.host)}>${t("newClientBlock")}</button>
+          <button class="btn btn-s" aria-label="${t("newClientKnown")}: ${n.host}" @click=${() => this._known(n.host)}>${t("newClientKnown")}</button>` });
+    }
+    return items;
+  }
+
+  _attentionCard(s) {
+    const items = this._attention(s);
+    if (!items.length) return "";
+    const later = items.length - ATTENTION_PHONE;
+    return html`<section class="card att ${this.allAttention ? "all" : ""}" aria-labelledby="t-att">
+      <div class="row"><div style="display:flex;align-items:center;gap:10px"><h2 id="t-att">${t("attTitle")}</h2><span class="badge">${items.length}</span></div>
+        <span class="hint att-sub">${t("attSub")}</span></div>
+      <ul>${items.map((x, i) => {
+        const name = x.name || x.c.name;
+        return html`<li class="${x.client ? "client" : ""} ${i >= ATTENTION_PHONE ? "later" : ""}">
+          <span class="sign ${x.cls}">${icon(x.client ? "plug" : x.c.kind)}</span>
+          <div class="what"><b>${name}</b><span class="sep"> · </span><span class="full ${x.cls ? "" : "rest"}">${x.full}</span><span class="short">${x.short}</span></div>
+          ${x.acts ? html`<div class="acts">${x.acts}</div>` : ""}
+          ${x.client ? "" : html`<a class="iconbtn go" href="#/connection/${x.c.id}" aria-label=${t("attOpenOf", { n: name })}>${icon("chevron")}</a>`}</li>`;
+      })}</ul>
+      ${later > 0 ? html`<button class="btn btn-g more" aria-expanded=${this.allAttention ? "true" : "false"} @click=${() => { this.allAttention = !this.allAttention; }}>${this.allAttention ? t("attLess") : tn("attMore", later, { n: later })}</button>` : ""}
     </section>`;
+  }
+
+  /** Where the device is and how it is spoken to, the line under the name. */
+  _target(c) {
+    if (c.kind === "serial") return `${c.device}${c.tty && c.tty !== c.device ? ` → ${c.tty}` : ""} · ${fmtSerial(c)}${c.mode !== "raw" ? ` · ${c.mode}` : ""}`;
+    const target = `${proxyTarget(c)}${usesDevice(c) && c.tty && c.tty !== c.device ? ` → ${c.tty}` : ""}`;
+    if (c.kind === "tcp") return `${c.tcp_decode === "http" ? "HTTP" : "TCP"} · ${target}`;
+    if (c.kind === "onewire") return c.link === "usb" ? t("owLink_usb") : `${c.link === "link" ? linkName(c) : "owserver"} ${target}`;
+    if (c.kind === "enocean") return `${target} · ${c.esp_protocol.toUpperCase()}${c.link === "serial" ? ` ${c.baud}` : ""}`;
+    return `${target}${c.link === "rtu" || c.link === "rtu_listen" ? ` · ${fmtSerial(c)}` : ""}`;
+  }
+
+  /** What is worth a look beside the state, as small chips. */
+  _flags(c) {
+    const eo = c.kind === "enocean" ? c.enocean : null, m = c.kind === "modbus" ? c.modbus || {} : {};
+    const errors = c.line_errors ? Object.values(c.line_errors).reduce((a, b) => a + b, 0) : 0;
+    const fallback = c.kind === "enocean" && c.fallback ? this.state.connections.find((x) => x.id === c.fallback)?.name : "";
+    const active = eo?.fallback?.active === "fallback";
+    return html`${fallback && !active && !eo?.fallback?.ready ? html`<span class="chip bad">${t("fbChipHas", { b: fallback })}</span>` : ""}
+      ${c.kept_open ? html`<span class="chip info">${t("keptOpen")}</span>` : ""}
+      ${eo && c.clients.some((cl) => cl.replay) ? html`<span class="chip info">${t("eoReplayChip")}</span>` : ""}
+      ${eo && eo.duty_cycle.of_limit >= 80 ? html`<span class="chip bad">${t("eoDutyHigh")}</span>` : ""}
+      ${errors ? html`<span class="chip warn">${t("lineErrors", { n: errors })}</span>` : ""}
+      ${c.latency === "read_only" ? html`<span class="chip warn">${t("latencyRO")}</span>` : ""}
+      ${m.failed ? html`<span class="chip warn">${t("mbFailedN", { n: m.failed })}</span>` : ""}
+      ${c.clients.filter((cl) => cl.stuck).map((cl) => html`<span class="chip bad">${t("stuck", { a: cl.address })}</span>`)}`;
+  }
+
+  /** The figures that fit the kind: the main one and, below it, further ones. */
+  _activity(c) {
+    const live = c.enabled && (c.kind === "serial" ? c.present : c.present !== false);
+    const m = c[c.kind] || {}, num = (n) => (n ?? 0).toLocaleString(lang);
+    const extra = [];
+    let main = "–";
+    if (live && m.reachable !== false) {
+      if (c.kind === "serial") {
+        const history = rateHistory(c.id);
+        main = html`<span class="rate">${fmtRate(c.rate_from_device)}${history.some((v) => v) ? sparkline(history, { w: 60, h: 18, label: t("dataFromDevice") }) : ""}</span>`;
+      } else if (c.kind === "modbus") {
+        const perMinute = c.clients.reduce((n, cl) => n + (cl.per_minute || 0), 0);
+        main = !m.requests ? t("mbNoRequests") : `${perMinute ? t("ovPerMinute", { n: num(perMinute) }) : tn("ovRequests", m.requests, { n: num(m.requests) })}${m.answered ? ` · Ø ${num(m.time_avg_ms)} ms` : ""}`;
+      } else if (c.kind === "enocean" && m.frames) {
+        main = t("ovFrames", { f: num(m.frames.from_gateway), t: num(m.frames.to_gateway) });
+        if (m.duty_cycle?.ms) extra.push(t("eoDutyChip", { p: num(m.duty_cycle.of_limit) }));
+      } else if (c.kind === "onewire") {
+        main = t("ovRead", { n: num(m.requests?.read) });
+        if (m.devices_at) extra.push(`${t("owDevicesN", { n: m.present })}${m.missing.length ? `, ${tn("attGone", m.missing.length, { n: m.missing.length })}` : ""}`);
+      } else if (c.kind === "tcp") {
+        main = tn("ovRequests", m.requests ?? 0, { n: num(m.requests) });
+      }
+    }
+    if (c.enabled && c.trace !== "off") {
+      extra.push(html`<span title=${t("recording", { m: t(`${c.kind === "modbus" || c.kind === "onewire" ? "trmb" : "tr"}_${c.trace}`) })}>${t("ovRecording")}</span>`);
+    }
+    return { main, extra };
+  }
+
+  /** The state chip, the lines under the name and the address Home Assistant uses. */
+  _row(c, running) {
+    const [key, cls] = connectionState(c, running);
+    const ha = c.addresses?.find((a) => a.target === "ha");
+    const url = ha?.reachable ? Object.values(ha.urls)[0] : "";
+    const serves = c.kind === "enocean" ? c.enocean?.serves : "";
+    const fallback = c.kind === "enocean" && c.fallback && c.enocean?.fallback?.ready && key !== "stOnFallback"
+      ? this.state.connections.find((x) => x.id === c.fallback)?.name : "";
+    const quiet = (cls === "ok" || key === "stRunningNote") && c.last_data && c.silence_minutes && Date.now() / 1000 - c.last_data >= c.silence_minutes * 60;
+    return { key, cls, address: url.replace(/^[a-z]+:\/\//, ""), quiet,
+      sub: `${serves ? `${t("ovFor", { a: serves })} · ` : ""}${this._target(c)}${fallback ? ` · ${t("ovFallback", { b: fallback })}` : ""}` };
+  }
+
+  _clientNames(c) {
+    return c.clients.map((cl) => ({ short: clientName(cl.address, c.id) || cl.address,
+      long: `${cl.address}${clientName(cl.address, c.id) ? ` ${clientName(cl.address, c.id)}` : ""}${cl.since ? ` · ${t("since", { t: fmtSince(cl.since) })}` : ""}` }));
+  }
+
+  _tableRow(c, s, own) {
+    const r = this._row(c, s.ser2net_running), act = this._activity(c), who = this._clientNames(c);
+    return html`<tr class=${c.enabled ? "" : "off"} @click=${(e) => { if (!e.target.closest("a, button, input, label")) navigate(`#/connection/${c.id}`); }}>
+      <th scope="row"><span class="who"><a href="#/connection/${c.id}">${c.name}</a><span class="chip ${r.cls}"><span class="dot"></span>${t(r.key)}</span></span>
+        <span class="line mono">${r.sub}</span><div class="flags">${this._flags(c)}</div></th>
+      <td>${r.address ? html`<span class="addr"><span class="mono">${r.address}</span><button class="iconbtn" aria-label=${t("ovCopy", { n: c.name })} title=${t("copy")}
+        @click=${() => this._copy(c, r.address)}>${icon(this.copied === c.id ? "check" : "copy")}</button></span>` : html`<span class="dim">–</span>`}</td>
+      <td>${c.clients.length}<span class="dim"> / ${c.max_clients}</span>${who.length ? html`<span class="small one" title=${who.map((w) => w.long).join("\n")}>${who.map((w) => w.short).join(", ")}</span>` : ""}</td>
+      <td class=${act.main === "–" ? "dim" : ""}>${act.main}${act.extra.length ? html`<span class="small">${act.extra.map((x, i) => [i ? " · " : "", x])}</span>` : ""}</td>
+      <td class=${r.quiet ? "quiet" : c.last_data ? "" : "dim"}>${c.last_data ? fmtAgo(c.last_data) : t("never")}</td>
+      <td><div class="last">${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
+        <a class="iconbtn" href="#/edit/${c.id}" aria-label="${c.name}: ${t("edit")}" title=${t("edit")}>${icon("pencil")}</a></div></td>
+    </tr>`;
+  }
+
+  _listRow(c, s, own) {
+    const r = this._row(c, s.ser2net_running), act = this._activity(c), m = c[c.kind] || {};
+    const serves = c.kind === "enocean" ? m.serves : "";
+    const facts = [`:${c.port}`, serves ? t("ovFor", { a: serves }) : t("ovClientsOf", { n: c.clients.length, m: c.max_clients }),
+      c.kind === "modbus" && c.enabled && m.answered ? `Ø ${m.time_avg_ms.toLocaleString(lang)} ms` : "",
+      c.kind === "enocean" && c.enabled && m.duty_cycle?.ms ? t("eoDutyChip", { p: m.duty_cycle.of_limit.toLocaleString(lang) }) : "",
+      c.kind === "onewire" && c.enabled && m.missing?.length ? tn("attGone", m.missing.length, { n: m.missing.length }) : "",
+      c.kind === "serial" && c.last_data ? fmtAgo(c.last_data) : ""].filter(Boolean);
+    const recording = c.enabled && c.trace !== "off" ? t("ovRecording") : "";
+    return html`<li class=${c.enabled ? "" : "off"}>
+      <a class="row-link" href="#/connection/${c.id}">
+        <span class="top"><b>${c.name}</b><span class="chip ${r.cls}"><span class="dot"></span>${t(r.key === "stRunningNote" ? "stNoteShort" : r.key)}</span></span>
+        <span class="line ${r.quiet ? "quiet" : ""}">${[...facts, recording].filter(Boolean).join(" · ")}</span>
+        <span class="flags">${this._flags(c)}</span></a>
+      ${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
+    </li>`;
+  }
+
+  /** One kind: its heading with the grip, then a table or, where there is little room, a list. */
+  _group(kind, list, s, own, shownKinds) {
+    const title = t(`group_${kind}`);
+    const rowsOwn = kind === "serial" && own; // the app's own proxies work with an own ser2net.yaml too
+    const heading = html`<span class="gtitle">${shownKinds.length > 1 ? html`<span class="grip" role="button" tabindex="0" title=${t("kindMove", { n: title })} aria-label=${t("kindMove", { n: title })}
+      @pointerdown=${(e) => this._grab(e, kind)} @keydown=${(e) => this._key(e, kind, shownKinds)}>${GRIP}</span>` : ""}
+      <span class="name" role="heading" aria-level="2">${icon(kind)}${title}</span><span class="n">${list.length}</span></span>`;
+    return html`<div class="grp ${this.moving === kind ? "moving" : ""}" data-kind=${kind}>
+      <section class="card wide" aria-label=${title}><table><colgroup><col style="width:30%"><col style="width:18%"><col style="width:11%"><col><col style="width:13%"><col style="width:120px"></colgroup>
+        <thead><tr><th scope="col">${heading}</th><th scope="col">${t("headAddress")}</th><th scope="col">${t("tileClients")}</th><th scope="col">${t("ovActivity")}</th><th scope="col">${t("tileLast")}</th><th scope="col" style="text-align:right">${t("ovActive")}</th></tr></thead>
+        <tbody>${list.map((c) => this._tableRow(c, s, rowsOwn))}</tbody></table></section>
+      <div class="narrow">${heading}<section class="card list" aria-label=${title}><ul>${list.map((c) => this._listRow(c, s, rowsOwn))}</ul></section></div>
+    </div>`;
   }
 
   render() {
@@ -277,62 +496,56 @@ export class ConnectionsPage extends Page {
     const counts = Object.fromEntries(KINDS.map((k) => [k, all.filter((c) => c.kind === k).length]));
     const isBad = (c) => connectionState(c, s.ser2net_running)[1] === "bad";
     const problems = all.filter(isBad).length;
-    const filter = this.filter === "problems" ? (problems ? "problems" : "all") : this.filter !== "all" && counts[this.filter] ? this.filter : "all";
-    const shown = filter === "all" ? all : filter === "problems" ? all.filter(isBad) : all.filter((c) => c.kind === filter);
+    const notes = all.filter((c) => isNote(c, s.ser2net_running)).length;
+    const filter = this.filter === "problems" ? (problems ? "problems" : "all") : this.filter === "notes" ? (notes ? "notes" : "all")
+      : this.filter !== "all" && counts[this.filter] ? this.filter : "all";
+    const shown = filter === "all" ? all : filter === "problems" ? all.filter(isBad)
+      : filter === "notes" ? all.filter((c) => isNote(c, s.ser2net_running)) : all.filter((c) => c.kind === filter);
     // a gateway and its fallback (both shown) belong together
     const fallbacks = new Map(all.filter((c) => c.kind === "enocean" && c.fallback).map((c) => [c.fallback, c.id]));
     const paired = new Set(shown.filter((c) => c.fallback && fallbacks.get(c.fallback) === c.id && shown.some((x) => x.id === c.fallback)).map((c) => c.id));
-    // by kind (as the filters), pairs first so each fills a row of its own, switched off ones
-    // last, then by name: a card stays where it is when a problem comes or goes
+    // by kind, pairs first, switched off ones last, then by name: a row stays where it is when
+    // a problem comes or goes
     const sorted = [...shown].sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind)
       || Number(!paired.has(a.id)) - Number(!paired.has(b.id))
       || Number(!a.enabled) - Number(!b.enabled) || a.name.localeCompare(b.name, lang, { numeric: true, sensitivity: "base" }));
-    // the fallback right after the gateway it stands in for, the gateway starts a row
+    // the fallback right after the gateway it stands in for
     const list = sorted.filter((c) => !fallbacks.has(c.id) || !paired.has(fallbacks.get(c.id)))
       .flatMap((c) => [c, ...sorted.filter((x) => x.id === c.fallback && paired.has(c.id))]);
-    const grouped = new Set(list.map((c) => c.kind)).size > 1; // a heading per kind
+    const shownKinds = kinds.filter((k) => list.some((c) => c.kind === k));
     const active = all.filter((c) => c.enabled).length;
     const clients = all.reduce((n, c) => n + c.clients.length, 0);
     const errors = all.reduce((n, c) => n + (c.line_errors ? Object.values(c.line_errors).reduce((a, b) => a + b, 0) : 0), 0);
     const brokenNote = changeNote(this, s);
     const brokerNote = mqttNote(this, s);
-    return html`
+    const pill = (key, label, cls = "") => html`<button class=${cls} aria-pressed=${filter === key ? "true" : "false"} @click=${() => this._filter(key)}>${label}</button>`;
+    return html`<div class="page">
       <div class="head">
-        <div><h1>${t("connectionsTitle")}</h1><p class="sub">${t("connectionsSub")}</p></div>
+        <div><h1>${t("connectionsTitle")}</h1>${all.length ? html`<p class="sub">${active === all.length ? t("ovActiveAll", { n: active }) : t("ovActiveOf", { a: active, n: all.length })} · ${tn("ovClients", clients, { n: clients })}${errors ? ` · ${t("lineErrors", { n: errors })}` : ""} · ${t("ovReach", { r: reach(s) })} ·
+          <a href="#/settings" aria-label=${t("ovReachChange")} @click=${(e) => { e.preventDefault(); navigate("#/settings"); setTimeout(() => window.scrollTo(0, 0)); }}>${t("changeBtn")}</a></p>` : ""}</div>
+        <h1 class="title-phone">${t("connectionsTitle")}</h1>
         <div style="display:flex;flex-wrap:wrap;gap:8px">
           ${all.length ? html`<button class="btn btn-s imp" aria-label=${t("srcImport")} title=${t("srcImport")} @click=${this._openImport}>${icon("upload")}<span>${t("srcImport")}</span></button>` : ""}
-          <a class="btn btn-p" href="#/edit/new">${icon("plus")}${t("addConnection")}</a>
+          <a class="btn btn-p add" href="#/edit/new" aria-label=${t("addConnection")}>${icon("plus")}<span>${t("addConnection")}</span></a>
         </div>
       </div>
-      ${own ? html`<div class="note info" style="margin-bottom:20px">
+      ${own ? html`<div class="note info">
         <b>${t("customActive")}</b> · ${t("customActiveText")}
         ${s.custom_ports.map((p) => html` <span class="chip">${p.alias} · ${p.clients.length}</span>`)}
         · <a href="#/settings">${t("toSettings")}</a></div>` : ""}
-      ${brokenNote ? html`<div style="margin-bottom:20px">${brokenNote}</div>` : ""}
-      ${brokerNote ? html`<div style="margin-bottom:20px">${brokerNote}</div>` : ""}
-      <section class="card band" aria-label=${t("connectionsTitle")}>
-        <div class="tile"><span class="label">${t("navConnections")}</span><b>${active}</b><small>${t("bandOf", { n: all.length })}</small></div>
-        <div class="tile ${problems ? "warn" : "ok"}"><span class="label">${t("tileState")}</span>
-          ${problems ? html`<b>${problems}</b><small>${t("bandProblems")}</small>` : html`<b class="txt">${t("bandFine")}</b>`}</div>
-        <div class="tile"><span class="label">${t("tileClients")}</span><b>${clients}</b><small>${t("bandClients")}</small></div>
-        ${errors ? html`<div class="tile warn"><span class="label">${t("tileErrors")}</span><b>${errors}</b></div>` : ""}
-        <div class="tile"><span class="label">${t("tileReach")}</span><b class="txt">${reach(s)}</b>
-          <small><a href="#/settings" @click=${(e) => { e.preventDefault(); navigate("#/settings"); setTimeout(() => window.scrollTo(0, 0)); }}>${t("changeBtn")}</a></small></div>
-      </section>
-      ${KINDS.filter((k) => counts[k]).length > 1 || problems ? html`<div class="filters" role="group" aria-label=${t("filterLabel")}>
-        <button aria-pressed=${filter === "all" ? "true" : "false"} @click=${() => this._filter("all")}>${t("filterAll", { n: all.length })}</button>
-        ${problems ? html`<button aria-pressed=${filter === "problems" ? "true" : "false"} style="color:var(--warn)" @click=${() => this._filter("problems")}>${t("filterProblems", { n: problems })}</button>` : ""}
-        ${kinds.filter((k) => counts[k]).map((k, _, shownKinds) => html`<span class="kchip ${this.moving === k ? "moving" : ""}" data-kind=${k}>
-          <button aria-pressed=${filter === k ? "true" : "false"} @click=${() => this._filter(k)}>${icon(k, 16)}${t(`filter_${k}`, { n: counts[k] })}</button>
-          ${shownKinds.length > 1 ? html`<span class="grip" role="button" tabindex="0" title=${t("kindMove", { n: t(`group_${k}`) })} aria-label=${t("kindMove", { n: t(`group_${k}`) })}
-            @pointerdown=${(e) => this._grab(e, k)} @keydown=${(e) => this._key(e, k, shownKinds)}>${GRIP}</span>` : ""}</span>`)}
+      ${brokenNote}
+      ${brokerNote}
+      ${this._attentionCard(s)}
+      ${KINDS.filter((k) => counts[k]).length > 1 || problems || notes ? html`<div class="filters" role="group" aria-label=${t("filterLabel")}>
+        ${pill("all", t("filterAll", { n: all.length }))}
+        ${problems ? pill("problems", t("filterProblems", { n: problems }), "warn") : ""}
+        ${notes ? pill("notes", t("filterNotes", { n: notes }), "warn") : ""}
+        ${kinds.filter((k) => counts[k]).map((k) => pill(k, html`${icon(k, 16)}${t(`filter_${k}`, { n: counts[k] })}`))}
       </div>` : ""}
-      ${list.length ? html`<div class="cards">${list.map((c, i) => [
-        grouped && c.kind !== list[i - 1]?.kind ? html`<h2 class="group">${icon(c.kind, 18)}${t(`group_${c.kind}`)}</h2>` : "",
-        this._card(c, s.ser2net_running, own, paired.has(c.id))])}</div>` : html`
+      ${list.length ? shownKinds.map((k) => this._group(k, list.filter((c) => c.kind === k), s, own, shownKinds)) : html`
         <section class="card empty"><h2>${t("emptyTitle")}</h2><p class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("emptyText")}</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
             <button class="btn btn-s" @click=${this._openImport}>${icon("upload")}${t("emptyImport")}</button>
-            <a class="btn btn-p" href="#/edit/new">${icon("plus")}${t("addConnection")}</a></div></section>`}`;
+            <a class="btn btn-p" href="#/edit/new">${icon("plus")}${t("addConnection")}</a></div></section>`}</div>`;
   }
 }

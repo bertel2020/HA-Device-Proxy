@@ -20,6 +20,9 @@
 
 ### Geändert
 
+- **Braucht Aufmerksamkeit:** Die Seite Verbindungen listet oben, was nicht stimmt oder einen Blick wert ist, mit dem nächsten Schritt, auch neue Rechner zum Bekanntmachen oder Blockieren.
+- **Liste statt Karten:** Je Verbindung eine Zeile mit der Adresse zum Kopieren und den Kennzahlen, die zur Art passen; am Handy eine kurze Zeile mit Schalter.
+- **Filter und Reihenfolge:** Neuer Filter „Hinweise“; die Arten sortierst du jetzt am Griff der Gruppenüberschrift statt am Filterknopf.
 - **Handy:** Die Live-Ansicht zeigt 8 Bytes je Zeile mit ASCII daneben, die Filter unter Verbindungen stehen in einer scrollbaren Zeile, und die Stufen unter Ereignisse sind nur so breit wie ihr Text.
 - **Touch:** Filter, Schalter und Stifte lassen sich leichter antippen.
 - **Aussehen:** „Live / Verlauf und Stabilität“ sieht aus wie die übrigen Umschalter, die vier Möglichkeiten unter „Wer darf sich verbinden?“ stehen zu zweit nebeneinander, und der Kurztext der Wartung ist verständlicher.

@@ -212,9 +212,7 @@ ${CARDS("table.cards.wide")}  }
     animation: sk-shine 1.4s linear infinite; }
   @keyframes sk-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
   .skel .sk-row { display: flex; align-items: center; gap: 10px; }
-  .skel .sk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px 24px; }
-  .skel .sk-tiles > div, .skel .sk-fld { display: flex; flex-direction: column; gap: 8px; }
-  .skel .sk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 16px; }
+  .skel .sk-fld { display: flex; flex-direction: column; gap: 8px; }
   .skel .sk-side { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
   /* as the settings: the sections as a row of chips above the content */
   @media (max-width: 863px) { .skel .sk-side { grid-template-columns: minmax(0, 1fr); } .skel .sk-side > :first-child { flex-direction: row !important; gap: 6px !important; overflow: hidden; }

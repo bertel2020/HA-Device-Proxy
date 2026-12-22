@@ -40,16 +40,14 @@ const ICONS = {
 /** A grey bar that stands for a line of text or a figure while a page loads. */
 export const sk = (w = "100%", h = 10, r = 5) => html`<span class="sk" style="width:${w};height:${h}px;border-radius:${r}px"></span>`;
 
-const skTiles = (n) => html`<div class="sk-tiles">${Array.from({ length: n }, (_, i) => html`<div>${sk(`${50 + (i * 13) % 30}%`, 8)}${sk(`${30 + (i * 17) % 40}%`, 22)}</div>`)}</div>`;
-const skConn = (i) => html`<section class="card"><div class="sk-row">${sk("36px", 36, 10)}${sk(`${35 + i * 10}%`, 14)}</div>${sk(`${55 + i * 8}%`, 9)}
-  <div style="border-top:1px solid var(--line-2);padding-top:12px">${skTiles(3)}</div></section>`;
+const skRows = () => html`<section class="card">${sk("25%", 14)}${[0, 1, 2].map((i) => html`<div class="sk-row">${sk(`${30 + i * 12}%`, 12)}${sk("52px", 24, 12)}</div>`)}</section>`;
 const skFields = (n) => html`<div class="grid2">${Array.from({ length: n }, () => html`<div class="sk-fld">${sk("40%", 9)}${sk("100%", 42, 10)}</div>`)}</div>`;
 
 /** The placeholder of a page while its data loads, in the shape of the page: the title is real where it is known. */
 export function skeleton(page, title = "") {
   const head = html`<div style="display:flex;flex-direction:column;gap:10px">${title ? html`<h1>${title}</h1>` : sk("45%", 28, 8)}${sk("60%", 10)}</div>`;
   const body = {
-    connections: () => html`${head}<section class="card">${skTiles(4)}</section><div class="sk-cards">${skConn(0)}${skConn(1)}</div>`,
+    connections: () => html`${head}${skRows()}${skRows()}`,
     connection: () => html`${sk("160px", 9)}${head}<div class="pair">${[0, 1].map(() => html`<section class="card">${sk("40%", 14)}${sk("30%", 30)}${sk("100%", 60, 8)}</section>`)}</div>
       <section class="card">${sk("30%", 14)}${sk("100%", 9)}${sk("80%", 9)}</section>`,
     edit: () => html`${sk("160px", 9)}${sk("40%", 28, 8)}<section class="card">${sk("25%", 14)}${skFields(1)}</section><section class="card">${sk("30%", 14)}${skFields(2)}${skFields(2)}</section>`,

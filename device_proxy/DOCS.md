@@ -48,11 +48,23 @@ ha-modbusproxy); saving works anyway, the connection starts once the port is fre
 
 ## Connections
 
-**The list** shows the connections grouped by kind (serial, Modbus, EnOcean, 1-Wire), with a
-chip per kind to filter by. To put the kinds in an order of your own, drag a chip by its grip ⠿,
-or pick the grip with Tab and move it with the arrow keys; the app keeps the order for every
-browser and device. Within a kind, a gateway and its fallback come first, side by side, switched
-off connections last, the rest by name; a card stays where it is when a problem comes or goes.
+**Needs attention** stands at the top as soon as something is wrong, one line each with the next
+step: a missing device (with **Use this one** when its adapter is plugged in elsewhere), one that
+cannot be reached (**Check address**), a port that is taken, a gateway running on its fallback, a
+client that does not read, a connection with a note (**Seen** for Modbus) and a new computer
+(**Known** or **Block**). An entry leaves by itself once it is dealt with. On a phone the first
+three show in short form, the rest behind "Show more".
+
+**The list** below shows the connections grouped by kind (serial, Modbus, EnOcean, 1-Wire,
+network), one row each with the state, the address for Home Assistant (to copy), clients, the
+figures of its kind (data rate for serial, requests and answer time for Modbus, telegrams and air
+time for EnOcean, reads and devices for 1-Wire), the last data and the switch. On a phone and in
+narrow windows each connection is a short row with its port and switch. The buttons above filter
+by kind, by **problems** or by **notes**. To put the kinds in an order of your own, drag a group
+by the grip ⠿ in its heading, or pick the grip with Tab and move it with the arrow keys; the app
+keeps the order for every browser and device. Within a kind, a gateway and its fallback come
+first, together, switched off connections last, the rest by name; a row stays where it is when a
+problem comes or goes.
 
 **Templates** fill in the fields; everything stays editable. **Device**: the list shows each
 serial adapter with its stable name (`/dev/serial/by-id/…`), vendor, product and serial
@@ -68,8 +80,8 @@ detection, line errors, FTDI latency) are not offered.
 
 **An adapter on another port**: the app remembers which adapter each connection had (vendor,
 product and serial number). When the device is missing and a free adapter of the same kind is
-plugged in (on another USB port, in the VM under another number), the connection's page and
-card say so, with a button to take it over; with several such adapters you pick the right
+plugged in (on another USB port, in the VM under another number), the Connections page and the
+connection's page say so, with a button to take it over; with several such adapters you pick the right
 one. An adapter with a serial number is only offered when the serial number matches.
 
 **Advanced** holds ser2net's options, all optional: flow control (RTS/CTS, XON/XOFF), modem
@@ -257,7 +269,7 @@ suggestions, not settings: check them against the device's documentation.
 
 **Running with a note**: a running connection shows this instead of "Running" when a known
 1-Wire device is missing, or a Modbus one had exceptions or timeouts since the last "Seen". It
-does not count as a problem.
+does not count as a problem; the Connections page has the filter **Notes** for it.
 
 **Seen**: once a problem is over, say after a short outage of the device, "Seen" next to the
 timeouts, exceptions, errors and refused writes marks them as seen: they count from 0 again,

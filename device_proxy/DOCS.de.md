@@ -52,12 +52,24 @@ ist.
 
 ## Verbindungen
 
-**Die Liste** zeigt die Verbindungen nach Art gruppiert (Seriell, Modbus, EnOcean, 1-Wire), mit
-einem Chip je Art zum Filtern. Für eine eigene Reihenfolge der Arten ziehst du einen Chip an
-seinem Griff ⠿, oder du wählst den Griff mit Tab und verschiebst ihn mit den Pfeiltasten; die App
-merkt sich die Reihenfolge für alle Browser und Geräte. Innerhalb einer Art stehen ein Gateway
-und sein Ersatz vorn nebeneinander, ausgeschaltete Verbindungen zuletzt, die übrigen nach Namen;
-eine Karte bleibt an ihrem Platz, wenn ein Problem kommt oder geht.
+**Braucht Aufmerksamkeit** steht oben, sobald etwas nicht stimmt, je Zeile mit dem nächsten
+Schritt: ein fehlendes Gerät (mit **Übernehmen**, wenn der Adapter woanders steckt), ein nicht
+erreichbares (**Adresse prüfen**), ein belegter Port, ein Gateway, das über seinen Ersatz läuft,
+ein Client, der nicht liest, eine Verbindung mit Hinweis (**Gesehen** bei Modbus) und ein neuer
+Rechner (**Bekannt** oder **Blockieren**). Ein Eintrag verschwindet von selbst, sobald er erledigt
+ist. Am Handy stehen die ersten drei in Kurzform da, der Rest hinter „weitere anzeigen“.
+
+**Die Liste** darunter zeigt die Verbindungen nach Art gruppiert (Seriell, Modbus, EnOcean,
+1-Wire, Netzwerk), je Zeile mit Zustand, der Adresse für Home Assistant (zum Kopieren), Clients,
+den Kennzahlen der Art (Datenrate seriell, Anfragen und Antwortzeit bei Modbus, Telegramme und
+Funkzeit bei EnOcean, Lesezugriffe und Geräte bei 1-Wire), den letzten Daten und dem Schalter. Am
+Handy und in schmalen Fenstern steht je Verbindung eine kurze Zeile mit Port und Schalter. Die
+Knöpfe darüber filtern nach Art, nach **Problemen** oder nach **Hinweisen**. Für eine eigene
+Reihenfolge der Arten ziehst du eine Gruppe am Griff ⠿ ihrer Überschrift, oder du wählst den
+Griff mit Tab und verschiebst sie mit den Pfeiltasten; die App merkt sich die Reihenfolge für alle
+Browser und Geräte. Innerhalb einer Art stehen ein Gateway und sein Ersatz vorn beieinander,
+ausgeschaltete Verbindungen zuletzt, die übrigen nach Namen; eine Zeile bleibt an ihrem Platz,
+wenn ein Problem kommt oder geht.
 
 **Vorlagen** füllen die Felder aus; alles bleibt änderbar. **Gerät**: die Liste zeigt jeden
 seriellen Adapter mit seinem stabilen Namen (`/dev/serial/by-id/…`), Hersteller, Produkt und
@@ -73,8 +85,8 @@ Gerät selbst brauchen (Baudrate erkennen, Leitungsfehler, FTDI-Latenz), gibt es
 
 **Ein Adapter an einem anderen Port**: die App merkt sich, welchen Adapter jede Verbindung hatte
 (Hersteller, Produkt und Seriennummer). Fehlt das Gerät und steckt ein freier Adapter derselben
-Art (an einem anderen USB-Port, in der VM unter einer anderen Nummer), sagen das die Seite und
-die Karte der Verbindung, mit einem Button zum Übernehmen; bei mehreren solchen Adaptern wählst
+Art (an einem anderen USB-Port, in der VM unter einer anderen Nummer), sagen das die Übersicht und
+die Seite der Verbindung, mit einem Button zum Übernehmen; bei mehreren solchen Adaptern wählst
 du den richtigen. Ein Adapter mit Seriennummer wird nur angeboten, wenn die Seriennummer passt.
 
 **Erweitert** enthält die Optionen von ser2net, alle optional: Flusskontrolle (RTS/CTS,
@@ -272,7 +284,7 @@ Einstellungen: prüfe sie gegen die Dokumentation des Geräts.
 
 **Läuft mit Hinweis**: Eine laufende Verbindung zeigt das statt „Läuft“, wenn ein bekanntes
 1-Wire-Gerät fehlt oder bei Modbus seit dem letzten „Gesehen“ Fehlerantworten oder Timeouts dazugekommen
-sind. Es zählt nicht als Problem.
+sind. Es zählt nicht als Problem; die Übersicht hat dafür den Filter **Hinweise**.
 
 **Gesehen**: Ist ein Problem vorbei, etwa nach einem kurzen Ausfall des Geräts, markiert „Gesehen“
 neben Timeouts, Fehlerantworten, Fehlern und abgewiesenen Schreibzugriffen diese als gesehen: sie
