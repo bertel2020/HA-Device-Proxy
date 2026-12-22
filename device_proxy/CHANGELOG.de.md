@@ -29,6 +29,9 @@
 
 ### Geändert
 
+- **Watchdog:**
+  - Die App gilt jetzt auch dann als nicht gesund, wenn ein Modbus-, 1-Wire- oder Netzwerk-Port, der schon gelauscht hat, ausfällt und so bleibt. Ein Port, den ein anderes Programm von Anfang an belegt, zählt nicht, damit die App nicht immer wieder neu startet.
+
 - **Seite Verbindungen:**
   - Je Verbindung eine Zeile statt Karten, mit der Adresse zum Kopieren und den Kennzahlen, die zur Art passen; am Handy eine kurze Zeile mit Schalter.
   - Die Arten sortierst du am Griff der Gruppenüberschrift statt am Filterknopf.

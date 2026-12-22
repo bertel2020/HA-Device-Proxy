@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+from controller_parts import patch
 
 from device_proxy.controller import Controller
 from device_proxy.db import Database
@@ -524,7 +525,7 @@ async def test_line_errors_marked_as_seen_count_from_there(
     assert (await request(port, "POST", seen, {"what": "counters"}))[0] == 409  # nothing read
     keys = ("frame", "parity", "overrun", "break", "buffer_overrun")
     read = {**dict.fromkeys(keys, 0), "parity": 5}  # what the kernel counted before the start
-    monkeypatch.setattr("device_proxy.controller.line_counters", lambda device: dict(read))
+    patch(monkeypatch, "line_counters", lambda device: dict(read))
     await controller._read_line_errors(c)  # the base
     read["parity"] = 8
     await controller._read_line_errors(c)

@@ -1207,7 +1207,9 @@ def lan_networks_of(text: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Net
         elif item:
             for network in parse_networks(item):
                 if network.prefixlen == 0:
-                    raise ValueError(f"{item} would let everyone in; choose “Anyone” under “Who may connect”")
+                    raise ValueError(
+                        f"{item} would let everyone in; choose “Anyone” under “Who may connect”"
+                    )
                 items.append(network)
     return items
 

@@ -25,7 +25,17 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "device_proxy" / "app"))
 
 from device_proxy import controller as controller_module  # noqa: E402
-from device_proxy import enocean, esp, onewire, onewire_bus, process, testcase  # noqa: E402
+from device_proxy import (  # noqa: E402  # noqa: E402
+    controller_ports,
+    controller_restart,
+    controller_tools,
+    enocean,
+    esp,
+    onewire,
+    onewire_bus,
+    process,
+    testcase,
+)
 from device_proxy.clients import KnownClients  # noqa: E402
 from device_proxy.controller import Controller  # noqa: E402
 from device_proxy.db import Database  # noqa: E402
@@ -409,7 +419,9 @@ async def main(port: int, offset: int = 0, replay: Path | None = None) -> None:
         product_id="0200",
         driver="cdc_acm",
     )
-    controller_module.scan = lambda: [enocean_stick, zwave_stick, adapter]
+    # every part of the controller that looks for adapters
+    for part in (controller_module, controller_ports, controller_restart, controller_tools):
+        part.scan = lambda: [enocean_stick, zwave_stick, adapter]
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp)
         device = await asyncio.start_server(modbus_device, "127.0.0.1", 0)

@@ -1,7 +1,8 @@
-"""Docker HEALTHCHECK: ser2net answers on its admin socket, and every active EnOcean gateway
-takes clients on its port (the EnOcean Eltako integration relies on them).
+"""Docker HEALTHCHECK: ser2net answers on its admin socket, every active EnOcean gateway takes
+clients on its port (the EnOcean Eltako integration relies on them), and no Modbus, 1-Wire or
+forwarded port that listened has stopped doing so (controller._not_listening).
 
-The gateways are not asked over their ports: a connection there is a client like any other
+The proxies are not asked over their ports: a connection there is a client like any other
 (it takes a place, may push out the integration with kickolduser and lands in the history).
 The app writes their state to HEALTH_FILE instead; a file that is not renewed means the app
 hangs."""
@@ -31,7 +32,7 @@ def healthy(path: str = ADMIN_SOCKET, state: Path = HEALTH_FILE) -> bool:
 
 
 def proxies_ok(state: Path = HEALTH_FILE) -> bool:
-    """The app's last word on its EnOcean gateways; fine while it has not written one yet."""
+    """The app's last word on its proxies' ports; fine while it has not written one yet."""
     try:
         data = json.loads(state.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -42,7 +43,7 @@ def proxies_ok(state: Path = HEALTH_FILE) -> bool:
 
 
 def write(names: list[str], state: Path = HEALTH_FILE) -> None:
-    """Called by the app every few seconds: the EnOcean gateways that do not listen."""
+    """Called by the app every few seconds: the connections that do not listen."""
     tmp = state.with_suffix(".tmp")
     tmp.write_text(json.dumps({"time": time.time(), "not_listening": names}), encoding="utf-8")
     tmp.replace(state)

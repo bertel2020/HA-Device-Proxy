@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from controller_parts import patch
 
-from device_proxy import controller as controller_module
-from device_proxy import devices, ha_mqtt
+from device_proxy import controller_restart, devices, ha_mqtt
 from device_proxy.admin import Client, PortStatus
-from device_proxy.controller import AUTO_RESTART_MAX, Controller
+from device_proxy.controller import Controller
+from device_proxy.controller_restart import AUTO_RESTART_MAX
 from device_proxy.db import Database
 from device_proxy.events import EventLog
 from device_proxy.model import AppConfig, Connection, Settings, ValidationError
@@ -102,15 +103,15 @@ async def test_restart_closes_and_opens_the_port(tmp_path: Path, monkeypatch: An
     assert c.id not in controller._paused
 
     resets: list[str] = []
-    monkeypatch.setattr(controller_module, "usb_node", lambda path: (Path("/x"), "1-1.3"))
+    patch(monkeypatch, "usb_node", lambda path: (Path("/x"), "1-1.3"))
 
     def reset(path: str) -> str:
         resets.append(path)
         assert admin.commands[-1].endswith("off")  # while ser2net has let go of it
         return "1-1.3"
 
-    monkeypatch.setattr(controller_module, "usb_reset", reset)
-    monkeypatch.setattr(controller_module, "scan", lambda: [])
+    patch(monkeypatch, "usb_reset", reset)
+    patch(monkeypatch, "scan", lambda: [])
     admin.commands.clear()
     result = await controller.restart_connection(c.id, "mqtt", usb=True)
     assert result == {"usb": "1-1.3", "usb_error": None} and resets == [str(device)]
@@ -119,7 +120,7 @@ async def test_restart_closes_and_opens_the_port(tmp_path: Path, monkeypatch: An
     def broken(path: str) -> str:
         raise OSError(13, "/dev/bus/usb/001/005: Permission denied")
 
-    monkeypatch.setattr(controller_module, "usb_reset", broken)
+    patch(monkeypatch, "usb_reset", broken)
     admin.commands.clear()
     result = await controller.restart_connection(c.id, "ui", usb=True)
     assert "Permission denied" in str(result["usb_error"])
@@ -143,7 +144,7 @@ async def test_baud_detection_leaves_a_port_off_that_was_switched_off_meanwhile(
         return []
 
     state = {"switch_off": False}
-    monkeypatch.setattr(controller_module, "detect", detect)
+    patch(monkeypatch, "detect", detect)
     for switch_off, last in ((False, "on"), (True, "off")):
         state["switch_off"] = switch_off
         controller.config = AppConfig(connections=(c,))
@@ -169,7 +170,7 @@ async def test_restart_refuses(tmp_path: Path, monkeypatch: Any) -> None:
     def not_usb(path: str) -> tuple[Path, str]:
         raise ValueError("not a USB adapter")
 
-    monkeypatch.setattr(controller_module, "usb_node", not_usb)
+    patch(monkeypatch, "usb_node", not_usb)
     with pytest.raises(ValueError, match="device of this host"):
         await controller.restart_connection(network.id, "ui", usb=True)
     with pytest.raises(ValueError, match="not active"):
@@ -343,16 +344,16 @@ async def test_power_cycle_switches_off_and_on_while_the_device_is_closed(
     controller = _controller(tmp_path, c)
     admin = _Admin()
     monkeypatch.setattr(controller, "admin", admin)
-    monkeypatch.setattr(controller_module, "POWER_OFF", 0)
-    monkeypatch.setattr(controller_module, "POWER_RETRY", 0)
-    monkeypatch.setattr(controller_module, "scan", list)
+    patch(monkeypatch, "POWER_OFF", 0)
+    patch(monkeypatch, "POWER_RETRY", 0)
+    patch(monkeypatch, "scan", list)
     calls: list[tuple[str, bool]] = []
 
     def switch(entity: str, on: bool) -> None:
         assert admin.commands[-1].endswith("off")  # ser2net has let go of the device
         calls.append((entity, on))
 
-    monkeypatch.setattr(controller_module, "set_switch", switch)
+    patch(monkeypatch, "set_switch", switch)
     result = await controller.restart_connection(c.id, "ui", power=True)
     assert calls == [("switch.hub", False), ("switch.hub", True)]
     assert result["power"] == "switch.hub" and "power_error" not in result
@@ -368,24 +369,24 @@ async def test_power_cycle_asks_the_switch_again_to_come_back_on(
     c = Connection("Stick", str(device), 3333, id="0000000a", power_switch="switch.hub")
     controller = _controller(tmp_path, c)
     monkeypatch.setattr(controller, "admin", _Admin())
-    monkeypatch.setattr(controller_module, "POWER_OFF", 0)
-    monkeypatch.setattr(controller_module, "POWER_RETRY", 0)
-    monkeypatch.setattr(controller_module, "scan", list)
+    patch(monkeypatch, "POWER_OFF", 0)
+    patch(monkeypatch, "POWER_RETRY", 0)
+    patch(monkeypatch, "scan", list)
     calls: list[bool] = []
 
     def flaky(entity: str, on: bool) -> None:
         calls.append(on)
-        if on and calls.count(True) < controller_module.POWER_ON_TRIES:
+        if on and calls.count(True) < controller_restart.POWER_ON_TRIES:
             raise OSError("busy")
 
-    monkeypatch.setattr(controller_module, "set_switch", flaky)
+    patch(monkeypatch, "set_switch", flaky)
     result = await controller.restart_connection(c.id, "ui", power=True)
-    assert calls.count(True) == controller_module.POWER_ON_TRIES and "power_error" not in result
+    assert calls.count(True) == controller_restart.POWER_ON_TRIES and "power_error" not in result
 
     def broken(entity: str, on: bool) -> None:
         raise OSError("no Home Assistant")
 
-    monkeypatch.setattr(controller_module, "set_switch", broken)
+    patch(monkeypatch, "set_switch", broken)
     result = await controller.restart_connection(c.id, "ui", power=True)
     assert result["power_error"] == "no Home Assistant"
     assert "power_cycle_failed" in [k for k, _ in _kinds(controller)]
@@ -523,9 +524,7 @@ def test_low_latency_is_set_again_when_the_adapter_comes_back(
     other = Connection("Other", str(tmp_path / "ttyUSB1"), 3334, id="0000000b", low_latency=True)
     controller = _controller(tmp_path, c, other)
     set_for: list[str] = []
-    monkeypatch.setattr(
-        controller_module, "set_low_latency", lambda path: set_for.append(path) or "set"
-    )
+    patch(monkeypatch, "set_low_latency", lambda path: set_for.append(path) or "set")
     controller.check_devices()  # both missing
     assert set_for == []
     device.write_bytes(b"")
@@ -565,7 +564,7 @@ async def test_baud_detection_waits_for_a_restart_and_the_other_way_round(
     controller._paused.clear()
     admin = _Admin()
     monkeypatch.setattr(controller, "admin", admin)
-    monkeypatch.setattr(controller_module, "detect", lambda device, progress: [])
+    patch(monkeypatch, "detect", lambda device, progress: [])
     job_id = controller.start_detect(c.id)
     with pytest.raises(ValueError, match="right now"):  # before the job has even begun
         await controller.restart_connection(c.id, "ui")

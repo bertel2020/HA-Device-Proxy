@@ -4,8 +4,8 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from controller_parts import patch
 
-from device_proxy import controller as controller_module
 from device_proxy.controller import Controller
 from device_proxy.db import Database
 from device_proxy.events import EventLog
@@ -118,7 +118,7 @@ async def test_a_proxy_that_ended_by_an_error_starts_again(
         store, EventLog(db), tmp_path / "s.yaml", trace=TraceHub(tmp_path / "t", tmp_path / "shm")
     )
     controller.config = config
-    monkeypatch.setattr(controller_module, "PROXY_RESTART", 0)
+    patch(monkeypatch, "PROXY_RESTART", 0)
     try:
         await controller._reconcile_proxies()
         first = controller.proxies["0000000d"]
@@ -188,13 +188,13 @@ async def test_the_reset_button_of_a_onewire_usb_bus(
     bus = Connection("1-Wire", "", 14304, kind="onewire", link="usb")
     resets: list[Path] = []
     adapter = UsbDevice("1-1.2", "/dev/bus/usb/001/004", "DS1490F", "")
-    monkeypatch.setattr(controller_module, "usb_devices", lambda *ids: [adapter])
-    monkeypatch.setattr(controller_module, "reset_node", resets.append)
+    patch(monkeypatch, "usb_devices", lambda *ids: [adapter])
+    patch(monkeypatch, "reset_node", resets.append)
     monkeypatch.setattr(onewire, "USB_BACK", 0)
     result: dict[str, object] = {}
     await controller._reset_usb(bus, result)
     assert result == {"usb": "1-1.2"} and resets == [Path("/dev/bus/usb/001/004")]
-    monkeypatch.setattr(controller_module, "usb_devices", lambda *ids: [])
+    patch(monkeypatch, "usb_devices", lambda *ids: [])
     result = {}
     await controller._reset_usb(bus, result)
     assert result == {"usb_error": "no 1-Wire USB adapter found"}

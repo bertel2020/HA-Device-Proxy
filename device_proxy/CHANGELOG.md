@@ -29,6 +29,9 @@
 
 ### Changed
 
+- **Watchdog:**
+  - The app now also counts as unhealthy when a Modbus, 1-Wire or network port that was listening stops doing so and stays that way. A port another program holds from the start does not count, so the app is not restarted over and over.
+
 - **Connections page:**
   - One row per connection instead of cards, with the address to copy and the figures that fit its kind; on a phone a short row with its switch.
   - To reorder the kinds, drag a group by the grip in its heading instead of a filter chip.

@@ -446,7 +446,8 @@ async def test_a_change_keeps_the_version_before_and_what_worked(tmp_path: Path)
 
 
 async def test_a_name_is_no_change_to_go_back_from(tmp_path: Path) -> None:
-    from device_proxy.controller import NOTES, Controller
+    from device_proxy.controller import Controller
+    from device_proxy.controller_health import NOTES
     from device_proxy.db import Database
     from device_proxy.events import EventLog
     from device_proxy.store import Store
