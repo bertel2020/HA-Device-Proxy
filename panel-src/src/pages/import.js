@@ -227,7 +227,7 @@ export class ImportDialog extends Page {
       <div class="sum">${[["added", added], ["changed", changed], ...(removed ? [["removed", removed]] : []), ["skipped", skipped]].map(([k, v]) => html`<div><b>${v}</b>${t(`sum_${k}`)}</div>`)}</div>
       ${off.length ? html`<p class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("doneOff", { n: off.join(", ") })}</p>` : ""}
       <p class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("doneText")}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-p" href="#/connections" @click=${this._close}>${t("toConnections")}</a><a class="btn btn-s" href="#/settings" @click=${this._close}>${t("sHistory")}</a></div></section>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-p" href="#/connections" @click=${this._close}>${t("toConnections")}</a><a class="btn btn-s" href="#/settings/hist" @click=${this._close}>${t("sHistory")}</a></div></section>`;
   }
 
   _close() {

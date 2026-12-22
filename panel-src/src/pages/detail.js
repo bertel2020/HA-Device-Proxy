@@ -804,7 +804,7 @@ export class DetailPage extends Page {
                 ${Object.entries(a.urls).map(([k, u]) => html`<div class="row" style="gap:4px;margin-top:4px">
                   <span class="mono" style="font-size: calc(13px * var(--fs, 1));overflow-wrap:anywhere">${u}</span>
                   ${this._copyBtn(`${a.target}${k}`, u)}</div>`)}
-                ${a.reachable ? "" : html`<div class="hint" style="margin-top:2px">${a.host ? html`${t(`why_${a.why}`, { a: c.remaddr })}${a.why === "network" ? html` <a href="#/settings">${t("settingsTitle")}</a>` : html` <a href="#/edit/${c.id}">${t("edit")}</a>`}` : t("lanUnknown")}</div>`}
+                ${a.reachable ? "" : html`<div class="hint" style="margin-top:2px">${a.host ? html`${t(`why_${a.why}`, { a: c.remaddr })}${a.why === "network" ? html` <a href="#/settings/net">${t("settingsTitle")}</a>` : html` <a href="#/edit/${c.id}">${t("edit")}</a>`}` : t("lanUnknown")}</div>`}
               </div>`)}
     </div>
     `, false, "addresses", !matchMedia("(max-width: 600px)").matches);

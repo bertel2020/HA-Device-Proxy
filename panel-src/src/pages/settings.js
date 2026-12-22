@@ -10,13 +10,27 @@ const REPEATS = 3; // from this many connections in a row a client counts as com
 const ROWS_SHOWN = 8;
 const HISTORY_REFRESH = 30000; // ms, while a computer is open
 const NUMBERS = ["history_days", "trace_file_mb", "trace_keep", "debounce_count", "debounce_minutes"];
-// the settings saved with a section's button; the others take effect when chosen
-const ROWS = {
+// the settings collected in the draft and saved with the one bar, with the page each is on; the
+// others (the source, what is done with a computer, language and look) take effect when chosen
+const PAGES = {
+  net: ["listen", "lan_networks"],
+  clients: ["notify_new_clients"],
   notify: ["notify_grace", "no_client_minutes", "notify_service", "notify_language", "notify_dismiss", "notify_resolved", "notify_stuck", "notify_line_errors", "notify_degraded", "notify_ser2net"],
   mqtt: ["mqtt_enabled", "mqtt_prefix", "mqtt_base", "mqtt_interval", "mqtt_host", "mqtt_port", "mqtt_user", "mqtt_password", "mqtt_tls"],
   enocean: ["enocean_discovery", "enocean_status_port"],
-  app: ["log_level", ...NUMBERS],
+  log: ["log_level", ...NUMBERS],
 };
+// the home networks have their own draft (lanDraft), compared as one text
+const DRAFT_KEYS = Object.values(PAGES).flat().filter((k) => k !== "lan_networks");
+// the menu: groups of pages, the address of each is #/settings/<id>
+const MENU = [
+  ["grpAccess", [["net", "sNetNav"], ["clients", "sClients"]]],
+  ["setGrpHa", [["notify", "sNotify"], ["mqtt", "sMqtt"], ["enocean", "sEnocean"]]],
+  ["setGrpData", [["backup", "sBackup"], ["hist", "sHistory"], ["log", "sLogging"]]],
+  ["appSide", [["look", "sLook"], ["src", "sSourceNav"], ["about", "sAbout"]]],
+];
+const PAGE_TITLES = Object.fromEntries(MENU.flatMap(([, pages]) => pages));
+const words = (text) => (text || "").split(/[\s,;]+/).filter(Boolean);
 
 /** A short line diff of two JSON texts, enough to see what a version changed. */
 function lineDiff(before, after) {
@@ -39,7 +53,7 @@ export const SETTING_DEFAULTS = {
 export class SettingsPage extends Page {
   static properties = {
     state: { attribute: false }, section: {}, mqttIds: { state: true }, clientOpen: { state: true }, clientRange: { state: true }, clientHist: { state: true }, clientAll: { state: true }, blockAdd: { state: true }, draft: { state: true }, custom: { state: true }, customText: { state: true }, customCheck: { state: true }, customOpen: { state: true },
-    versions: { state: true }, open: { state: true }, histAll: { state: true }, runtime: { state: true }, exportDisabled: { state: true }, ownBroker: { state: true }, mqttTest: { state: true }, copied: { state: true }, lanDraft: { state: true }, lanInput: { state: true }, lanErr: { state: true }, diffs: { state: true }, services: { state: true }, active: { state: true },
+    versions: { state: true }, open: { state: true }, histAll: { state: true }, runtime: { state: true }, exportDisabled: { state: true }, ownBroker: { state: true }, mqttTest: { state: true }, copied: { state: true }, lanDraft: { state: true }, lanInput: { state: true }, lanErr: { state: true }, diffs: { state: true }, services: { state: true }, saving: { state: true },
   };
 
   static styles = [...Page.styles, css`
@@ -89,25 +103,34 @@ export class SettingsPage extends Page {
     .cl-add { display: flex; flex-wrap: wrap; gap: 8px; }
     .cl-add .inp { flex: 1 1 200px; width: auto; }
     .layout { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-    .side { flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; }
-    /* beside the content (not wrapped above it) the menu stays in view while scrolling */
-    @media (min-width: 864px) {
-      .side { position: sticky; top: calc(var(--header-h) + 16px); max-height: calc(100vh - var(--header-h) - 32px); overflow-y: auto; }
-    }
-    .side a { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 10px; text-decoration: none; color: var(--neutral); }
+    .side { flex: 1 1 200px; display: flex; flex-direction: column; gap: 14px; }
+    .side .sgrp { display: flex; flex-direction: column; gap: 2px; }
+    .side .sgrp > .label { padding: 4px 12px; }
+    .side a { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; text-decoration: none; color: var(--neutral); }
     .side a:hover { background: var(--line); color: var(--text); }
-    .side a[aria-current="true"] { background: var(--accent-soft); color: var(--accent-hover); }
+    .side a .sname { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+    .side a .ssum, .side a .go, .back { display: none; }
     .content { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
-    .card { scroll-margin-top: calc(var(--header-h) + 16px); }
-    /* above the content (phone, tablet): the sections as one row of chips that stays under the
-       header while scrolling, the current one marked, as the filters of the connection list */
+    .savebar { position: sticky; bottom: calc(var(--nav-b, 0px) + 8px); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px;
+      padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 16px var(--shadow-c); }
+    .savebar .what { flex: 1 1 200px; min-width: 0; }
+    /* beside the content (not wrapped above it) the menu stays in view while scrolling; without a
+       page in the address the first one is shown */
+    @media (min-width: 864px) {
+      .side { position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; }
+      .side a[aria-current="page"], .layout.index .side a.first { background: var(--accent-soft); color: var(--accent-hover); }
+    }
+    /* phone and narrow tablet: the list of pages with what each is set to, or one page with the way back */
     @media (max-width: 863px) {
-      .side { position: sticky; top: var(--sticky-top, 0px); z-index: 4; flex: 1 1 100%; flex-direction: row; gap: 6px; overflow-x: auto; scrollbar-width: none;
-        margin: -8px -16px 0; padding: 8px 16px; background: var(--bg); }
-      .side::-webkit-scrollbar { display: none; }
-      .side a { flex: none; min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--input-line); background: var(--surface); color: var(--text); white-space: nowrap; }
-      .side a[aria-current="true"] { border-color: var(--accent); }
-      .card { scroll-margin-top: calc(var(--sticky-top, 0px) + 60px); }
+      .side, .content { flex: 1 1 100%; }
+      .layout.index .content, .layout:not(.index) .side { display: none; }
+      .side .sgrp { gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      .side .sgrp > .label { padding: 10px 14px 4px; }
+      .side a { min-height: 56px; padding: 6px 14px; border-radius: 0; border-top: 1px solid var(--line-2); color: var(--text); }
+      .side a .ssum { display: block; font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
+      .side a .go { display: flex; color: var(--muted); transform: rotate(-90deg); }
+      .back { display: inline-flex; align-items: center; min-height: 44px; margin: -8px 0 0; align-self: flex-start; }
+      .savebar .btn, .seg button, .content .btn, .content .inp:not(textarea), .content .chk { min-height: 44px; }
     }
     ol { list-style: none; margin: 0; padding: 0; }
     li { border-top: 1px solid var(--line-2); padding: 12px 0; display: flex; flex-direction: column; gap: 10px; }
@@ -156,73 +179,66 @@ export class SettingsPage extends Page {
     this._loadVersions();
     this._loadCustom();
     api("api/notify/services").then((list) => { this.services = list; }).catch(() => { this.services = []; });
-    this._onScroll = () => {
-      if (this._pinned) return; // a chip or link was tapped: its section stays marked until the scroll stops
-      const sections = [...this.renderRoot.querySelectorAll("section.card[id]")];
-      const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      // a section counts once its top is in the upper third (and under the header and the chips on a
-      // phone): the one mostly in view is marked, not the one whose last lines still show at the top
-      const limit = Math.max(140, (this._stickyTop || 0) + 72, window.innerHeight * 0.3);
-      const here = bottom ? sections[sections.length - 1] : sections.filter((el) => el.getBoundingClientRect().top <= limit).pop() || sections[0];
-      if (here && here.id !== this.active) this.active = here.id;
-    };
-    window.addEventListener("scroll", this._onScroll, { passive: true });
-    this._onScrollEnd = () => { this._pinned = null; };
-    window.addEventListener("scrollend", this._onScrollEnd);
-    // the row of chips sticks right under the app's header, whose height changes with the width
-    const header = this.getRootNode().querySelector?.("header");
-    if (header) {
-      this._headerSize = new ResizeObserver(() => {
-        this._stickyTop = header.offsetHeight;
-        this.style.setProperty("--sticky-top", `${this._stickyTop}px`);
-      });
-      this._headerSize.observe(header);
-    }
     this._leave = (e) => { if (this._dirty()) { e.preventDefault(); e.returnValue = ""; } };
     window.addEventListener("beforeunload", this._leave);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("scroll", this._onScroll);
-    window.removeEventListener("scrollend", this._onScrollEnd);
     window.removeEventListener("beforeunload", this._leave);
-    this._headerSize?.disconnect();
-    clearTimeout(this._pinTimer);
   }
 
-  /** Scroll to a section and mark it at once; also when it is too short to reach the upper third. */
-  _goto(id) {
-    this.active = this._pinned = id;
-    clearTimeout(this._pinTimer);
-    this._pinTimer = setTimeout(() => { this._pinned = null; }, 2000); // browsers without scrollend
-    this.renderRoot.getElementById(id).scrollIntoView({ behavior: "smooth" });
+  /** The collected settings that differ from the saved ones. */
+  _changed() {
+    const d = this.draft, s = this.state?.settings;
+    if (!d || !s) return [];
+    const keys = DRAFT_KEYS.filter((k) => d[k] !== s[k]);
+    if (this.lanDraft && this._lanText() !== words(s.lan_networks).join(" ")) keys.push("lan_networks");
+    return keys;
   }
 
-  /** Changes not saved yet: a section's fields, the home networks or the own ser2net.yaml. */
+  /** Changes not saved yet: collected settings or the own ser2net.yaml. */
   _dirty() {
-    if (!this.draft || !this.state) return false;
-    const fields = Object.values(ROWS).flat().some((k) => this.draft[k] !== this.state.settings[k]);
     const own = this.custom && (this.customText ?? "") !== (this.custom.text ?? "");
-    return fields || (!!this.lanDraft && this._lanText() !== this.state.settings.lan_networks) || !!own;
+    return this._changed().length > 0 || !!own;
   }
 
   discardText = "discardSettingsConfirm";  // what the frame asks before leaving
 
+  /** The pages of the settings share one draft: going from one to the other asks nothing. */
+  _keeps(hash) { return /^#\/settings(\/|$)/.test(hash); }
+
   /** The frame leaves the page after asking: the changes are given up. */
   discard() {
-    this.draft = { ...this.state.settings };
-    this.lanDraft = null;
+    this._reset();
     if (this.custom) this.customText = this.custom.text;
   }
 
-  firstUpdated() { this._onScroll(); }
+  _reset() {
+    this.draft = { ...this.state.settings };
+    this.lanDraft = null;
+    this.lanErr = "";
+    this.lanInput = "";
+    this.ownBroker = undefined;
+    this.mqttTest = null;
+  }
 
   willUpdate(changed) {
     if (!this.draft && this.state) this.draft = { ...this.state.settings };
-    if (changed.has("section") && this.section === "mqtt" && !this.state?.mqtt.broker) this.ownBroker = true; // from the note: no broker was found, so one is to be entered
+    else if (this.draft && changed.has("state")) this._follow(changed.get("state")?.settings);
+    // from the note: no broker was found, so one is to be entered
+    if (changed.has("section") && this.section === "mqtt" && this.ownBroker === undefined && this.state && !this.state.mqtt.broker) this.ownBroker = true;
     if (changed.has("clientOpen") || changed.has("clientRange")) { this.clientAll = false; this._loadClientHistory(); }
     else if (changed.has("state") && this.clientOpen && Date.now() - this._histAt > HISTORY_REFRESH) this._loadClientHistory(true);
+  }
+
+  /** What was not edited here follows the saved settings, so a change made elsewhere is neither
+   *  shown as unsaved nor written back. */
+  _follow(before) {
+    if (!before) return;
+    const next = {};
+    for (const k of DRAFT_KEYS) if (this.draft[k] === before[k] && this.state.settings[k] !== before[k]) next[k] = this.state.settings[k];
+    if (Object.keys(next).length) this.draft = { ...this.draft, ...next };
   }
 
   async _loadClientHistory(quiet = false) {
@@ -239,6 +255,7 @@ export class SettingsPage extends Page {
   async _afterRestore() {
     this.refresh();
     this._loadVersions();
+    this.lanDraft = null;
     try { this.draft = { ...(await api("api/state")).settings }; } catch { this.draft = null; }
   }
 
@@ -341,12 +358,7 @@ export class SettingsPage extends Page {
       <div><button class="btn btn-p" @click=${this._applyIds}>${t("mqttIdsApply")}</button></div>`;
   }
 
-  updated(changed) {
-    if (changed.has("section") && this.section) this.renderRoot.getElementById(this.section)?.scrollIntoView();
-    if (changed.has("active")) { // the chip of the current section into view in its row (phone)
-      const side = this.renderRoot.querySelector(".side"), chip = side?.querySelector('a[aria-current="true"]');
-      if (side && chip && side.scrollWidth > side.clientWidth) side.scrollTo({ left: chip.offsetLeft - (side.clientWidth - chip.offsetWidth) / 2, behavior: "smooth" });
-    }
+  updated() {
     if (!this._focusName) return;
     const field = this.renderRoot.querySelector(`[data-name="${this._focusName}"]`);
     if (field) { field.focus(); this._focusName = null; }
@@ -512,11 +524,28 @@ export class SettingsPage extends Page {
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
 
-  /** The Save button of a card: active once one of the card's settings differs from the saved one. */
-  _saveRow(keys) {
-    const dirty = keys.some((k) => this.draft[k] !== this.state.settings[k]);
-    return html`<div class="actions" style="align-items:center;gap:12px">${dirty ? html`<span class="hint">${t("unsaved")}</span>` : ""}
-      <button class="btn btn-p" ?disabled=${!dirty} @click=${() => this._saveSettings(Object.fromEntries(keys.map((k) => [k, this.draft[k]])))}>${t("save")}</button></div>`;
+  /** The one save bar: which pages have changes, give them up or save them all. */
+  _saveBar() {
+    const changed = this._changed();
+    if (!changed.length) return "";
+    const pages = Object.entries(PAGES).filter(([, keys]) => keys.some((k) => changed.includes(k))).map(([id]) => t(PAGE_TITLES[id]));
+    return html`<div class="savebar" role="region" aria-label=${t("unsaved")}>
+      <span class="what" role="status"><span class="chip warn">${t("unsaved")}</span> <span class="hint">${pages.join(", ")}</span></span>
+      <button type="button" class="btn btn-g" ?disabled=${this.saving} @click=${() => this._reset()}>${t("discard")}</button>
+      <button type="button" class="btn btn-p" ?disabled=${this.saving} @click=${() => this._saveAll()}>${t("save")}</button></div>`;
+  }
+
+  /** A change of who may connect drops the clients: it asks first, with what it does. */
+  async _saveAll() {
+    const patch = Object.fromEntries(this._changed().map((k) => [k, k === "lan_networks" ? this._lanText() : this.draft[k]]));
+    this.saving = true;
+    try {
+      if ("listen" in patch || "lan_networks" in patch) {
+        const effects = await effectsOf("api/settings/effects", { settings: patch });
+        if (!(await confirmDialog(this, withEffects(t("listen" in patch ? "listenConfirm" : "lanConfirm"), effects), t("confirm")))) return;
+      }
+      if (await this._saveSettings(patch) && "lan_networks" in patch) this.lanDraft = null;
+    } finally { this.saving = false; }
   }
 
   async _saveSettings(patch) {
@@ -563,22 +592,14 @@ export class SettingsPage extends Page {
     this.lanErr = "";
   }
 
-  async _lanSave() {
-    const patch = { lan_networks: this._lanText() };
-    const effects = await effectsOf("api/settings/effects", { settings: patch });
-    if (!(await confirmDialog(this, withEffects(t("lanConfirm"), effects), t("confirm")))) return;
-    if (await this._saveSettings(patch)) this.lanDraft = null;
-  }
-
-  async _changeListen(v) {
-    if (v === this.state.settings.listen) return;
-    const saved = (this.state.settings.lan_networks || "").split(/[\s,;]+/).filter(Boolean).sort().join(" ");
+  _chooseListen(v) {
+    if (v === this.draft.listen) return;
+    const saved = words(this.state.settings.lan_networks).sort().join(" ");
     const legacy = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"].join(" ");
     // Home network starts with just this host's network; a list the user built stays
-    const patch = v === "lan" && (!saved || saved === legacy) ? { listen: v, lan_networks: "own" } : { listen: v };
-    const effects = await effectsOf("api/settings/effects", { settings: patch });
-    if (!(await confirmDialog(this, withEffects(t("listenConfirm"), effects), t("confirm")))) return;
-    this._saveSettings(patch);
+    this.lanDraft = v === "lan" && v !== this.state.settings.listen && (!saved || saved === legacy) ? { own: true, nets: [] } : null;
+    this.lanErr = "";
+    this.draft = { ...this.draft, listen: v };
   }
 
   async _useOwn() {
@@ -716,39 +737,35 @@ export class SettingsPage extends Page {
     return settingRow({ id: `s-${key}`, label, hint, unit, base: SETTING_DEFAULTS[key], disabled, value: this.draft[key], onValue: (v) => { this.draft = { ...this.draft, [key]: v }; } });
   }
 
-  render() {
-    const s = this.state, d = this.draft;
-    if (!d) return "";
-    const own = s.source === "custom";
-    const conns = s.connections || [];
-    const noClient = conns.some((c) => c.notify_no_client);
-    const deviating = conns.filter((c) => c.bind || c.remaddr).length;
-    const lan = this._lan();
-    const lanDirty = this._lanText() !== (s.settings.lan_networks || "").trim().split(/[\s,;]+/).filter(Boolean).join(" ");
-    const lanSaved = s.settings.lan_networks.split(/[\s,;]+/).filter(Boolean).length;
-    const lanSub = lanSaved === 0 ? t("netsub_lan_none") : lanSaved === 1 ? t("netsub_lan_one") : t("netsub_lan_many", { n: lanSaved });
-    const ownBroker = this.ownBroker ?? !!d.mqtt_host;
-    const advanced = d.mqtt_prefix !== "homeassistant" || d.mqtt_base !== "device_proxy" || d.mqtt_interval !== 10;
-    const mqttChip = !s.settings.mqtt_enabled ? html`<span class="chip">${t("mqttStateOff")}</span>`
-      : !s.mqtt.broker ? html`<span class="chip warn">${t("mqttStateNone")}</span>`
-      : html`<span class="chip ${s.mqtt.connected ? "ok" : "warn"}">${s.mqtt.connected ? t("mqttConnected") : t("mqttDisconnected")}</span>`;
-    const gateways = conns.filter((c) => c.kind === "enocean" && c.enabled).length;
-    const eoStatus = s.enocean_status;
-    const check = this.customCheck;
-    const ready = !!check && !check.errors.length && !!(this.customText || "").trim();
-    return html`<h1 style="margin:0 0 16px">${t("settingsTitle")}</h1>
-      <div class="layout">
-      <nav class="side" aria-label=${t("settingsTitle")}>
-        ${[["net", "sNetNav"], ["clients", "sClients"], ["backup", "sBackup"], ["hist", "sHistory"], ["notify", "sNotify"], ["mqtt", "sMqtt"], ["enocean", "sEnocean"], ["log", "sLogging"], ["src", "sSourceNav"], ["about", "sAbout"]].map(([id, k]) =>
-          html`<a href="#/settings" aria-current=${(this.active || "net") === id ? "true" : "false"} @click=${(e) => { e.preventDefault(); this._goto(id); }}>${t(k)}</a>`)}
-      </nav>
-      <div class="content">
+  /** Per page one line of what is set, for the list on a narrow screen, and what needs a look. */
+  _summaries(lanSub, gateways) {
+    const s = this.state, v = s.settings;
+    const known = s.known_clients?.length || 0, blocked = s.blocked_clients?.length || 0, fresh = s.new_clients?.length || 0;
+    const chip = (text, cls = "warn") => html`<span class="chip ${cls}">${text}</span>`;
+    return {
+      net: [v.listen === "lan" ? `${t("net_lan")} · ${lanSub}` : t(`net_${v.listen}`)],
+      clients: [t("setSumClients", { k: known, b: blocked }), fresh ? chip(t("setSumNew", { n: fresh })) : ""],
+      notify: [v.notify_service ? t("setSumPhone", { s: v.notify_service }) : t("setSumBell")],
+      mqtt: [!v.mqtt_enabled ? t("mqttStateOff") : v.mqtt_host ? t("mqttOwn") : t("mqttAuto"), v.mqtt_enabled && !s.mqtt.broker ? chip(t("mqttStateNone")) : ""],
+      enocean: [gateways ? tn("eoStatusOn", gateways, { n: gateways }) : t("eoStatusOff")],
+      backup: [t("setSumBackup")],
+      hist: [this.versions ? tn("setSumHist", this.versions.length, { n: this.versions.length }) : ""],
+      log: [t("setSumLog", { d: v.history_days, mb: v.trace_file_mb })],
+      look: [[`scheme_${look().scheme}`, `mode_${look().mode}`, `size_${look().size}`].map((k) => t(k)).concat(LANGUAGES.find(([code]) => code === lang)?.[1]).join(", ")],
+      src: [t(v.source === "custom" ? "srcOwnOn" : "srcForms")],
+      about: [t("setSumAbout", { v: s.version })],
+    };
+  }
+
+  /** Who may connect; saved with the bar, after asking. */
+  _netPage(s, d, lan, lanSub, deviating) {
+    return html`
         <section id="net" class="card" aria-labelledby="t-net">
           <div><h2 id="t-net">${t("sNet")}</h2><p class="hint" style="margin-top:4px">${t("sNetSub")}</p></div>
           <div class="choices quad" role="radiogroup" aria-labelledby="t-net" @keydown=${radioKeys}>${["local", "apps", "lan", "all"].map((v) => html`<button type="button" class="choice" role="radio"
-            aria-checked=${s.settings.listen === v ? "true" : "false"} tabindex=${radioTab(s.settings.listen === v)} @click=${() => this._changeListen(v)}>
+            aria-checked=${d.listen === v ? "true" : "false"} tabindex=${radioTab(d.listen === v)} @click=${() => this._chooseListen(v)}>
             <b style="font-weight:500">${t(`net_${v}`)}${v === "lan" ? html` <span class="chip" style="min-height:20px;padding:0 8px;font-size: max(10.5px, calc(12px * var(--fs, 1)))">${t("netDefault")}</span>` : ""}</b><span class="hint">${v === "lan" ? lanSub : t(`netsub_${v}`)}</span></button>`)}</div>
-          ${s.settings.listen === "lan" ? html`<div class="grp" style="gap:12px">
+          ${d.listen === "lan" ? html`<div class="grp" style="gap:12px">
             <div><h3>${t("lanTitle")}</h3><div class="hint" style="margin-top:2px">${t("lanSub")}</div></div>
             <div class="pills">
               <label class="chip ${lan.own ? "info" : ""}" style="cursor:pointer;min-height:34px;gap:8px"><input type="checkbox" .checked=${lan.own} @change=${(e) => { this.lanDraft = { ...lan, own: e.target.checked }; }}>
@@ -764,22 +781,52 @@ export class SettingsPage extends Page {
               <button class="btn btn-s" @click=${() => this._lanAdd()}>${t("lanAdd")}</button>
             </div>
             ${this.lanErr ? html`<div class="note bad" role="alert">${this.lanErr}</div>` : ""}
-            <div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-              <a href="#/settings" @click=${(e) => { e.preventDefault(); this.lanDraft = { own: false, nets: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] }; }}>${t("lanPrivate")}</a>
-              ${lanDirty ? html`<span class="hint" style="margin-left:auto">${t("unsaved")}</span>` : ""}<button class="btn btn-p" style="${lanDirty ? "" : "margin-left:auto"}" ?disabled=${!lanDirty} @click=${() => this._lanSave()}>${t("save")}</button>
-            </div>
+            <div><button type="button" class="btn btn-g" style="padding-left:0" @click=${() => { this.lanDraft = { own: false, nets: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] }; }}>${t("lanPrivate")}</button></div>
           </div>` : ""}
-          ${s.settings.listen === "all" ? html`<div class="note bad" role="alert">${t("netWarn")}</div>` : ""}
+          ${d.listen === "all" ? html`<div class="note bad" role="alert">${t("netWarn")}</div>` : ""}
           ${deviating ? html`<div class="hint" style="font-size: calc(13px * var(--fs, 1))">${deviating === 1 ? t("netDeviateOne") : t("netDeviateMany", { n: deviating })} <a href="#/connections">${t("netDeviateLink")}</a></div>` : ""}
           <div class="hint">${t("netChangeHint")}</div>
-        </section>
+        </section>`;
+  }
 
+  render() {
+    const s = this.state, d = this.draft;
+    if (!d) return "";
+    const own = s.source === "custom";
+    const conns = s.connections || [];
+    const noClient = conns.some((c) => c.notify_no_client);
+    const deviating = conns.filter((c) => c.bind || c.remaddr).length;
+    const lan = this._lan();
+    const lanSaved = words(s.settings.lan_networks).length;
+    const lanSub = lanSaved === 0 ? t("netsub_lan_none") : lanSaved === 1 ? t("netsub_lan_one") : t("netsub_lan_many", { n: lanSaved });
+    const ownBroker = this.ownBroker ?? !!d.mqtt_host;
+    const page = PAGE_TITLES[this.section] ? this.section : "";
+    const shown = page || "net";
+    const advanced = d.mqtt_prefix !== "homeassistant" || d.mqtt_base !== "device_proxy" || d.mqtt_interval !== 10;
+    const mqttChip = !s.settings.mqtt_enabled ? html`<span class="chip">${t("mqttStateOff")}</span>`
+      : !s.mqtt.broker ? html`<span class="chip warn">${t("mqttStateNone")}</span>`
+      : html`<span class="chip ${s.mqtt.connected ? "ok" : "warn"}">${s.mqtt.connected ? t("mqttConnected") : t("mqttDisconnected")}</span>`;
+    const gateways = conns.filter((c) => c.kind === "enocean" && c.enabled).length;
+    const eoStatus = s.enocean_status;
+    const check = this.customCheck;
+    const ready = !!check && !check.errors.length && !!(this.customText || "").trim();
+    const summaries = this._summaries(lanSub, gateways);
+    return html`<h1 style="margin:0 0 16px">${t("settingsTitle")}</h1>
+      <div class="layout ${page ? "" : "index"}">
+      <nav class="side" aria-label=${t("settingsTitle")}>${MENU.map(([group, pages]) => html`<div class="sgrp"><span class="label">${t(group)}</span>
+        ${pages.map(([id, k]) => html`<a href="#/settings/${id}" class=${id === "net" ? "first" : ""} aria-current=${page === id ? "page" : "false"}>
+          <span class="sname">${t(k)}<span class="ssum">${summaries[id][0]}</span></span>${summaries[id][1] || ""}<span class="go">${icon("chevron", 18)}</span></a>`)}</div>`)}</nav>
+      <div class="content">
+        <a class="back" href="#/settings">\u2039 ${t("settingsTitle")}</a>
+        ${shown === "net" ? this._netPage(s, d, lan, lanSub, deviating) : ""}
+        ${shown === "clients" ? html`
         <section id="clients" class="card" aria-labelledby="t-clients">
           <div><h2 id="t-clients">${t("sClients")}</h2><p class="hint" style="margin-top:4px">${t("sClientsSub")}</p></div>
           ${this._clientList(s)}
-          <div class="rows">${switchRow({ label: t("notifyNewClients"), checked: d.notify_new_clients, base: SETTING_DEFAULTS.notify_new_clients, onChange: (v) => { this.draft = { ...this.draft, notify_new_clients: v }; this._saveSettings({ notify_new_clients: v }); } })}</div>
-        </section>
+          <div class="rows">${switchRow({ label: t("notifyNewClients"), checked: d.notify_new_clients, base: SETTING_DEFAULTS.notify_new_clients, onChange: (v) => { this.draft = { ...this.draft, notify_new_clients: v }; } })}</div>
+        </section>` : ""}
 
+        ${shown === "backup" ? html`
         <section id="backup" class="card" aria-labelledby="t-backup">
           <div><h2 id="t-backup">${t("sBackup")}</h2><p class="hint" style="margin-top:4px">${t("sBackupSub")}</p></div>
           <div class="acts">
@@ -795,13 +842,15 @@ export class SettingsPage extends Page {
             </div>
             <label class="chk" style="min-height:24px"><input type="checkbox" .checked=${this.exportDisabled} @change=${(e) => { this.exportDisabled = e.target.checked; }}><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("exportDisabled")}</span></label>
           </div>
-        </section>
+        </section>` : ""}
 
+        ${shown === "hist" ? html`
         <section id="hist" class="card" aria-labelledby="t-hist">
           <div class="row"><h2 id="t-hist">${t("sHistory")}</h2><span class="hint">${t("sHistorySub")}</span></div>
           ${this._historyRows()}
-        </section>
+        </section>` : ""}
 
+        ${shown === "notify" ? html`
         <section id="notify" class="card" aria-labelledby="t-notify">
           <div><h2 id="t-notify">${t("sNotify")}</h2><p class="hint" style="margin-top:4px">${t("sNotifySub")}</p></div>
           <div class="grp">
@@ -832,9 +881,9 @@ export class SettingsPage extends Page {
             </div>
             <div class="rows">${this._switch("notify_resolved", t("notifyResolved"), d.notify_service ? "" : t("notifyResolvedNeeds"), !d.notify_service)}</div>
           </div>
-          ${this._saveRow(ROWS.notify)}
-        </section>
+        </section>` : ""}
 
+        ${shown === "mqtt" ? html`
         <section id="mqtt" class="card" aria-labelledby="t-mqtt">
           <div class="row"><div><h2 id="t-mqtt">${t("sMqtt")}</h2><p class="hint" style="margin-top:4px">${t("sMqttSub")}</p></div>
             ${mqttChip}</div>
@@ -880,9 +929,9 @@ export class SettingsPage extends Page {
               ${this._idsResult()}
             </div>
           </div>
-          ${this._saveRow(ROWS.mqtt)}
-        </section>
+        </section>` : ""}
 
+        ${shown === "enocean" ? html`
         <section id="enocean" class="card" aria-labelledby="t-enocean">
           <div class="row"><div><h2 id="t-enocean">${t("sEnocean")}</h2><p class="hint" style="margin-top:4px">${t("sEnoceanSub")}</p></div>
             ${gateways ? html`<span class="chip ok">${tn("eoStatusOn", gateways, { n: gateways })}</span>` : html`<span class="chip">${t("eoStatusOff")}</span>`}</div>
@@ -895,9 +944,9 @@ export class SettingsPage extends Page {
               <div class="rows">${this._number("enocean_status_port", t("eoStatusPort"), { hint: t("eoStatusPortHint") })}</div>
             </div>
           </details>
-          ${this._saveRow(ROWS.enocean)}
-        </section>
+        </section>` : ""}
 
+        ${shown === "log" ? html`
         <section id="log" class="card" aria-labelledby="t-log">
           <div><h2 id="t-log">${t("sLogging")}</h2><p class="hint" style="margin-top:4px">${t("logSub")}</p></div>
           <div class="grp" style="border-top:none;padding-top:0">
@@ -921,9 +970,23 @@ export class SettingsPage extends Page {
             </div>
             <div class="note" style="display:flex;gap:8px;align-items:center">${icon("info")}${t("traceCalc", { mb: d.trace_file_mb * (1 + d.trace_keep), size: d.trace_file_mb, files: 1 + d.trace_keep })}</div>
           </div>
-          ${this._saveRow(ROWS.app)}
-        </section>
+        </section>` : ""}
 
+        ${shown === "look" ? html`
+        <section id="look" class="card" aria-labelledby="t-look">
+          <h2 id="t-look">${t("sLook")}</h2>
+          <div style="display:grid;grid-template-columns:minmax(80px,140px) minmax(0,1fr);gap:16px">
+              <span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("language")}</span>
+              <span><select class="inp" style="max-width:200px" aria-label=${t("language")} @change=${(e) => this.dispatchEvent(new CustomEvent("dp-lang", { detail: e.target.value, bubbles: true, composed: true }))}>
+                ${LANGUAGES.map(([code, name]) => html`<option value=${code} .selected=${lang === code}>${name}</option>`)}</select>
+                <span class="hint" style="display:block;margin-top:4px">${t("langHint")}</span></span>
+              <span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("lookTitle")}</span>
+              <span><span style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px">${[`scheme_${look().scheme}`, `mode_${look().mode}`, `size_${look().size}`].map((k) => t(k)).join(" · ")}
+                <button class="btn btn-g" style="min-height:32px" @click=${() => this.dispatchEvent(new CustomEvent("dp-look-open", { bubbles: true, composed: true }))}>${icon("palette", 16)}${t("changeBtn")}</button></span>
+                <span class="hint" style="display:block;margin-top:4px">${t("lookHint")}</span></span>
+          </div>
+        </section>` : ""}
+        ${shown === "src" ? html`
         <section id="src" class="card" aria-labelledby="t-src">
           <div><h2 id="t-src">${t("sSource")}</h2><p class="hint" style="margin-top:4px">${t("sSourceSub")}</p></div>
           <div class="choices" role="radiogroup" aria-labelledby="t-src" @keydown=${radioKeys}>
@@ -932,7 +995,7 @@ export class SettingsPage extends Page {
             <button type="button" class="choice" role="radio" aria-checked=${own ? "true" : "false"} tabindex=${radioTab(own)} @click=${() => this._chooseOwn()}>
               <b style="font-weight:500">${t("srcOwn")}</b><span class="hint">${own ? t("srcOwnOn") : this.custom?.exists ? t("srcOwnSaved") : t("srcOwnNone")}</span></button>
           </div>
-          <div><a href="#/settings" @click=${(e) => { e.preventDefault(); this._toggleRuntime(); }}>${this.runtime ? t("runtimeHide") : t("srcRuntime")}</a></div>
+          <div><a href="#/settings/src" @click=${(e) => { e.preventDefault(); this._toggleRuntime(); }}>${this.runtime ? t("runtimeHide") : t("srcRuntime")}</a></div>
           ${this.runtime ? html`
             <div class="row"><div style="flex:1;min-width:220px"><b style="font-weight:500">${t("runtimeTitle")}</b><p class="hint" style="margin-top:4px">${t("runtimeHint")}</p></div>
               <div style="display:flex;gap:8px"><button class="btn btn-s" @click=${this._copyRuntime}>${icon("copy")}${this.copied ? t("copied") : t("copy")}</button></div></div>
@@ -956,8 +1019,9 @@ export class SettingsPage extends Page {
             </div>` : html`<div class="row" style="border-top:1px solid var(--line-2);padding-top:12px">
               <span class="hint">${this.custom?.exists ? t("ownEditHint") : t("ownCreateHint")}</span>
               <button class="btn btn-s" @click=${() => { this.customOpen = true; if (!this.custom?.exists) this._check(); }}>${this.custom?.exists ? t("ownEdit") : t("ownCreate")}</button></div>`}
-        </section>
+        </section>` : ""}
 
+        ${shown === "about" ? html`
         <section id="about" class="card" aria-labelledby="t-about">
           <h2 id="t-about">${t("sAbout")}</h2>
           <div class="grp" style="border-top:none;padding-top:0">
@@ -975,19 +1039,12 @@ export class SettingsPage extends Page {
               <div style="min-width:0"><h2 id="t-app" style="margin:0;font-size: calc(22px * var(--fs, 1))">${t("appTitle")}</h2>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px"><span class="chip info">${s.version}</span><span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("license")}</span></div></div></div>
             <div style="display:grid;grid-template-columns:minmax(80px,140px) minmax(0,1fr);gap:10px 16px;border-top:1px solid var(--line);padding-top:16px">
-              <span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("language")}</span>
-              <span><select class="inp" style="max-width:200px" aria-label=${t("language")} @change=${(e) => this.dispatchEvent(new CustomEvent("dp-lang", { detail: e.target.value, bubbles: true, composed: true }))}>
-                ${LANGUAGES.map(([code, name]) => html`<option value=${code} .selected=${lang === code}>${name}</option>`)}</select>
-                <span class="hint" style="display:block;margin-top:4px">${t("langHint")}</span></span>
-              <span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("lookTitle")}</span>
-              <span><span style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px">${[`scheme_${look().scheme}`, `mode_${look().mode}`, `size_${look().size}`].map((k) => t(k)).join(" · ")}
-                <button class="btn btn-g" style="min-height:32px" @click=${() => this.dispatchEvent(new CustomEvent("dp-look-open", { bubbles: true, composed: true }))}>${icon("palette", 16)}${t("changeBtn")}</button></span>
-                <span class="hint" style="display:block;margin-top:4px">${t("lookHint")}</span></span>
               <span class="hint" style="font-size: calc(14px * var(--fs, 1))">ser2net</span><span>${s.ser2net_version || "?"} · GPL-2.0</span>
               <span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("source")}</span><a href="https://github.com/bertel2020/HA-Device-Proxy" target="_blank" rel="noopener" style="overflow-wrap:anywhere">github.com/bertel2020/HA-Device-Proxy</a>
             </div>
           </div>
-        </section>
+        </section>` : ""}
+        ${this._saveBar()}
       </div></div>`;
   }
 }

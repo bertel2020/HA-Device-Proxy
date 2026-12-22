@@ -522,7 +522,7 @@ export class ConnectionsPage extends Page {
     return html`<div class="page">
       <div class="head">
         <div><h1>${t("connectionsTitle")}</h1>${all.length ? html`<p class="sub">${active === all.length ? t("ovActiveAll", { n: active }) : t("ovActiveOf", { a: active, n: all.length })} · ${tn("ovClients", clients, { n: clients })}${errors ? ` · ${t("lineErrors", { n: errors })}` : ""} · ${t("ovReach", { r: reach(s) })} ·
-          <a href="#/settings" aria-label=${t("ovReachChange")} @click=${(e) => { e.preventDefault(); navigate("#/settings"); setTimeout(() => window.scrollTo(0, 0)); }}>${t("changeBtn")}</a></p>` : ""}</div>
+          <a href="#/settings/net" aria-label=${t("ovReachChange")} @click=${(e) => { e.preventDefault(); navigate("#/settings/net"); setTimeout(() => window.scrollTo(0, 0)); }}>${t("changeBtn")}</a></p>` : ""}</div>
         <h1 class="title-phone">${t("connectionsTitle")}</h1>
         <div style="display:flex;flex-wrap:wrap;gap:8px">
           ${all.length ? html`<button class="btn btn-s imp" aria-label=${t("srcImport")} title=${t("srcImport")} @click=${this._openImport}>${icon("upload")}<span>${t("srcImport")}</span></button>` : ""}
@@ -532,7 +532,7 @@ export class ConnectionsPage extends Page {
       ${own ? html`<div class="note info">
         <b>${t("customActive")}</b> · ${t("customActiveText")}
         ${s.custom_ports.map((p) => html` <span class="chip">${p.alias} · ${p.clients.length}</span>`)}
-        · <a href="#/settings">${t("toSettings")}</a></div>` : ""}
+        · <a href="#/settings/src">${t("toSettings")}</a></div>` : ""}
       ${brokenNote}
       ${brokerNote}
       ${this._attentionCard(s)}

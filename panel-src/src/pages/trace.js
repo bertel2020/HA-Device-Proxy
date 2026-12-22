@@ -51,7 +51,7 @@ export class TracePage extends Page {
       <div class="stack">
         <section class="card" aria-labelledby="t-now">
           <div class="row"><h2 id="t-now">${t("recNow")}${now.length ? ` · ${now.length}` : ""}</h2>
-            <span class="hint">${t("rotation", { mb: s.settings.trace_file_mb, k: s.settings.trace_keep })} · <a href="#/settings">${t("change")}</a></span></div>
+            <span class="hint">${t("rotation", { mb: s.settings.trace_file_mb, k: s.settings.trace_keep })} · <a href="#/settings/log">${t("change")}</a></span></div>
           ${now.length ? this._table(now, writing) : html`<p class="hint" style="margin:0">${t("recNowNone")}</p>`}
         </section>
         <section class="card" aria-labelledby="t-done">

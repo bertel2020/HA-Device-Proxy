@@ -115,7 +115,13 @@ ones below, with a filter by connection.
 
 ### Who may connect
 
-**Settings → Network** applies to all connections without their own bind address or
+The **Settings** are eleven short pages in four groups (Access, Home Assistant, Data, App), each
+with its own address; on a phone first as a list that shows what is set on each. Changes collect
+across the pages and are **saved** or **discarded** together in one bar; if who may connect
+changes, saving asks first. What is done with a client, language and look, and the choice of the
+`ser2net.yaml` apply at once.
+
+**Settings → Who may connect** applies to all connections without their own bind address or
 `remaddr`:
 
 - **Home Assistant only** – 127.0.0.1, this host only.
@@ -736,7 +742,7 @@ Both are also buttons in Home Assistant (see below).
   ser2net – no client is disconnected. Files:
   `/addon_configs/<…>_device_proxy/trace/<name>-<start date>.log`, a new file each time recording is
   switched on and when the size is reached, the oldest above the limit are deleted
-  (**Settings → Logs and retention**).
+  (**Settings → Retention and logging**).
 - **Capture on faults** (on the **Live and recording** tab, per connection, off at first): the app holds the
   last 30 seconds back and saves them, with the 10 seconds after, when something goes wrong:
   the device is missing or not reachable, a Modbus request gets no or a broken answer, line

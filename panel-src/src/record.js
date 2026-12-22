@@ -149,7 +149,7 @@ export class RecordPanel extends Page {
         ${files.length ? html`<ul>${files.map((f) => html`<li><span class="what"><span class="mono">${f.name}</span>
             <span class="hint">${fmtBytes(f.size)} · ${fmtTime(f.modified)}</span><span class="chips">${fileChips(f, writing)}</span></span>${fileActions(this, f)}</li>`)}</ul>`
           : html`<p class="hint" style="margin:0">${t("noFilesOwn")}</p>`}
-        <p class="hint" style="margin:0">${t("rotation", { mb: s.settings.trace_file_mb, k: s.settings.trace_keep })} · <a href="#/settings">${t("change")}</a></p>
+        <p class="hint" style="margin:0">${t("rotation", { mb: s.settings.trace_file_mb, k: s.settings.trace_keep })} · <a href="#/settings/log">${t("change")}</a></p>
       </section>`;
   }
 }

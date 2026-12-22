@@ -121,7 +121,13 @@ darunter die abgeschlossenen, mit Filter nach Verbindung.
 
 ### Wer sich verbinden darf
 
-**Einstellungen → Netzwerk** gilt für alle Verbindungen ohne eigene Bind-Adresse oder
+Die **Einstellungen** sind elf kurze Seiten in vier Gruppen (Zugriff, Home Assistant, Daten,
+App), jede mit eigener Adresse; am Handy zuerst als Liste, die zu jeder Seite zeigt, was gilt.
+Änderungen sammeln sich über alle Seiten und werden in einer Leiste gemeinsam **gespeichert** oder
+**verworfen**; ändert sich, wer sich verbinden darf, fragt das Speichern vorher nach. Handlungen
+mit Clients, Sprache und Darstellung und die Wahl der `ser2net.yaml` gelten sofort.
+
+**Einstellungen → Wer darf sich verbinden** gilt für alle Verbindungen ohne eigene Bind-Adresse oder
 `remaddr`:
 
 - **Nur Home Assistant** – 127.0.0.1, nur dieser Host.
@@ -778,8 +784,7 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
   in Dateien (vom Gerät, zum Gerät oder beides) wird je Verbindung im Reiter **Live und
   Mitschnitt** geschaltet, ohne ser2net anzufassen – kein Client wird getrennt. Dateien:
   `/addon_configs/<…>_device_proxy/trace/<name>-<Startdatum>.log`, je Einschalten und bei Erreichen
-  der Größe eine neue Datei, die ältesten über dem Limit werden gelöscht (**Einstellungen →
-  Protokolle und Aufbewahrung**).
+  der Größe eine neue Datei, die ältesten über dem Limit werden gelöscht (**Einstellungen → Aufbewahrung und Protokoll**).
 - **Mitschnitt bei Fehlern** (im Reiter **Live und Mitschnitt**, je Verbindung, anfangs aus): Die App
   hält die letzten 30 Sekunden vor und sichert sie mit den 10 Sekunden danach, wenn etwas
   schiefgeht: Gerät fehlt oder ist nicht erreichbar, eine Modbus-Anfrage bekommt keine oder eine

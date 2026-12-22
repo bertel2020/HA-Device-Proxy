@@ -20,6 +20,8 @@
 
 ### Changed
 
+- **Settings as separate pages:** eleven short pages in four groups instead of one long one; on a phone a list showing what is set. Language and look have their own page.
+- **One save bar:** changes to the settings collect across the pages and are saved or discarded together, including "Who may connect" and the notice about new computers, which applied at once before.
 - **Adding in three steps:** choose a device or kind, check only what is needed, then see the address to enter and wait for the first client; Import is offered in the first step too.
 - **Editing on the Settings tab:** one line per area with what applies, opening on demand; Save and Discard appear once something is changed. The "Edit" button at the top is gone.
 - **Live and recording in one place:** a connection's tab holds the live view, recording to file, capture on faults and its files; the former "Trace" section is now "Recordings" with all files, those being written first.
