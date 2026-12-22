@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const server = spawn(path.join(ROOT, ".venv/bin/python"), ["tools/dev_server.py", "8401"], { cwd: ROOT, stdio: "ignore" });
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "dp-chrome-"));
-const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=9333", `--user-data-dir=${profile}`, "--window-size=1280,1000", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,1000", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
 let stopped = false;
 const stop = () => {
   if (stopped) return;
@@ -29,12 +29,18 @@ const stop = () => {
   try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the temp folder goes with the system */ }
 };
 process.on("exit", stop);
-for (let i = 0; i < 60; i++) {  // wait for both, then let the simulated devices produce data
-  try { await fetch(BASE + "api/state"); await fetch("http://127.0.0.1:9333/json/version"); break; } catch { await sleep(500); }
+// Chrome picks a free port and notes it in its profile, so a browser left over elsewhere cannot get in the way
+let devtools;
+for (let i = 0; i < 60; i++) {  // wait for both
+  try {
+    await fetch(BASE + "api/state");
+    devtools = `http://127.0.0.1:${fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]}`;
+    await fetch(devtools + "/json/version");
+    break;
+  } catch { await sleep(500); }
 }
-await sleep(12000);
 
-const targets = await (await fetch("http://127.0.0.1:9333/json/list")).json();
+const targets = await (await fetch(devtools + "/json/list")).json();
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let id = 0;
@@ -75,6 +81,16 @@ const go = async (lang, hash) => {
   await sleep(2500);
 };
 
+// Both languages show the same state: wait until the missing 1-Wire sensor is noticed (after two device
+// lists, about 30 s) and Modbus has the 50 requests its tips need.
+for (let i = 0; ; i++) {
+  const s = await (await fetch(BASE + "api/state")).json();
+  const conn = (id) => s.connections.find((c) => c.id === id);
+  if ((conn(IDS.ow).onewire?.missing || []).length && (conn(IDS.modbus).modbus?.requests || 0) >= 60) break;
+  if (i >= 180) throw new Error("the simulated devices did not produce the expected data");
+  await sleep(1000);
+}
+
 for (const lang of ["de", "en"]) {
   fs.mkdirSync(`${OUT}/${lang}`, { recursive: true });
   const dir = (f) => `${lang}/${f}`;
@@ -83,14 +99,7 @@ for (const lang of ["de", "en"]) {
   await shot(dir("edit.png"), 1000, () => go(lang, `#/connection/${IDS.zwave}/settings`));
   await shot(dir("trace.png"), 1000, () => go(lang, `#/connection/${IDS.ehz}/live`));
   await shot(dir("enocean.png"), 1000, () => go(lang, `#/connection/${IDS.eo}`));
-  await shot(dir("onewire.png"), 1150, async () => {
-    for (let i = 0; i < 90; i++) {  // the missing sensor shows after two device lists (about 30 s)
-      const s = await (await fetch(BASE + "api/state")).json();
-      if ((s.connections.find((c) => c.id === IDS.ow).onewire?.missing || []).length) break;
-      await sleep(1000);
-    }
-    await go(lang, `#/connection/${IDS.ow}`);
-  });
+  await shot(dir("onewire.png"), 1150, () => go(lang, `#/connection/${IDS.ow}`));
   await shot(dir("import.png"), 1000, async () => {
     await go(lang, "#/connections");
     const yaml = "%YAML 1.1\\n---\\nconnection: &ehz\\n  accepter: tcp,3335\\n  connector: serialdev,/dev/serial/by-id/usb-CP2102-if00-port0,9600n81\\nconnection: &bwt\\n  accepter: tcp,3999\\n  connector: serialdev,/dev/serial/by-id/usb-FTDI-if00-port0,19200e71\\nconnection: &zwave\\n  accepter: tcp,3333\\n  connector: serialdev,/dev/serial/by-id/usb-Zooz-if00,115200n81\\n";
