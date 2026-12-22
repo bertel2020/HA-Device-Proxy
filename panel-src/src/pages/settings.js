@@ -3,7 +3,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { api, url } from "../api.js";
 import { Page } from "../app.js";
 import { LANGUAGES, changesText, fieldError, lang, noteText, t, tn } from "../i18n.js";
-import { look } from "../theme.js";
+import { look, MODES, SCHEMES, setLook, SIZES } from "../theme.js";
 import { confirmDialog, copyText, effectsOf, effectsText, fmtAgo, fmtBytes, fmtDuration, fmtTime, icon, logo, radioKeys, radioTab, settingRow, switchRow, wholeNumber, withEffects } from "../ui.js";
 
 const REPEATS = 3; // from this many connections in a row a client counts as coming back all the time
@@ -113,6 +113,8 @@ export class SettingsPage extends Page {
     .content { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
     .savebar { position: sticky; bottom: calc(var(--nav-b, 0px) + 8px); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px;
       padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 16px var(--shadow-c); }
+    .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; border: 1px solid var(--surface); vertical-align: -1px; }
+    .swatch.ozean { background: #0a6aa8; } .swatch.wald { background: #0f7a6b; } .swatch.graphit { background: #2f3a48; }
     .savebar .what { flex: 1 1 200px; min-width: 0; }
     /* beside the content (not wrapped above it) the menu stays in view while scrolling; without a
        page in the address the first one is shown */
@@ -525,6 +527,13 @@ export class SettingsPage extends Page {
   }
 
   /** The one save bar: which pages have changes, give them up or save them all. */
+  /** One of the three choices of the look: it takes effect at once and stays in this browser. */
+  _lookChoice(label, key, values) {
+    const now = look()[key];
+    return html`<div class="fld"><span class="lbl">${t(label)}</span><div class="seg" role="group" aria-label=${t(label)}>${values.map((v) => html`<button type="button"
+      aria-pressed=${now === v ? "true" : "false"} @click=${() => { setLook({ [key]: v }); this.requestUpdate(); }}>${key === "scheme" ? html`<i class="swatch ${v}"></i>` : ""}${t(`${key}_${v}`)}</button>`)}</div></div>`;
+  }
+
   _saveBar() {
     const changed = this._changed();
     if (!changed.length) return "";
@@ -980,10 +989,12 @@ export class SettingsPage extends Page {
               <span><select class="inp" style="max-width:200px" aria-label=${t("language")} @change=${(e) => this.dispatchEvent(new CustomEvent("dp-lang", { detail: e.target.value, bubbles: true, composed: true }))}>
                 ${LANGUAGES.map(([code, name]) => html`<option value=${code} .selected=${lang === code}>${name}</option>`)}</select>
                 <span class="hint" style="display:block;margin-top:4px">${t("langHint")}</span></span>
-              <span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("lookTitle")}</span>
-              <span><span style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px">${[`scheme_${look().scheme}`, `mode_${look().mode}`, `size_${look().size}`].map((k) => t(k)).join(" · ")}
-                <button class="btn btn-g" style="min-height:32px" @click=${() => this.dispatchEvent(new CustomEvent("dp-look-open", { bubbles: true, composed: true }))}>${icon("palette", 16)}${t("changeBtn")}</button></span>
-                <span class="hint" style="display:block;margin-top:4px">${t("lookHint")}</span></span>
+          </div>
+          <div class="grp">
+            ${this._lookChoice("lookScheme", "scheme", SCHEMES)}
+            ${this._lookChoice("lookMode", "mode", MODES)}
+            ${this._lookChoice("lookSize", "size", Object.keys(SIZES))}
+            <p class="hint">${t("lookHint")}</p>
           </div>
         </section>` : ""}
         ${shown === "src" ? html`

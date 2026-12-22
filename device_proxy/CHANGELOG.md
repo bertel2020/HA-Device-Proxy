@@ -20,6 +20,7 @@
 
 ### Changed
 
+- **Appearance in the settings:** Colour scheme, light or dark, and font size are chosen under Settings → Appearance and language; the palette icon at the top right is gone.
 - **Events in one list:** live and history are merged, with a choice of period; stability stands above in short and can be opened per connection.
 - **Settings as separate pages:** eleven short pages in four groups instead of one long one; on a phone a list showing what is set. Language and look have their own page.
 - **One save bar:** changes to the settings collect across the pages and are saved or discarded together, including "Who may connect" and the notice about new computers, which applied at once before.

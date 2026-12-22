@@ -4,7 +4,7 @@ import { LitElement, css, html } from "lit";
 import { api } from "./api.js";
 import { lang, setClientNames, setLang, t } from "./i18n.js";
 import { base, tokens } from "./styles.js";
-import { applyTheme, look, MODES, SCHEMES, setLook, SIZES } from "./theme.js";
+import { applyTheme } from "./theme.js";
 import { confirmDialog, connectionState, focused, icon, logo, recordRates, sk, skeleton, trapTab } from "./ui.js";
 
 const POLL_MS = 2000;
@@ -19,7 +19,6 @@ export class DeviceProxyApp extends LitElement {
     offline: { state: true },
     toast: { state: true },
     importOpen: { state: true },
-    lookOpen: { state: true },
     haMenu: { state: true }, // narrow inside Home Assistant: its bar is hidden, the menu button is ours
   };
 
@@ -48,21 +47,8 @@ export class DeviceProxyApp extends LitElement {
     nav a svg { opacity: .85; }
     nav .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--warn-soft); color: var(--warn);
       font-size: max(10.5px, calc(11px * var(--fs, 1))); font-weight: 600; line-height: 1; }
-    .end { display: flex; align-items: center; gap: 4px; }
     .iconbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: none; background: none; color: var(--muted); cursor: pointer; padding: 0; }
     .iconbtn:hover, .iconbtn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-hover); }
-    /* outside the header, whose blur would hold fixed boxes inside itself; the scrim takes the click that closes the menu */
-    .scrim { position: fixed; inset: 0; z-index: 7; }
-    .lookmenu { position: fixed; top: 64px; right: max(16px, calc((100vw - var(--page-max)) / 2 + 24px)); z-index: 8; width: 300px; max-width: calc(100vw - 32px); max-height: calc(100vh - 92px); overflow: auto; padding: 8px;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px var(--shadow-c); }
-    .lookmenu .label { display: block; padding: 8px 10px 4px; }
-    .lookmenu [role="group"] + .label { margin-top: 4px; border-top: 1px solid var(--line-2); padding-top: 12px; }
-    .lookmenu button { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border: none; border-radius: 8px; background: none;
-      font: inherit; color: var(--text); text-align: left; cursor: pointer; }
-    .lookmenu button:hover { background: var(--surface-2); }
-    .lookmenu button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-hover); font-weight: 500; }
-    .swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--muted); flex: none; }
-    .swatch.ozean { background: #0a6aa8; } .swatch.wald { background: #0f7a6b; } .swatch.graphit { background: #2f3a48; }
     /* wide screens: lists and detail pages use up to 1600 px (three columns), forms stay readable */
     :host { --page-max: 1600px; }
     main { max-width: var(--page-max); margin: 0 auto; padding: 24px 24px 56px; }
@@ -70,14 +56,14 @@ export class DeviceProxyApp extends LitElement {
     .offline { max-width: var(--page-max); margin: 12px auto 0; padding: 0 24px; }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--surface);
       padding: 12px 18px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: min(560px, calc(100vw - 32px)); z-index: 10; }
-    /* the sections and the button need about 900 px beside the title; below that the tabs get a row of their own */
+    /* the sections need about 900 px beside the title; below that the tabs get a row of their own */
     @media (max-width: 960px) { nav { order: 3; flex: 1 1 100%; } nav a { min-height: 44px; } }
     @media (max-width: 600px) {
       :host { --nav-b: calc(60px + env(safe-area-inset-bottom, 0px)); }
       /* a backdrop-filter would hold the fixed bar inside the header */
       header { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface); }
       .bar, main, .offline { padding-left: 16px; padding-right: 16px; }
-      /* the button stays beside the title; the chips wrap under the name instead */
+      /* the chips wrap under the name */
       .bar { flex-wrap: nowrap; gap: 0 8px; }
       main { padding-bottom: calc(var(--nav-b) + 32px); }
       nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; gap: 2px; padding: 4px 4px max(4px, env(safe-area-inset-bottom, 0px)); overflow: visible;
@@ -88,9 +74,6 @@ export class DeviceProxyApp extends LitElement {
       nav a[aria-current="page"] { background: var(--accent-soft); }
       nav a svg { width: 22px; height: 22px; opacity: 1; }
       nav .count { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; box-shadow: 0 0 0 2px var(--surface); }
-      .lookmenu { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 85vh; border-radius: 16px 16px 0 0; padding: 8px 12px 20px; }
-      .scrim { background: rgb(0 0 0 / 35%); }
-      .lookmenu button { min-height: 48px; }
       .toast { bottom: calc(var(--nav-b) + 16px); }
     }
   `];
@@ -103,22 +86,9 @@ export class DeviceProxyApp extends LitElement {
     this.toast = "";
     this._seq = 0;
     this.importOpen = false;
-    this.lookOpen = false;
     this.route = this._parse();
     this._hash = location.hash;
     this._onHash = () => this._leave();
-  }
-
-  _lookMenu() {
-    const now = look();
-    const group = (label, key, values) => html`<span class="label" aria-hidden="true">${t(label)}</span>
-      <div role="group" aria-label=${t(label)}>${values.map((v) => html`<button role="menuitemradio" aria-checked=${now[key] === v ? "true" : "false"}
-        @click=${() => { setLook({ [key]: v }); this.requestUpdate(); this._relayLang(); }}>${key === "scheme" ? html`<i class="swatch ${v}"></i>` : ""}${t(`${key}_${v}`)}</button>`)}</div>`;
-    return html`<div class="scrim" @click=${() => { this.lookOpen = false; }}></div>
-      <div class="lookmenu" id="lookmenu" role="menu" aria-label=${t("lookTitle")}
-        @keydown=${(e) => { if (e.key === "Escape") { this.lookOpen = false; this.renderRoot.querySelector("#lookbtn")?.focus(); } }}>
-        ${group("lookScheme", "scheme", SCHEMES)}${group("lookMode", "mode", MODES)}${group("lookSize", "size", Object.keys(SIZES))}
-      </div>`;
   }
 
   /** #/trace/<id> was the live view of a connection: it is that connection's tab now. An unknown
@@ -135,10 +105,6 @@ export class DeviceProxyApp extends LitElement {
     history.replaceState(null, "", to);
     this._hash = location.hash;
     this.route = this._parse();
-  }
-
-  updated(changed) {
-    if (changed.has("lookOpen") && this.lookOpen) this.renderRoot.querySelector('.lookmenu [aria-checked="true"]')?.focus();
   }
 
   /** Going to another page: a form with unsaved changes asks first. */
@@ -170,7 +136,6 @@ export class DeviceProxyApp extends LitElement {
     this.addEventListener("dp-toast", (e) => this.showToast(e.detail));
     this.addEventListener("dp-import-open", () => { this.importOpen = true; });
     this.addEventListener("dp-import-close", () => { this.importOpen = false; });
-    this.addEventListener("dp-look-open", () => { this.lookOpen = true; });
     this.addEventListener("dp-lang", (e) => { setLang(e.detail); document.documentElement.lang = e.detail; this.requestUpdate(); this._relayLang(); });
     document.documentElement.lang = lang;
     this._haSubscribe();
@@ -326,12 +291,7 @@ export class DeviceProxyApp extends LitElement {
         <nav aria-label=${t("navMain")}>
           ${tab("connections", "navConnections", "plug", problems)}${tab("events", "navEvents", "list")}${tab("trace", "navTrace", "pulse")}${tab("settings", "navSettings", "sliders")}
         </nav>
-        <div class="end">
-          <button class="iconbtn" id="lookbtn" aria-haspopup="menu" aria-expanded=${this.lookOpen ? "true" : "false"} aria-controls="lookmenu"
-            title=${t("lookTitle")} aria-label=${t("lookTitle")} @click=${() => { this.lookOpen = !this.lookOpen; }}>${icon("palette", 22)}</button>
-        </div>
       </div></header>
-      ${this.lookOpen ? this._lookMenu() : ""}
       ${this.offline ? html`<div class="offline"><div class="note warn" role="status">${t("connectionLost")}</div></div>` : ""}
       <main>${this._page()}</main>
       ${this.importOpen && s ? html`<dp-import .state=${s}></dp-import>` : ""}
