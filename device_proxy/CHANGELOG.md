@@ -12,6 +12,12 @@
 
 ## Unreleased
 
+### New
+
+- **Search:**
+  - The magnifier at the top, or ⌘K / Ctrl K, finds connections, the devices behind them (1-Wire, EnOcean senders, Modbus unit IDs), pages and actions, and takes you straight there; a device's row is marked.
+  - EnOcean senders and Modbus unit IDs are found once they were heard or asked for since the app started. The search only opens things, it starts nothing.
+
 ### Changed
 
 - **Header:** “Settings” is a gear without words on desktop and tablet; the phone bar keeps the label.

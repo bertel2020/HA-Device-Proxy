@@ -12,6 +12,12 @@
 
 ## Unreleased
 
+### Neu
+
+- **Suche:**
+  - Die Lupe oben oder ⌘K / Strg K findet Verbindungen, die Geräte dahinter (1-Wire, EnOcean-Sender, Modbus-Unit-IDs), Seiten und Aktionen und springt direkt hin; die Zeile eines Geräts wird markiert.
+  - EnOcean-Sender und Modbus-Unit-IDs werden gefunden, sobald sie seit dem Start der App gehört bzw. angesprochen wurden. Die Suche öffnet nur, sie startet nichts.
+
 ### Geändert
 
 - **Kopfzeile:** „Einstellungen“ ist am Rechner und Tablet ein Zahnrad ohne Text; am Handy bleibt die Beschriftung.
