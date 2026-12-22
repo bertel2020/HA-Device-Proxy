@@ -26,6 +26,9 @@ panel_title: Device Proxy
 map:
   - type: addon_config
     read_only: false
+  # Home Assistant's certificates, for programs that connect with HTTPS
+  - type: ssl
+    read_only: true
 # the history is SQLite with a WAL: write it into the main file first
 backup_pre: python3 -m device_proxy.backup
 # recorded traces and EnOcean captures (up to 50 MB each) stay out of the backups; both

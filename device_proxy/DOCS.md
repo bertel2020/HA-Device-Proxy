@@ -674,7 +674,8 @@ that port in the program (for example in the integration) instead of the device'
 
 - With **HTTP** (the default) the trace shows method and address of each request and status,
   time and size of each answer, with headers and body as text below. With **Bytes only** any
-  other TCP protocol works. **HTTPS** passes through but stays unreadable.
+  other TCP protocol works. **HTTPS** passes through but stays unreadable, unless **The device
+  speaks HTTPS** is on (see below).
 - **Passwords and tokens** are shown as asterisks: in the Authorization, Cookie and API key
   headers and under the usual names (`password`, `pwd`, `pass`, `token`, `apikey`, session ids
   and the like) in address, form and JSON; also user and password before the host of an address and
@@ -689,6 +690,77 @@ that port in the program (for example in the integration) instead of the device'
   itself. A device that switches off at night is therefore reported unreachable every day.
 - A request's `Host` header names the app instead of the device, and a redirect by the device to
   its own address bypasses the app.
+
+### HTTPS
+
+Two switches of a connection let the app take part in the encryption, so that the trace is
+readable:
+
+| Switches | Program to app | App to device | For |
+|---|---|---|---|
+| neither | passed through | passed through | looking at bytes only; HTTPS stays unreadable |
+| **The device speaks HTTPS** | unencrypted | HTTPS | programs that can use `http://` |
+| and **Programs connect with HTTPS** | HTTPS | HTTPS | programs that only speak HTTPS |
+
+Switching on **The device speaks HTTPS** changes the device's port from 80 to 443; check it if
+your device uses another one.
+
+**Certificate of the device.** It is checked before anything a program sends goes to the device.
+
+- **Remember** (the default): the app saves the fingerprint at the first contact. Make that first
+  connection in a network you trust. Expiry and name of the certificate do not matter here.
+- **Verify**: issuer (the certificate authorities known to the app's system), name (the address
+  entered for the device) and expiry have to be right. A self-signed certificate is refused.
+- **Do not verify**: any certificate is accepted, so another computer could pose as the device
+  unnoticed.
+
+**A changed certificate** (only with **Remember**), for example after a firmware update or a
+renewal by the device: the app refuses the connection, reports an event and lists the connection
+under **Needs attention**. Once you know why it changed, choose **Accept new certificate**
+there or on the connection's page; it shows the old and the new fingerprint and the expiry.
+The button appears once a program has tried to connect. Changing the address or port of the
+device drops the remembered certificate, and the next one is saved as at the first contact.
+
+**Damaged file of remembered certificates.** If the app cannot read it, it does not start over
+silently: connections with **Remember** are refused until you accept a certificate. Accepting
+replaces the file and so forgets the certificates of the other connections, which then ask
+again. A connection that has reached its device since it was last started still knows its
+certificate and asks only if it differs.
+
+**Certificate of the app** (only with **Programs connect with HTTPS**):
+
+- **Made by the app** (the default): one self-signed certificate for all connections, valid for
+  10 years, for `homeassistant.local`, `127.0.0.1`, `172.30.32.1` and the LAN address of Home
+  Assistant. Programs have to reach the app under one of these.
+- **From /ssl**: a certificate and key of Home Assistant (by default `fullchain.pem` and
+  `privkey.pem`; a key with a password cannot be used). Programs have to reach the app under a
+  name in that certificate. Renewed files are used without a restart. Without usable files the
+  connection does not listen and says why; if they become unusable while it runs, the
+  certificate in use stays.
+
+**Trusting the app's certificate.** On the connection's **Overview**, card **Certificates**,
+choose **Download** (`device-proxy.crt`, the certificate without its key). Import it as a trusted
+certificate authority where your program looks for them: its own setting for a certificate or CA
+file, or the certificate store of the computer or browser it runs on. Compare the fingerprint with
+the one on the card. A program that offers none of this can only connect if it lets you switch off
+its certificate check. If the LAN address of Home Assistant changes, the card says so and offers
+**Make anew**; afterwards every program has to import the new certificate. It is never made anew
+by itself. The certificate and its key are part of Home Assistant's backups, so programs keep
+trusting the app after a restore.
+
+The address to copy starts with `https://` when programs connect with HTTPS. A program that
+rejects the certificate, or speaks plain HTTP to such a port, is listed as a warning, at most
+once a minute per computer.
+
+**Limits**
+
+- The trace shows HTTPS in clear text, passwords included, just as with HTTP (see above).
+- Without **Programs connect with HTTPS**, everything between program and app is unencrypted.
+  Cookies marked `Secure` are not sent back by a program over HTTP, so a login can fail.
+- Devices that ask for a client certificate do not work.
+- The app speaks HTTP/1.1, not HTTP/2.
+- With **Programs connect with HTTPS**, a program that ends only its sending direction and then
+  waits for the answer loses that answer: an encrypted connection cannot end one direction alone.
 
 ## Maintenance: one computer alone
 
@@ -965,7 +1037,7 @@ templates, you have to enter the new IDs yourself.
 
 **Events as triggers**: Each connection has an entity "Events". Its attribute `event_type` says what
 happened, such as `modbus_down`, `device_missing`, `client_new`, `write_blocked`,
-`onewire_device_missing` or `onewire_value_85`, along with details
+`onewire_device_missing`, `onewire_value_85`, `tls_cert_changed` or `tls_client_rejected`, along with details
 like `address` and `message`. Repeats the app sums up are not sent one by one. A trigger is a state
 change of this entity with the condition `trigger.to_state.attributes.event_type == 'modbus_down'`.
 
@@ -1021,7 +1093,8 @@ connections (serial, Modbus, EnOcean, 1-Wire) and the settings, with the names o
 devices – as one JSON file. **Restore from
 backup** shows what the file holds and replaces the current configuration after you confirm;
 the old state stays in the configuration history. The file contains the MQTT login, so do not
-pass it on. Client names are in it, the list of known and blocked computers is not. The app's data is also part of Home Assistant's own backups, except the recorded
+pass it on. Client names are in it, the list of known and blocked computers is not, and neither are
+certificates, keys and remembered fingerprints. The app's data is also part of Home Assistant's own backups, except the recorded
 traces and EnOcean captures (the folder `trace/`), which can be large.
 
 ## Using your own ser2net.yaml
@@ -1090,4 +1163,5 @@ attach it to a public issue.
 | `/addon_configs/<…>_device_proxy/ser2net.yaml` | your own configuration (optional) |
 | `/addon_configs/<…>_device_proxy/import/` | a file to take over at the start (`ser2net.yaml`, `ser2net.conf`, `modbus-proxy.yaml`) |
 | `/addon_configs/<…>_device_proxy/trace/` | recorded traces and EnOcean captures (`.jsonl`), not in Home Assistant's backups |
-| app data (in the backup) | connections, settings, history, configuration versions, known and blocked clients, the 1-Wire devices seen per connection |
+| `/ssl/` | Home Assistant's certificates, read only: for connections with **From /ssl** |
+| app data (in the backup) | connections, settings, history, configuration versions, known and blocked clients, the 1-Wire devices seen per connection, the app's certificate and key, the remembered certificates of devices |

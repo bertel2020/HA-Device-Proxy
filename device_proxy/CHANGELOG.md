@@ -12,6 +12,16 @@
 
 ## Unreleased
 
+### New
+
+- **HTTPS for network devices:**
+  - **The device speaks HTTPS** lets the app encrypt to the device, so requests and answers are readable in the trace; programs use `http://`.
+  - **Programs connect with HTTPS** also encrypts between program and app, with a certificate the app makes (download it on the connection's page and let your programs trust it) or one from `/ssl`.
+  - The device's certificate is remembered at the first contact, verified, or not checked. A changed one is refused and listed under **Needs attention** until you accept it.
+  - New events "certificate has changed" and "TLS handshake failed", also as triggers in Home Assistant.
+  - The app can now read Home Assistant's `/ssl` folder (read only), including the private keys in it.
+  - Limit: with HTTPS to the programs, a program that ends only its sending direction loses the answer.
+
 ### Changed
 
 - **Header:** “Settings” is a gear without words on desktop and tablet; the phone bar keeps the label.

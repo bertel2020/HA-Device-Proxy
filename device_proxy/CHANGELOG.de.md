@@ -12,6 +12,16 @@
 
 ## Unreleased
 
+### Neu
+
+- **HTTPS bei Netzwerkgeräten:**
+  - Mit **Gerät spricht HTTPS** verschlüsselt die App zum Gerät, Anfragen und Antworten sind im Mitschnitt lesbar; die Programme benutzen `http://`.
+  - Mit **Programm verbindet sich mit HTTPS** ist auch die Strecke zwischen Programm und App verschlüsselt, mit einem von der App erzeugten Zertifikat (auf der Seite der Verbindung herunterladen und deine Programme ihm vertrauen lassen) oder einem aus `/ssl`.
+  - Das Zertifikat des Geräts wird beim ersten Kontakt gemerkt, geprüft oder nicht geprüft. Ein geändertes wird abgelehnt und steht unter **Braucht Aufmerksamkeit**, bis du es übernimmst.
+  - Neue Ereignisse „Zertifikat hat sich geändert“ und „TLS-Handshake fehlgeschlagen“, auch als Auslöser in Home Assistant.
+  - Die App darf jetzt den Ordner `/ssl` von Home Assistant lesen (nur lesend), auch die privaten Schlüssel darin.
+  - Grenze: Bei HTTPS zu den Programmen verliert ein Programm, das nur seine Senderichtung schließt, die Antwort.
+
 ### Geändert
 
 - **Kopfzeile:** „Einstellungen“ ist am Rechner und Tablet ein Zahnrad ohne Text; am Handy bleibt die Beschriftung.

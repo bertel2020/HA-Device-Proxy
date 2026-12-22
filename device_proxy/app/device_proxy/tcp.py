@@ -1,7 +1,7 @@
 """TCP forwarder: a device in the network behind a port of the app, for looking at what goes
 to and from it. Every client connection gets a connection of its own to the device and the
-bytes pass unchanged, in both directions, so HTTP, WebSocket and any other TCP protocol work
-as before. TLS passes too and stays unreadable.
+bytes pass unchanged, in both directions, so HTTP, WebSocket and any other TCP protocol work.
+Without tls_device, TLS passes too and stays unreadable.
 
 With tls_device the app speaks TLS to the device itself, so the trace is readable. Nothing of a
 client goes to the device before its certificate is accepted (certs.py). With tls_app too, the

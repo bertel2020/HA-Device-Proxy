@@ -714,7 +714,8 @@ der des Geräts ein.
 
 - Mit **HTTP** (Vorgabe) zeigt der Mitschnitt je Anfrage Methode und Adresse und je Antwort
   Status, Dauer und Größe, darunter Header und Body als Text. Mit **Nur Bytes** geht jedes
-  andere TCP-Protokoll. **HTTPS** wird durchgereicht, bleibt aber unlesbar.
+  andere TCP-Protokoll. **HTTPS** wird durchgereicht, bleibt aber unlesbar, außer **Gerät
+  spricht HTTPS** ist an (siehe unten).
 - **Passwörter und Tokens** zeigt die App als Sternchen: in den Headern Authorization, Cookie
   und API-Key sowie unter den üblichen Namen (`password`, `pwd`, `pass`, `token`, `apikey`,
   Sitzungs-IDs und ähnliche) in Adresse, Formular und JSON; außerdem Benutzer und Passwort vor dem
@@ -730,6 +731,85 @@ der des Geräts ein.
   erreichbar.
 - Der `Host`-Header einer Anfrage nennt die App statt des Geräts, und eine Weiterleitung des
   Geräts auf seine eigene Adresse führt an der App vorbei.
+
+### HTTPS
+
+Mit zwei Schaltern einer Verbindung nimmt die App an der Verschlüsselung teil, damit der
+Mitschnitt lesbar ist:
+
+| Schalter | Programm zur App | App zum Gerät | Für |
+|---|---|---|---|
+| keiner | durchgereicht | durchgereicht | nur Bytes ansehen; HTTPS bleibt unlesbar |
+| **Gerät spricht HTTPS** | unverschlüsselt | HTTPS | Programme, die `http://` können |
+| dazu **Programm verbindet sich mit HTTPS** | HTTPS | HTTPS | Programme, die nur HTTPS können |
+
+Beim Einschalten von **Gerät spricht HTTPS** wird aus Port 80 des Geräts 443; prüfe den Port,
+falls dein Gerät einen anderen benutzt.
+
+**Zertifikat des Geräts.** Es wird geprüft, bevor etwas von einem Programm an das Gerät geht.
+
+- **Merken** (Vorgabe): Die App speichert den Fingerabdruck beim ersten Kontakt. Stelle diese
+  erste Verbindung in einem Netz her, dem du vertraust. Ablauf und Name des Zertifikats spielen
+  hier keine Rolle.
+- **Prüfen:** Aussteller (die dem System der App bekannten Zertifizierungsstellen), Name (die für
+  das Gerät eingetragene Adresse) und Ablauf müssen stimmen. Ein selbst signiertes Zertifikat
+  wird abgelehnt.
+- **Nicht prüfen:** Jedes Zertifikat wird angenommen, ein anderer Rechner könnte sich also
+  unbemerkt als das Gerät ausgeben.
+
+**Ein geändertes Zertifikat** (nur bei **Merken**), etwa nach einem Firmware-Update oder einer
+Erneuerung durch das Gerät: Die App lehnt die Verbindung ab, meldet ein Ereignis und führt die
+Verbindung unter **Braucht Aufmerksamkeit**. Wenn du weißt, warum es sich geändert hat, wähle
+dort oder auf der Seite der Verbindung **Neues Zertifikat übernehmen**; angezeigt werden alter
+und neuer Fingerabdruck und das Ablaufdatum. Der Knopf erscheint, sobald ein Programm versucht
+hat, sich zu verbinden. Änderst du Adresse oder Port des Geräts, wird das gemerkte Zertifikat
+verworfen und das nächste wie beim ersten Kontakt gespeichert.
+
+**Beschädigte Datei der gemerkten Zertifikate.** Kann die App sie nicht lesen, fängt sie nicht
+stillschweigend neu an: Verbindungen mit **Merken** werden abgelehnt, bis du ein Zertifikat
+übernimmst. Das Übernehmen ersetzt die Datei und vergisst damit die Zertifikate der anderen
+Verbindungen, die dann erneut fragen. Eine Verbindung, die ihr Gerät seit ihrem letzten Start
+erreicht hat, kennt ihr Zertifikat noch und fragt nur, wenn es abweicht.
+
+**Zertifikat der App** (nur bei **Programm verbindet sich mit HTTPS**):
+
+- **Selbst erzeugt** (Vorgabe): ein selbst signiertes Zertifikat für alle Verbindungen,
+  10 Jahre gültig, für `homeassistant.local`, `127.0.0.1`, `172.30.32.1` und die LAN-Adresse von
+  Home Assistant. Unter einem davon müssen die Programme die App erreichen.
+- **Aus /ssl:** Zertifikat und Schlüssel von Home Assistant (Vorgabe `fullchain.pem` und
+  `privkey.pem`; ein Schlüssel mit Passwort geht nicht). Die Programme müssen die App unter
+  einem Namen aus diesem Zertifikat erreichen. Erneuerte Dateien werden ohne Neustart benutzt.
+  Ohne brauchbare Dateien lauscht die Verbindung nicht und sagt warum; werden sie im laufenden
+  Betrieb unbrauchbar, bleibt das benutzte Zertifikat.
+
+**Dem Zertifikat der App vertrauen.** Wähle auf der **Übersicht** der Verbindung in der Karte
+**Zertifikate** **Herunterladen** (`device-proxy.crt`, das Zertifikat ohne Schlüssel).
+Importiere es als vertrauenswürdige Zertifizierungsstelle dort, wo dein Programm nachsieht: in
+seiner eigenen Einstellung für eine Zertifikats- oder CA-Datei oder im Zertifikatsspeicher des
+Rechners oder Browsers, auf dem es läuft. Vergleiche den Fingerabdruck mit dem in der Karte.
+Ein Programm, das nichts davon bietet, kann sich nur verbinden, wenn sich seine
+Zertifikatsprüfung abschalten lässt. Ändert sich die LAN-Adresse von Home Assistant, sagt die
+Karte das und bietet **Neu erzeugen** an; danach muss jedes Programm das neue Zertifikat
+importieren. Von selbst wird es nie neu erzeugt. Zertifikat und Schlüssel sind Teil der
+Sicherungen von Home Assistant, damit Programme der App nach dem Zurückspielen weiter
+vertrauen.
+
+Die Adresse zum Kopieren beginnt mit `https://`, wenn sich die Programme mit HTTPS verbinden.
+Ein Programm, das das Zertifikat ablehnt oder an so einem Port unverschlüsseltes HTTP spricht,
+steht als Warnung da, höchstens einmal je Minute und Rechner.
+
+**Grenzen**
+
+- Der Mitschnitt zeigt HTTPS im Klartext, Passwörter eingeschlossen, genau wie bei HTTP (siehe
+  oben).
+- Ohne **Programm verbindet sich mit HTTPS** läuft zwischen Programm und App alles
+  unverschlüsselt. Als `Secure` markierte Cookies schickt ein Programm über HTTP nicht zurück,
+  eine Anmeldung kann dann scheitern.
+- Geräte, die ein Client-Zertifikat verlangen, gehen nicht.
+- Die App spricht HTTP/1.1, nicht HTTP/2.
+- Bei **Programm verbindet sich mit HTTPS** verliert ein Programm, das nur seine Senderichtung
+  schließt und dann auf die Antwort wartet, diese Antwort: Eine verschlüsselte Verbindung kann
+  nicht in nur einer Richtung enden.
 
 ## Wartung: ein Rechner allein
 
@@ -1021,7 +1101,7 @@ Dashboards und Vorlagen musst du die neuen IDs selbst eintragen.
 
 **Ereignisse als Auslöser**: Jede Verbindung hat eine Entität „Ereignisse“. Ihr Attribut `event_type`
 nennt, was passiert ist, etwa `modbus_down`, `device_missing`, `client_new`, `write_blocked`,
-`onewire_device_missing` oder `onewire_value_85`, dazu
+`onewire_device_missing`, `onewire_value_85`, `tls_cert_changed` oder `tls_client_rejected`, dazu
 die Details wie `address` und `message`. Wiederholungen, die die App zusammenfasst, werden nicht
 einzeln gesendet. Ein Auslöser ist ein Zustandswechsel dieser Entität mit der Bedingung
 `trigger.to_state.attributes.event_type == 'modbus_down'`.
@@ -1082,7 +1162,8 @@ alle Verbindungen (seriell, Modbus, EnOcean, 1-Wire) und die Einstellungen, mit 
 Sicherung wiederherstellen** zeigt, was die Datei enthält, und ersetzt nach einer Bestätigung die
 aktuelle Konfiguration; der alte Stand bleibt in der Konfig-Historie. Die Datei enthält die
 MQTT-Anmeldung, also nicht weitergeben. Die Namen der Clients sind dabei, die Liste der bekannten
-und blockierten Rechner nicht. Die Daten der App sind auch Teil der eigenen Sicherungen
+und blockierten Rechner nicht, ebenso wenig Zertifikate, Schlüssel und gemerkte
+Fingerabdrücke. Die Daten der App sind auch Teil der eigenen Sicherungen
 von Home Assistant, außer den aufgezeichneten Mitschnitten und EnOcean-Aufzeichnungen (der Ordner
 `trace/`), die groß werden können.
 
@@ -1154,4 +1235,5 @@ bevor du es an ein öffentliches Issue hängst.
 | `/addon_configs/<…>_device_proxy/ser2net.yaml` | deine eigene Konfiguration (optional) |
 | `/addon_configs/<…>_device_proxy/import/` | eine Datei zum Übernehmen beim Start (`ser2net.yaml`, `ser2net.conf`, `modbus-proxy.yaml`) |
 | `/addon_configs/<…>_device_proxy/trace/` | aufgezeichnete Mitschnitte und EnOcean-Aufzeichnungen (`.jsonl`), nicht in den Sicherungen von Home Assistant |
-| App-Daten (in der Sicherung) | Verbindungen, Einstellungen, Historie, Konfigurationsstände, bekannte und blockierte Clients, die je Verbindung gesehenen 1-Wire-Geräte |
+| `/ssl/` | die Zertifikate von Home Assistant, nur lesend: für Verbindungen mit **Aus /ssl** |
+| App-Daten (in der Sicherung) | Verbindungen, Einstellungen, Historie, Konfigurationsstände, bekannte und blockierte Clients, die je Verbindung gesehenen 1-Wire-Geräte, Zertifikat und Schlüssel der App, die gemerkten Zertifikate der Geräte |

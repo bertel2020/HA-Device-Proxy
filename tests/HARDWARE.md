@@ -81,6 +81,21 @@ Unerwartetes steht.
 | W14 | HTTP-Port (owhttpd) | HTTP-Port 2121 setzen, im Browser oder per Symcon-Modul `http://<HA>:2121/` und einen Sensor öffnen | Seite von owhttpd mit den Geräten, Wert wie in HA; der Rechner erscheint als Client; mit Schreibzugriff „Niemand“ lässt sich kein Ausgang schalten | `test_onewire.py` | |
 | W10 | Ohne Adapter | Quelle USB, aber Adapter nicht durchgereicht | Hinweis „Kein 1-Wire-USB-Adapter gefunden“, owserver startet mit Pausen neu, sonst läuft alles weiter | | |
 
+## Netzwerkgerät mit HTTPS
+
+Weg A: nur „Gerät spricht HTTPS“, das Programm benutzt `http://`. Weg B: dazu „Programm verbindet
+sich mit HTTPS“, das Programm benutzt `https://`.
+
+| # | Fall | Schritte | Erwartet | Automatisch | Ergebnis |
+| --- | --- | --- | --- | --- | --- |
+| H1 | Weg A | Echtes HTTPS-Gerät (Router, Wechselrichter, Drucker) anlegen, „Merken“, im Browser `http://<HA>:<Port>/` öffnen | Seite des Geräts, Anfragen und Antworten lesbar im Mitschnitt, Fingerabdruck und Ablauf in der Karte „Zertifikate“ | `test_tcp_tls.py` | |
+| H2 | Weg B | „Programm verbindet sich mit HTTPS“ dazu, „Selbst erzeugt“; vor und nach dem Import von `device-proxy.crt` `https://<HA>:<Port>/` öffnen | Erst Zertifikatswarnung, danach keine; Mitschnitt lesbar; Adresse zum Kopieren beginnt mit `https://` | `test_tcp_tls.py`, `test_web_tls.py` | |
+| H3 | Import im Programm | Ein Programm ohne Browser (Integration, Skript) auf Weg B umstellen, ihm das Zertifikat geben | Werte kommen; ohne Vertrauen Warnung „TLS-Handshake … fehlgeschlagen“ bei der Verbindung | | |
+| H4 | `/ssl` | „Aus /ssl“ mit den Dateien von Home Assistant, unter dem Namen im Zertifikat öffnen; Dateien erneuern lassen | Kein Browser-Hinweis; nach der Erneuerung ohne Neustart das neue Zertifikat | `test_tcp_tls.py` (erneuerte Dateien) | |
+| H5 | Gerät wechselt sein Zertifikat | Am Gerät ein neues Zertifikat erzeugen, Programm verbinden | Abgelehnt, „Braucht Aufmerksamkeit“; „Neues Zertifikat übernehmen“ zeigt alt und neu, danach läuft es | `test_tcp_tls.py` | |
+| H6 | Prüfen | Gerät mit gültigem Zertifikat unter seinem Namen eintragen, „Prüfen“; danach unter seiner IP | Unter dem Namen verbunden, unter der IP abgelehnt (wenn sie nicht im Zertifikat steht) | | |
+| H7 | HA-Backup | Sicherung und Wiederherstellung mit einer Verbindung auf Weg B | Gleiches Zertifikat der App, Programme vertrauen ihm weiter | | |
+
 ## App, Supervisor, Ingress
 
 | # | Fall | Schritte | Erwartet | Automatisch | Ergebnis |

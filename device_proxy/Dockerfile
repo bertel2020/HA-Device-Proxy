@@ -63,7 +63,8 @@ FROM ${BUILD_FROM}
 ARG BUILD_VERSION
 ENV APP_VERSION=${BUILD_VERSION}
 
-RUN apk add --no-cache yaml libssl3 libcrypto3 libusb
+# openssl (the program) makes the app's certificate for HTTPS (app/device_proxy/certs.py)
+RUN apk add --no-cache yaml libssl3 libcrypto3 libusb openssl
 COPY --from=build /out/ /
 # owserver and owhttpd --version end with an error code after printing it
 RUN ser2net -v && owserver --version 2>&1 | grep "libow version" -A1 \

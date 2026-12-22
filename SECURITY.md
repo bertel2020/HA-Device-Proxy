@@ -18,16 +18,25 @@ gets fixes.
 ## What counts
 
 For example: a client that writes to a Modbus device although its rules forbid it, getting past
-the allowed networks or a block, reaching the web interface or ser2net's admin interface without
+the allowed networks or a block, bytes of a program reaching a device whose certificate should
+have been refused, reaching the web interface or ser2net's admin interface without
 going through Home Assistant, a configuration or an import that runs commands, or diagnostics
 that give away what they say they leave out.
 
 ## What is known and by design
 
-- The device ports are plain TCP without a login or encryption, as the protocols are. Who may
+- The device ports are plain TCP without a login or encryption, as the protocols are; only a
+  network device with **Programs connect with HTTPS** is encrypted, still without a login. Who may
   connect is limited by address only (**Settings → Who may connect** and each connection's rules), and an
   address can be forged inside a network. Do not expose these ports to the internet; use a VPN.
 - With **Own file** under **Settings → ser2net.yaml**, your own file runs as it is and can do
   whatever ser2net can, including starting programs. Whoever can write the app's config folder can
   do that as well.
 - A backup file contains the MQTT login.
+- The app can read Home Assistant's `/ssl` folder, all private keys in it, and not write it. It
+  needs that for connections that show programs a certificate from there.
+- The app's own certificate and its key are kept in its data and so are part of Home Assistant's
+  backups. Who has the key can pose as the app to programs that trust the certificate.
+- With HTTPS to a network device the app decrypts what passes: the live view hides passwords,
+  recordings and the pcap export hold them in clear text. **Remember** trusts the certificate the
+  device shows at the first contact; **Do not verify** accepts any certificate.
