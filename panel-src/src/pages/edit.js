@@ -21,6 +21,7 @@ const DEFAULTS = {
   esp_protocol: "esp2", model: "", send_gap_ms: 10, replay_size: 1000, replay_max_age_s: 900, replay_persist: false,
   fallback: "", fallback_trigger: "probe", fallback_return: "auto", fallback_listen: false, fallback_probe_s: 10, fallback_misses: 3, fallback_stable_s: 60,
   owserver_cache_s: 15, link_protocol: "link", http_port: 0, tcp_decode: "",
+  tls_device: false, tls_verify: "pin", tls_app: false, tls_cert: "own", tls_ssl_cert: "fullchain.pem", tls_ssl_key: "privkey.pem",
 };
 // new Modbus connections: only Home Assistant (127.0.0.1) and the other apps may write,
 // as the app does for one that names nobody (MODBUS_WRITE_CLIENTS in model.py)
@@ -953,14 +954,41 @@ export class EditPage extends Page {
     return html`<div class="grid2">${this._input("host", t("mbHost"), { mono: true })}${this._input("host_port", t("mbHostPort"), { number: true })}</div>`;
   }
 
+  /** HTTPS to the device; the usual port of the device goes with it. Off: none to the programs either. */
+  _deviceTls(on) {
+    const port = this.draft.host_port;
+    this._set({ tls_device: on, ...(on ? (port === 80 ? { host_port: 443 } : {}) : { ...(port === 443 ? { host_port: 80 } : {}), ...this._appTls(false) }) });
+  }
+
+  /** Off: a file name the form no longer shows must not keep it from being saved. */
+  _appTls(on) {
+    const fix = on ? {} : Object.fromEntries(["tls_ssl_cert", "tls_ssl_key"].filter((k) => [".", "..", ""].includes(this.draft[k]) || /[/\\\0]/.test(this.draft[k])).map((k) => [k, DEFAULTS[k]]));
+    return { tls_app: on, ...fix };
+  }
+
+  _tlsFields() {
+    const d = this.draft;
+    const choice = (key, label, options, hint) => html`<div class="fld"><span class="lbl" id="l-${key}">${label}</span>
+        <div class="seg" role="group" aria-labelledby="l-${key}">${options.map(([v, l]) => html`<button type="button" aria-pressed=${d[key] === v ? "true" : "false"} @click=${() => this._set({ [key]: v })}>${l}</button>`)}</div>
+        ${hint ? html`<span class="hint">${hint}</span>` : ""}${this._err(key)}</div>`;
+    return html`<div class="opts">${switchRow({ label: t("tlsDevice"), checked: !!d.tls_device, base: false, onChange: (v) => this._deviceTls(v) })}</div>${this._err("tls_device")}
+      ${d.tls_device ? html`
+        ${choice("tls_verify", t("tlsVerify"), [["pin", t("tlsVerify_pin")], ["verify", t("tlsVerify_verify")], ["none", t("tlsVerify_none")]], t(`tlsVerifyHint_${d.tls_verify}`))}
+        <div class="opts">${switchRow({ label: t("tlsApp"), checked: !!d.tls_app, base: false, onChange: (v) => this._set(this._appTls(v)) })}</div>${this._err("tls_app")}
+        ${d.tls_app ? html`${choice("tls_cert", t("tlsCert"), [["own", t("tlsCert_own")], ["ssl", t("tlsCert_ssl")]], t(`tlsCertHint_${d.tls_cert}`))}
+          ${d.tls_cert === "ssl" ? html`<div class="grid2">${this._input("tls_ssl_cert", t("tlsSslCert"), { mono: true })}${this._input("tls_ssl_key", t("tlsSslKey"), { mono: true })}</div>` : ""}`
+          : html`<div class="note warn" role="note">${t("tlsPlain")}</div>`}` : ""}`;
+  }
+
   _tcpGroups(live) {
     const d = this.draft;
     return html`
       ${this._group(t("grpDevice"),
         live ? this._nameSection(t("secName")) : "",
-        this._sec("device", t("tcpDevice"), `${live ? `${d.host || "–"}:${d.host_port} · ` : ""}${d.tcp_decode === "http" ? "HTTP" : t("tcpDecodeNone")}`, html`
+        this._sec("device", t("tcpDevice"), [live ? `${d.host || "–"}:${d.host_port}` : "", d.tls_device ? "HTTPS" : "", d.tcp_decode !== "http" ? t("tcpDecodeNone") : d.tls_device ? "" : "HTTP"].filter(Boolean).join(" · "), html`
           <p class="hint">${t("tcpDeviceSub")}</p>
           ${live ? this._tcpTarget() : ""}
+          ${this._tlsFields()}
           <div class="fld"><span class="lbl" id="l-decode">${t("tcpDecode")}</span>
             <div class="seg" role="group" aria-labelledby="l-decode">${[["http", "HTTP"], ["", t("tcpDecodeNone")]].map(([v, l]) => html`<button type="button" aria-pressed=${d.tcp_decode === v ? "true" : "false"} @click=${() => this._set({ tcp_decode: v })}>${l}</button>`)}</div>
             <span class="hint">${t(d.tcp_decode === "http" ? "tcpDecodeHttpHint" : "tcpDecodeNoneHint")}</span>${this._err("tcp_decode")}</div>
@@ -1062,7 +1090,7 @@ export class EditPage extends Page {
         [t("owFlowProxy"), t(`owFlowWrite_${d.write_access}`)], ["owserver", source, true]])}
         ${this._follows(d) ? html`<div class="note info">${this._follows(d)}</div>` : ""}`;
     } else {
-      body = this._flow([[...clients, `TCP → ${t("port")} ${d.port}`], [d.tcp_decode === "http" ? "HTTP" : "TCP", `${d.host || "–"}:${d.host_port}`, true]]);
+      body = this._flow([[...clients, `${d.tls_app ? "HTTPS" : "TCP"} → ${t("port")} ${d.port}`], [d.tls_device ? "HTTPS" : d.tcp_decode === "http" ? "HTTP" : "TCP", `${d.host || "–"}:${d.host_port}`, true]]);
     }
     return html`<section class="card grpcard" aria-label=${title}>${this._sec("preview", title, t("secPreview"), body)}</section>`;
   }

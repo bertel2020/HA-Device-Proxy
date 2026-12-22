@@ -8,6 +8,7 @@ import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, r
 import { clientName, eventText, has, lang, t, tn } from "../i18n.js";
 import { modeLabel } from "../record.js";
 import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber } from "../ui.js";
+import { certificatesCard, offered } from "../tls.js";
 
 const LIVE_MS = 1000;
 // the proxy's words for frames that are no radio telegram
@@ -980,9 +981,10 @@ export class DetailPage extends Page {
         : quiet ? quietCard : html`<div class="pair">${rateCard}${stateCard}</div>`;
       return html`
         ${enocean ? issuesCard(issues(c, s.capture, mainOf(c, s.connections))) : ""}
+        ${offered(c) ? certificatesCard(this, c, s) : ""}
         <div class="ov">
           <div>${figures}${clientsCard}</div>
-          <div class="ov-side">${this._addresses(c)}${modbus ? this._haSnippet(c) : ""}</div>
+          <div class="ov-side">${offered(c) ? "" : certificatesCard(this, c, s)}${this._addresses(c)}${modbus ? this._haSnippet(c) : ""}</div>
           <div>${recentCard}</div>
         </div>`;
     };

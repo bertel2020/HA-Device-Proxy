@@ -14,7 +14,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import shutil
+import ssl
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -24,8 +27,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "device_proxy" / "app"))
 
-from device_proxy import controller as controller_module  # noqa: E402
 from device_proxy import (  # noqa: E402  # noqa: E402
+    certs,
     controller_ports,
     controller_restart,
     controller_tools,
@@ -36,6 +39,7 @@ from device_proxy import (  # noqa: E402  # noqa: E402
     process,
     testcase,
 )
+from device_proxy import controller as controller_module  # noqa: E402
 from device_proxy.clients import KnownClients  # noqa: E402
 from device_proxy.controller import Controller  # noqa: E402
 from device_proxy.db import Database  # noqa: E402
@@ -359,6 +363,42 @@ async def replay_serial(
         await asyncio.sleep(2)
 
 
+async def https_device(data: Path) -> asyncio.Server:
+    """A device that speaks HTTPS, with a certificate of its own."""
+    cert, key = data / "device.pem", data / "device.key"
+    command = ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "30"]
+    command += ["-subj", "/CN=Heizung", "-keyout", str(key), "-out", str(cert)]
+    subprocess.run(command, check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            while await reader.readuntil(b"\r\n\r\n"):
+                writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        except (asyncio.IncompleteReadError, OSError):
+            writer.close()
+
+    return await asyncio.start_server(answer, "127.0.0.1", 0, ssl=context)
+
+
+async def https_client(port: int, stop: asyncio.Event) -> None:
+    """A program that asks the device through the app, with HTTPS."""
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    while not stop.is_set():
+        await asyncio.sleep(1)
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", port, ssl=context)
+            writer.write(b"GET /status HTTP/1.1\r\nHost: heizung\r\n\r\n")
+            await asyncio.wait_for(reader.read(1024), 3)
+            writer.close()
+        except (OSError, TimeoutError):
+            pass
+        await asyncio.sleep(4)
+
+
 def _demo_sessions(db: Database) -> None:
     """Some past days for the history of the Home Assistant row in the card Clients."""
     now, hour = time.time(), 3600
@@ -433,6 +473,9 @@ async def main(port: int, offset: int = 0, replay: Path | None = None) -> None:
         bus = await asyncio.start_server(owserver, "127.0.0.1", 0)
         bus_port = bus.sockets[0].getsockname()[1]
         enocean.BASE_ID_FILE = data / "enocean_base_ids.json"
+        # HTTPS (needs openssl): the device's certificate is not the remembered one
+        certs.TLS_DIR, certs.PINS_FILE = data / "tls", data / "tls_pins.json"
+        heating = await https_device(data) if shutil.which("openssl") else None
         # a sensor that was on the 1-Wire bus yesterday and is gone now
         onewire_bus.KNOWN_FILE = data / "onewire_devices.json"
         yesterday = time.time() - 86400
@@ -560,6 +603,27 @@ async def main(port: int, offset: int = 0, replay: Path | None = None) -> None:
                 ),
             ),
         )
+        if heating is not None:
+            secured = Connection(
+                "Heizung",
+                "",
+                18443 + offset,
+                id="000075aa",
+                kind="tcp",
+                template="tcp",
+                link="tcp",
+                host="127.0.0.1",
+                host_port=heating.sockets[0].getsockname()[1],
+                max_clients=10,
+                bind="127.0.0.1",
+                tcp_decode="http",
+                trace="both",
+                tls_device=True,
+                tls_app=True,
+            )
+            config = config.with_connection(secured)
+            before = certs.Cert(certs.fingerprint(b"before"), time.time() + 86400 * 90, yesterday)
+            certs.Pins().set(secured.id, secured.upstream, before)
         case = json.loads(replay.read_text()) if replay else None
         replayed = None
         if case is not None:
@@ -621,6 +685,7 @@ async def main(port: int, offset: int = 0, replay: Path | None = None) -> None:
         evcc = asyncio.create_task(modbus_client(15020 + offset, stop, delay=1.3))
         home_assistant = asyncio.create_task(enocean_client(19100 + offset, stop))
         sensors = asyncio.create_task(onewire_client(14304 + offset, stop))
+        browser = asyncio.create_task(https_client(18443 + offset, stop))
         if case is not None and replayed is not None and replayed.kind == "serial":
             asyncio.create_task(replay_serial(case, trace, replayed.alias, stop))
         print(f"Open http://127.0.0.1:{port}/  (Ctrl+C ends)")
@@ -633,6 +698,9 @@ async def main(port: int, offset: int = 0, replay: Path | None = None) -> None:
             evcc.cancel()
             home_assistant.cancel()
             sensors.cancel()
+            browser.cancel()
+            if heating is not None:
+                heating.close()
             bus.close()
             gateway.close()
             spare.close()

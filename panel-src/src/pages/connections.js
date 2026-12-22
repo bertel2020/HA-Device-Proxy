@@ -2,6 +2,7 @@ import { css, html, svg } from "lit";
 import { api, useMovedDevice } from "../api.js";
 import { linkName, names } from "../onewire.js";
 import { Page } from "../app.js";
+import { acceptButton, offered, offeredShort, offeredText } from "../tls.js";
 import { clientName, has, lang, plain, t, tn } from "../i18n.js";
 import { changeNote, confirmDialog, connectionState, copyText, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, fmtTime, icon, markSeen, navigate, proxyTarget, rateHistory, sparkline, toggle, usesDevice } from "../ui.js";
 
@@ -322,6 +323,8 @@ export class ConnectionsPage extends Page {
               <span class="acts"><button class="btn btn-s" aria-label="${c.name}: ${t("movedUse")} ${d.stable}" @click=${() => this._useMoved(c, d)}>${t("movedUse")}</button></span></span>`)}`,
             t("attMovedShort"), "");
         } else add(0, c, "bad", html`${t(key)}. ${t("missingHint", { d: c.device })}`, t(key), open(c));
+      } else if (offered(c)) {
+        add(0, c, "bad", offeredText(c), offeredShort(c), html`${acceptButton(this, c)}${open(c)}`);
       } else if (cls === "bad") {
         const why = m.listen_error || (m.reachable === false && m.last_error ? plain(m.last_error) : "");
         const link = key === "stUnreachable" && !usesDevice(c)
@@ -375,7 +378,7 @@ export class ConnectionsPage extends Page {
   _target(c) {
     if (c.kind === "serial") return `${c.device}${c.tty && c.tty !== c.device ? ` → ${c.tty}` : ""} · ${fmtSerial(c)}${c.mode !== "raw" ? ` · ${c.mode}` : ""}`;
     const target = `${proxyTarget(c)}${usesDevice(c) && c.tty && c.tty !== c.device ? ` → ${c.tty}` : ""}`;
-    if (c.kind === "tcp") return `${c.tcp_decode === "http" ? "HTTP" : "TCP"} · ${target}`;
+    if (c.kind === "tcp") return `${c.tls_device ? "HTTPS" : c.tcp_decode === "http" ? "HTTP" : "TCP"} · ${target}`;
     if (c.kind === "onewire") return c.link === "usb" ? t("owLink_usb") : `${c.link === "link" ? linkName(c) : "owserver"} ${target}`;
     if (c.kind === "enocean") return `${target} · ${c.esp_protocol.toUpperCase()}${c.link === "serial" ? ` ${c.baud}` : ""}`;
     return `${target}${c.link === "rtu" || c.link === "rtu_listen" ? ` · ${fmtSerial(c)}` : ""}`;

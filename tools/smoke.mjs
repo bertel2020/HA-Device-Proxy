@@ -170,6 +170,30 @@ for (const run of RUNS) {
   await settle();
   if (!(await evalJs(`(() => { const find = (r) => [...r.querySelectorAll('*')].some((e) => e.localName === 'textarea' || (e.shadowRoot && find(e.shadowRoot))); return find(document); })()`))) fail("the dialog did not open");
 
+  // the demo's HTTPS device shows another certificate than remembered: asked with both fingerprints
+  where = `${label} certificate dialog`;
+  await evalJs(`location.reload(); 1`);
+  await sleep(500);
+  await evalJs(`location.hash='#/connection/000075aa'; 1`);
+  await settle();
+  const DEEP = `const deep = (r, test) => { for (const e of r.querySelectorAll('*')) { if (test(e)) return e; const found = e.shadowRoot && deep(e.shadowRoot, test); if (found) return found; } };`;
+  const asked = await evalJs(`(async () => { ${DEEP}
+    let button;  // the state is polled: give it a moment
+    for (let i = 0; i < 50 && !button; i++) {
+      button = deep(document, (e) => e.localName === 'button' && /Neues Zertifikat übernehmen|Accept new certificate/.test(e.textContent));
+      if (!button) await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!button) return "no button to accept";
+    button.click();
+    await new Promise((r) => setTimeout(r, 300));
+    const dialog = deep(document, (e) => e.localName === 'dp-confirm');
+    if (!dialog) return "the dialog did not open";
+    const prints = dialog.shadowRoot.textContent.match(/([0-9A-F]{2}:){31}[0-9A-F]{2}/g) || [];
+    dialog.shadowRoot.querySelector('.btn-g').click();
+    return prints.length === 2 && prints[0] !== prints[1] ? "" : "not two fingerprints: " + prints.length;
+  })()`);
+  if (asked) fail(asked);
+
   // without these the run proves nothing: the crawl has to reach the pages behind links and tabs
   where = `${label} coverage`;
   for (const [name, pattern] of [["connections", /^#\/connection\/[^/]+$/], ["connection tabs", /^#\/connection\/[^/]+\/\w+/], ["settings pages", /^#\/settings\/\w+/], ["a recording", /^#\/trace\/[^/]+\/./]]) {
