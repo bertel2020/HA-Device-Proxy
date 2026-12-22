@@ -57,6 +57,14 @@ export class SettingsPage extends Page {
   };
 
   static styles = [...Page.styles, css`
+    .about-head { flex-direction: row; align-items: center; }
+    .about-head > div { min-width: 0; overflow-wrap: anywhere; }
+    .about-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
+    .links { display: flex; flex-direction: column; }
+    .links a { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); text-decoration: none; }
+    .links a + a { border-top: 1px solid var(--line-2); }
+    .links a:hover { color: var(--accent-hover); }
+    .gives { display: grid; justify-content: start; gap: 8px; }
     .cl-list { border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
     .cl-item + .cl-item { border-top: 1px solid var(--line-2); }
     .cl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; min-height: 60px; padding: 10px 14px; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
@@ -749,6 +757,48 @@ export class SettingsPage extends Page {
     return settingRow({ id: `s-${key}`, label, hint, unit, base: SETTING_DEFAULTS[key], disabled, value: this.draft[key], onValue: (v) => { this.draft = { ...this.draft, [key]: v }; } });
   }
 
+  /** Help and info: what runs, where to get help, and how to support the project. */
+  _about(s) {
+    const repo = "https://github.com/bertel2020/HA-Device-Proxy";
+    const doc = (name) => `${repo}/blob/main/device_proxy/${name}${lang === "de" ? ".de" : ""}.md`;
+    const row = (symbol, key, href) => html`<a href=${href} target="_blank" rel="noopener">${icon(symbol)}${t(key)}</a>`;
+    const give = (symbol, label, href) => html`<a class="btn btn-s" href=${href} target="_blank" rel="noopener">${icon(symbol)}${label}</a>`;
+    return html`
+      <section id="about" class="card about-head" aria-labelledby="t-app">
+        ${logo(56)}
+        <div>
+          <h2 id="t-app">${t("appTitle")}</h2>
+          <p class="hint">Version ${s.version} · ser2net ${s.ser2net_version || "?"} (GPL-2.0) · ${t("license")}</p>
+          <a href=${repo} target="_blank" rel="noopener">${t("sourceCode")}</a>
+        </div>
+      </section>
+      <div class="about-pair">
+        <section class="card" aria-labelledby="t-help">
+          <h2 id="t-help">${t("helpTitle")}</h2>
+          <div class="links">
+            ${row("book", "helpDocs", doc("DOCS"))}
+            ${row("list", "helpNews", doc("CHANGELOG"))}
+            ${row("bug", "reportIssue", `${repo}/issues/new/choose`)}
+            <a href=${url("api/diagnostics")} download>${icon("download")}${t("diagDownload")}</a>
+          </div>
+          <p class="hint">${t("diagPrivacy")}</p>
+          <details><summary>${t("diagContents")}</summary>
+            <ul class="hint">${["diagVersions", "diagConfig", "diagStatus", "diagEvents", "diagYaml"].map((k) => html`<li>${t(k)}</li>`)}</ul>
+          </details>
+        </section>
+        <section class="card" aria-labelledby="t-support">
+          <h2 id="t-support">${t("supportTitle")}</h2>
+          <p>${t("supportText")}</p>
+          <div class="gives">
+            ${give("star", t("supportStar"), repo)}
+            ${give("coffee", "Buy Me a Coffee", "https://buymeacoffee.com/bertel2020")}
+            ${give("heart", "Ko-fi", "https://ko-fi.com/bertel2020")}
+            ${give("card", "PayPal", "https://paypal.me/RobertoMartins")}
+          </div>
+        </section>
+      </div>`;
+  }
+
   /** Per page one line of what is set, for the list on a narrow screen, and what needs a look. */
   _summaries(lanSub, gateways) {
     const s = this.state, v = s.settings;
@@ -1034,29 +1084,7 @@ export class SettingsPage extends Page {
               <button class="btn btn-s" @click=${() => { this.customOpen = true; if (!this.custom?.exists) this._check(); }}>${this.custom?.exists ? t("ownEdit") : t("ownCreate")}</button></div>`}
         </section>` : ""}
 
-        ${shown === "about" ? html`
-        <section id="about" class="card" aria-labelledby="t-about">
-          <h2 id="t-about">${t("sAbout")}</h2>
-          <div class="grp" style="border-top:none;padding-top:0">
-            <h3>${t("helpTitle")}</h3>
-            <p class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("helpText")}</p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <a class="btn btn-s" href=${url("api/diagnostics")} download>${icon("download")}${t("diagDownload")}</a>
-              <a class="btn btn-g" href="https://github.com/bertel2020/HA-Device-Proxy/issues/new" target="_blank" rel="noopener">${t("reportIssue")}</a>
-            </div>
-            <ul class="hint" style="margin:0;padding-left:18px">${["diagVersions", "diagConfig", "diagStatus", "diagEvents", "diagYaml"].map((k) => html`<li style="border:0;padding:0;display:list-item">${t(k)}</li>`)}</ul>
-            <p class="hint">${t("diagPrivacy")}</p>
-          </div>
-          <div class="grp">
-          <div style="display:flex;align-items:center;gap:16px">${logo(64)}
-              <div style="min-width:0"><h2 id="t-app" style="margin:0;font-size: calc(22px * var(--fs, 1))">${t("appTitle")}</h2>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px"><span class="chip info">${s.version}</span><span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("license")}</span></div></div></div>
-            <div style="display:grid;grid-template-columns:minmax(80px,140px) minmax(0,1fr);gap:10px 16px;border-top:1px solid var(--line);padding-top:16px">
-              <span class="hint" style="font-size: calc(14px * var(--fs, 1))">ser2net</span><span>${s.ser2net_version || "?"} · GPL-2.0</span>
-              <span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("source")}</span><a href="https://github.com/bertel2020/HA-Device-Proxy" target="_blank" rel="noopener" style="overflow-wrap:anywhere">github.com/bertel2020/HA-Device-Proxy</a>
-            </div>
-          </div>
-        </section>` : ""}
+        ${shown === "about" ? this._about(s) : ""}
         ${this._saveBar()}
       </div></div>`;
   }

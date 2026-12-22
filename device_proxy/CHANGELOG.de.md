@@ -69,6 +69,7 @@
   - Die Filter unter Verbindungen stehen in einer scrollbaren Zeile, und die Stufen unter Ereignisse sind nur so breit wie ihr Text.
   - Filter, Schalter und Stifte lassen sich leichter antippen.
   - Der Kurztext der Wartung ist verständlicher.
+- **Hilfe und Info:** Als Karten mit Anleitung, „Was ist neu“, Melden und Diagnose-Paket; neu dabei eine Karte zum Unterstützen.
 - **Kopfzeile:**
   - Suche und Einstellungen sind zwei runde Symbol-Schaltflächen oben rechts: Lupe, dann Zahnrad, ohne Text, auch am Handy.
   - Die Leiste unten am Handy enthält Verbindungen, Ereignisse und Aufzeichnungen.

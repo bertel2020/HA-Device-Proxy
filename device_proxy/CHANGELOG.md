@@ -70,6 +70,7 @@
   - The filters on Connections are one row that scrolls, and the level labels under Events are as narrow as their text.
   - Filters, switches and the pencils are larger to tap.
   - The short text of the maintenance card is clearer.
+- **Help and info:** Shown as cards with documentation, “What’s new”, reporting and diagnostics; new, a card for supporting the project.
 - **Header:**
   - Search and settings are two round icon buttons at the top right: magnifier, then gear, without words, on the phone too.
   - The phone bar at the bottom holds Connections, Events and Recordings.
