@@ -6,7 +6,8 @@ as before. TLS passes too and stays unreadable.
 With tls_device the app speaks TLS to the device itself, so the trace is readable. Nothing of a
 client goes to the device before its certificate is accepted (certs.py). With tls_app too, the
 programs speak TLS to the app; who may not connect is turned away before the handshake, and a
-client counts only once it has succeeded.
+client counts only once it has succeeded. TLS cannot end one direction alone (asyncio), so there
+a client that ends only its direction loses the answer.
 
 With tcp_decode "http" the trace says what a request and its answer are (http_view.py), and
 an answer that does not come or says 5xx starts a capture.
@@ -214,15 +215,20 @@ class TcpProxy:
         stamp = certs.server_stamp(self.c)
         if self._context is not None and stamp == self._stamp:
             return self._context
+        first = self._context is None
+        # with one in use a deleted own certificate is not made anew: programs trust the old one
+        loading = asyncio.to_thread(certs.server_context, self.c, self.lan_ip, make=first)
         try:
-            context = await asyncio.to_thread(certs.server_context, self.c, self.lan_ip)
-        except certs.CertError as err:
+            # the first one may take as long as openssl needs: no program waits for it yet
+            context = await asyncio.wait_for(loading, None if first else CONNECT_TIMEOUT)
+        except (certs.CertError, TimeoutError) as err:
             if self._context is None:
                 raise
             if stamp != self._failed_stamp:
                 self._failed_stamp = stamp
-                self.stats.last_error, self.stats.last_error_at = str(err), time.time()
-                _LOGGER.warning("%s: %s; the certificate in use stays", self.c.name, err)
+                reason = str(err) or "the certificate files could not be read in time"
+                self.stats.last_error, self.stats.last_error_at = reason, time.time()
+                _LOGGER.warning("%s: %s; the certificate in use stays", self.c.name, reason)
             return self._context
         self._context, self._stamp, self._failed_stamp = context, stamp, None
         return context
@@ -276,8 +282,9 @@ class TcpProxy:
         done = False
         try:
             context = await self._server_context()
+            # the timeout of the shutdown also bounds the sending of what is left at the end
             await asyncio.wait_for(
-                writer.start_tls(context, ssl_shutdown_timeout=CLOSE_TIMEOUT), CONNECT_TIMEOUT
+                writer.start_tls(context, ssl_shutdown_timeout=HALF_CLOSED_IDLE), CONNECT_TIMEOUT
             )
             done = True
         except (OSError, TimeoutError):  # ssl.SSLError is an OSError
@@ -346,10 +353,15 @@ class TcpProxy:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._forward(link, reader, writer)
         finally:
-            client.tasks.discard(task)
             if link.timer is not None:
                 link.timer.cancel()
             writer.close()
+            if self.c.tls_app:
+                # TLS still has to send what it holds, for up to HALF_CLOSED_IDLE: until then
+                # the connection stays one of the client's, so that _end can cut it off
+                with contextlib.suppress(OSError, TimeoutError, asyncio.CancelledError):
+                    await writer.wait_closed()
+            client.tasks.discard(task)
             client.writers.discard(writer)
             client.active = asyncio.get_running_loop().time()
             self._open -= 1
@@ -625,10 +637,11 @@ class TcpProxy:
 
     def _end(self, client: _Host, *, abort: bool = False) -> int:
         """Close a host's connections, those to the device too: a device may never close its
-        side just because the client's ended."""
+        side just because the client's ended. With TLS to the client they are cut off: closing
+        would wait for a client that does not read."""
         writers = list(client.writers)
         for writer in writers:
-            if abort:
+            if abort or self.c.tls_app:
                 writer.transport.abort()
             else:
                 writer.close()

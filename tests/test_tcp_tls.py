@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import os
+import socket
 import ssl
 import subprocess
 import time
@@ -852,9 +853,9 @@ async def test_a_greeting_that_comes_before_the_certificate_is_ready_is_not_lost
 ) -> None:
     load = certs.server_context
 
-    def slow(c: Connection, lan_ip: str | None) -> ssl.SSLContext:
+    def slow(c: Connection, lan_ip: str | None, **kwargs: bool) -> ssl.SSLContext:
         time.sleep(0.3)
-        return load(c, lan_ip)
+        return load(c, lan_ip, **kwargs)
 
     async with forwarder(Device(contexts[0]), tls_app=True) as (proxy, _seen):
         monkeypatch.setattr(certs, "server_context", slow)
@@ -882,3 +883,116 @@ async def test_the_controller_gives_the_lan_address(tmp_path: Path, own: Path) -
     finally:
         controller.config = AppConfig()
         await controller._reconcile_proxies()
+
+
+BIG = bytes(range(256)) * 40_000  # 10 MB, more than the buffers on the way hold
+
+
+def read_late(port: int, context: ssl.SSLContext, pause: float) -> bytes:
+    """A program with a small receive buffer that starts reading only after a while."""
+    plain = socket.socket()
+    plain.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 16384)
+    plain.settimeout(20)
+    plain.connect(("127.0.0.1", port))
+    with context.wrap_socket(plain, server_hostname="127.0.0.1") as program_side:
+        program_side.sendall(REQUEST)
+        time.sleep(pause)
+        got = bytearray()
+        while data := program_side.recv(65536):
+            got += data
+    return bytes(got)
+
+
+@pytest.mark.parametrize("size", [1_000_000, len(BIG)])
+async def test_a_slow_program_gets_all_of_it_after_the_device_has_closed(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+    own: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    size: int,
+) -> None:
+    monkeypatch.setattr(tcp, "CLOSE_TIMEOUT", 0.3)
+    answer = BIG[:size]
+    async with forwarder(Device(contexts[0], answer=answer), tls_app=True, tcp_decode="") as (
+        proxy,
+        _seen,
+    ):
+        got = await asyncio.to_thread(read_late, proxy.port, program(own), 1.5)
+        assert len(got) == len(answer) and got == answer
+        await until(lambda: proxy.state()["connections"] == 0)
+
+
+@pytest.mark.parametrize("how", ["disconnect_host", "disconnect_clients", "maintenance", "stop"])
+async def test_a_program_that_does_not_read_is_cut_off_at_once(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, how: str
+) -> None:
+    device = Device(contexts[0], answer=BIG)
+    started = 0.0
+    async with forwarder(device, tls_app=True, tcp_decode="") as (proxy, _seen):
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port, ssl=program(own))
+        writer.write(REQUEST)
+        await asyncio.sleep(1.0)  # what is left waits to be read
+        assert proxy.state()["connections"] == 1
+        started = time.monotonic()
+        if how == "disconnect_host":
+            assert proxy.disconnect_host("127.0.0.1") == 1
+        elif how == "disconnect_clients":
+            assert proxy.disconnect_clients() == 1
+        elif how == "maintenance":
+            assert proxy.disconnect_clients(keep="192.0.2.1") == 1
+        if how != "stop":
+            await until(lambda: proxy.state()["connections"] == 0)
+    assert time.monotonic() - started < 1.5 and proxy.state()["connections"] == 0
+    writer.transport.abort()
+
+
+async def test_a_rejected_program_reaches_home_assistant() -> None:
+    assert "tls_client_rejected" in ha_mqtt.EVENT_TYPES["tcp"]
+
+
+async def test_certificate_files_that_hang_do_not_hold_up_a_program(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def hangs(*_args: object, **_kwargs: object) -> ssl.SSLContext:
+        time.sleep(1)
+        raise certs.CertError("late")
+
+    async with forwarder(Device(contexts[0]), tls_app=True) as (proxy, seen):
+        monkeypatch.setattr(certs, "server_context", hangs)
+        monkeypatch.setattr(tcp, "CONNECT_TIMEOUT", 0.3)
+        os.utime(own)
+        started = time.monotonic()
+        assert await ask_tls(proxy.port, program(own)) == ANSWER
+        assert time.monotonic() - started < 0.9
+        assert "in time" in proxy.stats.last_error and not rejected(seen)
+
+
+async def test_a_deleted_own_certificate_is_not_made_anew_while_one_is_in_use(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(certs, "TLS_DIR", tmp_path / "tls")
+    async with forwarder(Device(contexts[0]), tls_app=True) as (proxy, _seen):
+        old = await shown(proxy.port)
+        cert = tmp_path / "tls" / certs.OWN_CERT
+        cert.unlink()
+        assert await shown(proxy.port) == old
+        assert not cert.exists()
+        assert "cert.pem is missing" in proxy.stats.last_error
+
+
+async def test_what_is_left_to_send_after_the_device_closed_can_be_cut_off(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path
+) -> None:
+    device = Device(contexts[0], answer=BIG[:1_000_000])
+    async with forwarder(device, tls_app=True, tcp_decode="") as (proxy, seen):
+        program_side = asyncio.create_task(
+            asyncio.to_thread(read_late, proxy.port, program(own), 2.0)
+        )
+        await until(lambda: len(b"".join(c.data for c in seen.chunks)) > 1_000_000)
+        await asyncio.sleep(0.3)  # the pumps are done, the connection still sends
+        assert proxy.state()["connections"] == 1
+        assert proxy.disconnect_host("127.0.0.1") == 1
+        await until(lambda: proxy.state()["connections"] == 0)
+        with contextlib.suppress(OSError):
+            assert len(await program_side) < 1_000_000

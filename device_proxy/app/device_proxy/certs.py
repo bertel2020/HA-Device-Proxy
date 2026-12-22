@@ -100,15 +100,16 @@ def server_stamp(c: Connection) -> tuple[int | None, ...]:
     return tuple(stamp)
 
 
-def server_context(c: Connection, lan_ip: str | None) -> ssl.SSLContext:
-    """For the programs. Made anew each time, so renewed files in /ssl are used."""
-    if c.tls_cert == "ssl":
+def server_context(c: Connection, lan_ip: str | None, *, make: bool = True) -> ssl.SSLContext:
+    """For the programs. Made anew each time, so renewed files in /ssl are used. Without make a
+    missing certificate of the app is an error instead of a new one."""
+    if c.tls_cert == "own" and make:
+        cert, key = ensure_own(lan_ip)
+    else:
         cert, key = _server_files(c)
         for path in (cert, key):
             if not path.is_file():
                 raise CertError(f"{path} is missing")
-    else:
-        cert, key = ensure_own(lan_ip)
 
     def no_password() -> str:
         # without this OpenSSL would ask on the terminal

@@ -120,6 +120,7 @@ EVENT_TYPES = {
         "tcp_down",
         "tcp_back",
         "tls_cert_changed",
+        "tls_client_rejected",
         "client_new",
         *_REFUSED,
         *_RESTARTS,
