@@ -431,7 +431,7 @@ export class ConnectionsPage extends Page {
     const fallback = c.kind === "enocean" && c.fallback && c.enocean?.fallback?.ready && key !== "stOnFallback"
       ? this.state.connections.find((x) => x.id === c.fallback)?.name : "";
     const quiet = (cls === "ok" || key === "stRunningNote") && c.last_data && c.silence_minutes && Date.now() / 1000 - c.last_data >= c.silence_minutes * 60;
-    return { key, cls, address: url.replace(/^[a-z]+:\/\//, ""), quiet,
+    return { key, cls, address: url, quiet,
       sub: `${serves ? `${t("ovFor", { a: serves })} · ` : ""}${this._target(c)}${fallback ? ` · ${t("ovFallback", { b: fallback })}` : ""}` };
   }
 
@@ -445,7 +445,7 @@ export class ConnectionsPage extends Page {
     return html`<tr class=${c.enabled ? "" : "off"} @click=${(e) => { if (!e.target.closest("a, button, input, label")) navigate(`#/connection/${c.id}`); }}>
       <th scope="row"><span class="who"><a href="#/connection/${c.id}">${c.name}</a><span class="chip ${r.cls}"><span class="dot"></span>${t(r.key)}</span></span>
         <span class="line mono">${r.sub}</span><div class="flags">${this._flags(c)}</div></th>
-      <td>${r.address ? html`<span class="addr"><span class="mono">${r.address}</span><button class="iconbtn" aria-label=${t("ovCopy", { n: c.name })} title=${t("copy")}
+      <td>${r.address ? html`<span class="addr"><span class="mono">${r.address.split(/(?<=:\/\/)/).map((part, i) => [i ? html`<wbr>` : "", part])}</span><button class="iconbtn" aria-label=${t("ovCopy", { n: c.name })} title=${t("copy")}
         @click=${() => this._copy(c, r.address)}>${icon(this.copied === c.id ? "check" : "copy")}</button></span>` : html`<span class="dim">–</span>`}</td>
       <td>${c.clients.length}<span class="dim"> / ${c.max_clients}</span>${who.length ? html`<span class="small one" title=${who.map((w) => w.long).join("\n")}>${who.map((w) => w.short).join(", ")}</span>` : ""}</td>
       <td class=${act.main === "–" ? "dim" : ""}>${act.main}${act.extra.length ? html`<span class="small">${act.extra.map((x, i) => [i ? " · " : "", x])}</span>` : ""}</td>
