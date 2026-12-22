@@ -65,6 +65,7 @@ export class ConnectionsPage extends Page {
     .head > .title-phone { display: none; }
     .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--warn-soft); color: var(--warn);
       font-size: max(10.5px, calc(11px * var(--fs, 1))); font-weight: 600; }
+    .badge.soft { background: var(--line); color: var(--neutral); }
     /* what needs attention: one line each, with the next step */
     .att { gap: 6px; }
     .att ul { list-style: none; margin: 0; padding: 0; }
@@ -352,8 +353,11 @@ export class ConnectionsPage extends Page {
     const items = this._attention(s);
     if (!items.length) return "";
     const later = items.length - ATTENTION_PHONE;
+    // problems are what the tab and the filter count; new computers are named on their own, the rest are notes
+    const problems = items.filter((x) => x.rank === 0).length, computers = items.filter((x) => x.client).length;
+    const notes = items.length - problems - computers;
     return html`<section class="card att ${this.allAttention ? "all" : ""}" aria-labelledby="t-att">
-      <div class="row"><div style="display:flex;align-items:center;gap:10px"><h2 id="t-att">${t("attTitle")}</h2><span class="badge">${items.length}</span></div>
+      <div class="row"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><h2 id="t-att">${t("attTitle")}</h2>${problems ? html`<span class="badge">${tn("attProblems", problems, { n: problems })}</span>` : ""}${notes ? html`<span class="badge soft">${tn("attNotes", notes, { n: notes })}</span>` : ""}${computers ? html`<span class="badge soft">${tn("attComputers", computers, { n: computers })}</span>` : ""}</div>
         <span class="hint att-sub">${t("attSub")}</span></div>
       <ul>${items.map((x, i) => {
         const name = x.name || x.c.name;

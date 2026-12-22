@@ -30,7 +30,7 @@
 - **One recording:** play back and compare open from buttons at the top.
 - **Tabs on a connection's page:** Overview, Live, Registers, Senders or Devices, Tools and Settings instead of one long page; the live view is open in its own tab, and every tab has its own address.
 
-- **Needs attention:** the Connections page lists at the top what is wrong or worth a look, with the next step, including new computers to mark as known or to block.
+- **Needs attention:** the Connections page lists at the top what is wrong or worth a look, with the next step, including new computers to mark as known or to block. The heading counts problems, notes and new computers separately; the problems match the number on the tab.
 - **List instead of cards:** one row per connection with the address to copy and the figures that fit its kind; on a phone a short row with its switch.
 - **Filters and order:** a new filter "Notes"; to reorder the kinds, drag a group by the grip in its heading instead of a filter chip.
 - **Phone:** the live view shows 8 bytes per line with ASCII beside them, the filters on Connections are one row that scrolls, and the level labels under Events are as narrow as their text.
