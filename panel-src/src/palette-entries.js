@@ -5,6 +5,9 @@ const GROUPS = ["connections", "devices", "pages", "actions"];
 const text = (words) => words.filter(Boolean).join(" ").toLowerCase();
 const entry = (group, title, sub, icon, more, ...words) => ({ group, title, sub, icon, ...more, hay: text([title, ...words]) });
 
+/** Names one entry across searches, to keep it chosen. */
+export const keyOf = (e) => `${e.group} ${e.href || e.act}`;
+
 /** The devices behind a connection, each with the tab that lists it. */
 function devicesOf(c, senders, names, t) {
   const device = (tab, id, title, ...words) =>
@@ -36,12 +39,15 @@ export function paletteEntries({ connections, senders, names, pages, t }) {
 /**
  * Every word of the query has to occur, as it is written; without one only pages and general actions.
  * An action of a connection (onQuery: that connection's words) also needs one word that fits the connection.
+ * The hit named by keep stays listed: beyond the limit it takes the last place of its group.
  */
-export function searchPalette(query, entries, limit = 6) {
+export function searchPalette(query, entries, limit = 6, keep = "") {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = entries.filter((e) => (words.length
     ? words.every((w) => e.hay.includes(w)) && (!e.onQuery || words.some((w) => e.onQuery.includes(w)))
     : !e.onQuery && (e.group === "pages" || e.group === "actions")));
-  return GROUPS.map((group) => ({ group, items: hits.filter((e) => e.group === group).slice(0, limit) }))
+  const cut = (all) => (all.findIndex((e) => keyOf(e) === keep) < limit ? all.slice(0, limit)
+    : [...all.slice(0, limit - 1), all.find((e) => keyOf(e) === keep)]);
+  return GROUPS.map((group) => ({ group, items: cut(hits.filter((e) => e.group === group)) }))
     .filter((g) => g.items.length);
 }

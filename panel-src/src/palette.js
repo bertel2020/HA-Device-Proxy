@@ -4,12 +4,10 @@ import { LitElement, css, html } from "lit";
 import { api } from "./api.js";
 import { t } from "./i18n.js";
 import { names } from "./onewire.js";
-import { paletteEntries, searchPalette } from "./palette-entries.js";
+import { keyOf, paletteEntries, searchPalette } from "./palette-entries.js";
 import { MENU } from "./pages/settings.js";
 import { base, tokens } from "./styles.js";
 import { focused, icon, trapTab } from "./ui.js";
-
-const keyOf = (e) => `${e.group} ${e.href || e.act}`;
 
 export class PanelSearch extends LitElement {
   static properties = {
@@ -93,7 +91,7 @@ export class PanelSearch extends LitElement {
       ...MENU.flatMap(([, list]) => list.map(([id, key]) => ({ title: `${t("settingsTitle")} › ${t(key)}`, href: `#/settings/${id}` }))),
     ];
     const entries = paletteEntries({ connections: s.connections, senders: this.senders, names: { onewire: names(s.settings.onewire_names) }, pages, t });
-    this._groups = searchPalette(this.query, entries);
+    this._groups = searchPalette(this.query, entries, 6, this.sel);
     this._hits = this._groups.flatMap((g) => g.items);
     if (!this._hits.some((e) => keyOf(e) === this.sel)) this.sel = this._hits.length ? keyOf(this._hits[0]) : "";
   }
@@ -123,6 +121,7 @@ export class PanelSearch extends LitElement {
       if (at >= 0) this._open(this._hits[at]);
     } else if (e.key === "Tab") {
       e.preventDefault();
+      e.stopPropagation(); // else trapTab moves the focus from the field to the close button
       const groups = this._groups, g = groups.findIndex((x) => x.items.includes(this._hits[at]));
       if (g >= 0) this.sel = keyOf(groups[(g + (e.shiftKey ? -1 : 1) + groups.length) % groups.length].items[0]);
     }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { paletteEntries, searchPalette } from "../src/palette-entries.js";
+import { keyOf, paletteEntries, searchPalette } from "../src/palette-entries.js";
 
 const t = (k) => k;
 const connections = [
@@ -42,6 +42,17 @@ test("six per group at most", () => {
   const many = Array.from({ length: 9 }, (_, i) => ({ href: `#/${i}`, title: `Seite ${i}` }));
   const all = paletteEntries({ connections: [], senders: {}, names: { onewire: {} }, pages: many, t });
   assert.equal(searchPalette("seite", all)[0].items.length, 6);
+});
+test("the chosen hit stays listed when late hits push it beyond six", () => {
+  const two = [{ id: "a", name: "A", kind: "enocean", port: 1 }, { id: "b", name: "B", kind: "enocean", port: 2 }];
+  const sender = (id) => ({ id, name: "" });
+  const build = (senders) => paletteEntries({ connections: two, senders, names: { onewire: {} }, pages: [], t });
+  const b = { b: [sender("05-B1")] };
+  const chosen = searchPalette("05-", build(b))[0].items[0];
+  const late = build({ ...b, a: Array.from({ length: 8 }, (_, i) => sender(`05-A${i}`)) });
+  const items = searchPalette("05-", late, 6, keyOf(chosen))[0].items;
+  assert.deepEqual(items.map((e) => e.title), ["05-A0", "05-A1", "05-A2", "05-A3", "05-A4", "05-B1"]);
+  assert.equal(searchPalette("05-", late, 6, "devices gone")[0].items.at(-1).title, "05-A5");
 });
 test("connections are found by kind, port, path, host and address", () => {
   const [e] = paletteEntries({
