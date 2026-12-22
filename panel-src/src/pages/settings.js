@@ -64,7 +64,7 @@ export class SettingsPage extends Page {
     .links a { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); text-decoration: none; }
     .links a + a { border-top: 1px solid var(--line-2); }
     .links a:hover { color: var(--accent-hover); }
-    .gives { display: flex; flex-wrap: wrap; gap: 8px; }
+    .gives { display: grid; justify-content: start; gap: 8px; }
     .cl-list { border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
     .cl-item + .cl-item { border-top: 1px solid var(--line-2); }
     .cl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; min-height: 60px; padding: 10px 14px; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
