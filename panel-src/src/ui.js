@@ -357,6 +357,18 @@ export function foldCard(key, id, title, sub, body, force = false, sectionId = "
 /** The Tools card. */
 export const toolsCard = (key, id, sub, body, force = false) => foldCard(key, id, t("tools"), sub, body, force, "", true);
 
+/** The row [data-find="<id>"], a device the search found: to the middle of the page and marked for a
+ *  moment. false as long as there is no such row. */
+export function flashRow(root, id) {
+  const row = root.querySelector(`[data-find="${CSS.escape(String(id))}"]`);
+  if (!row) return false;
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  row.style.background = "var(--accent-soft)";
+  clearTimeout(row._flash);
+  row._flash = setTimeout(() => { row.style.background = ""; }, 2000);
+  return true;
+}
+
 export const navigate = (hash) => { location.hash = hash; };
 
 /** The focused element, also inside shadow roots. */

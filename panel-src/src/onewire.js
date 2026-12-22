@@ -1,10 +1,11 @@
 // 1-Wire: an owserver shared through the app (onewire.py): the form's starting values and
 // the cards of the detail page (state, devices on the bus, clients).
 import { LitElement, css, html } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { api } from "./api.js";
 import { fieldError, lang, t } from "./i18n.js";
 import { base, tokens } from "./styles.js";
-import { confirmDialog, fmtAgo, fmtBytes, fmtSince, fmtTime, lastErrorNote, proxyTarget, seenButton } from "./ui.js";
+import { confirmDialog, flashRow, fmtAgo, fmtBytes, fmtSince, fmtTime, lastErrorNote, proxyTarget, seenButton } from "./ui.js";
 
 export const OWSERVER_PORT = 4304;
 export const LINK_PORT = 10001; // a serial bridge's usual port (Lantronix XPort), for a LINK master
@@ -105,7 +106,7 @@ function main(d) {
 
 /** The devices on the bus: also the known ones that are missing now, with names of your own. */
 export class OneWireDevices extends LitElement {
-  static properties = { connection: { attribute: false }, settings: { attribute: false }, edit: { state: true }, error: { state: true }, open: { state: true },
+  static properties = { connection: { attribute: false }, settings: { attribute: false }, find: { attribute: false }, edit: { state: true }, error: { state: true }, open: { state: true },
     scanning: { state: true }, scanned: { state: true } };
 
   static styles = [tokens, base, css`
@@ -117,6 +118,13 @@ export class OneWireDevices extends LitElement {
     tr.values td { padding-top: 0; border-top: 0; }
     .all { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 12px; font-size: max(10.5px, calc(12px * var(--fs, 1))); }
   `];
+
+  /** The device the search asked for; one that is gone meanwhile just leaves the list shown. */
+  updated(changed) {
+    if (!changed.has("find") || !this.find) return;
+    flashRow(this.renderRoot, this.find);
+    this.dispatchEvent(new CustomEvent("dp-found", { bubbles: true, composed: true }));
+  }
 
   _refresh() { this.dispatchEvent(new CustomEvent("dp-refresh", { bubbles: true, composed: true })); }
 
@@ -186,9 +194,9 @@ export class OneWireDevices extends LitElement {
         ${this.scanned ? html`<div class="note ok" role="status">${this.scanned}</div>` : ""}
         ${this.error ? html`<div class="note bad" role="alert">${this.error}</div>` : ""}
         <div class="scroll"><table class="cards wide"><thead><tr><th>${t("owName")}</th><th>${t("owId")}</th><th>${t("owChip")}</th><th>${t("owValue")}</th><th>${t("owState")}</th><th></th></tr></thead>
-        <tbody>${devices.map((d) => {
+        <tbody>${repeat(devices, (d) => d.id, (d) => {
           const label = named[d.id] ? `${named[d.id]} (${d.id})` : d.id;
-          return html`<tr>
+          return html`<tr data-find=${d.id}>
             <td>${this.edit ? html`<input class="inp" style="min-width:140px" maxlength="64" aria-label="${t("owName")} ${d.id}" .value=${this.edit[d.id] ?? named[d.id] ?? ""}
               @input=${(e) => { this.edit = { ...this.edit, [d.id]: e.target.value }; }}>` : named[d.id] || html`<span class="hint nocard">–</span><span class="id cardlbl">${d.id}</span>`}</td>
             <td data-l=${t("owId")} class=${this.edit || named[d.id] ? "" : "nocard"}><span class="id">${d.id}</span></td>
