@@ -6,6 +6,7 @@ import { issues, issuesCard, mainOf, meterCards, statusCard } from "../enocean.j
 import { clientsTable as owClients, linkName, oneWireCard, writesCard as owWrites } from "../onewire.js";
 import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, rows as decodeRows, sensorYaml, swapsFor, timingTips, width } from "../modbus.js";
 import { clientName, eventText, has, lang, retriesText, t, tn } from "../i18n.js";
+import { modeLabel } from "../record.js";
 import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtSerial, fmtTime, icon, jumpTo, lastErrorNote, hexLines, proxyTarget, seenButton, toggle, wholeNumber } from "../ui.js";
 
 const LIVE_MS = 1000;
@@ -72,7 +73,18 @@ export class DetailPage extends Page {
       .ov { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: auto 1fr; align-items: start; }
       .ov > .ov-side { grid-column: 2; grid-row: 1 / span 2; }
     }
-    .live { max-height: max(340px, 60vh); overflow: auto; }
+    /* "Live and recording": the live view, the recording and the files beside it */
+    .lv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+    .lv > * { min-width: 0; }
+    @media (min-width: 1100px) { .lv { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); } }
+    .lv-strip { display: none; }
+    .short { display: none; }
+    @media (max-width: 600px) { .long { display: none; } .short { display: inline; } }
+    @media (max-width: 1099px) {
+      .lv-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .lv-strip .btn { min-height: 44px; }
+    }
+    .live { max-height: max(340px, 60vh); overflow: auto; white-space: normal; }
     .live table { font-family: "Roboto Mono", ui-monospace, Menlo, monospace; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--code-text); }
     .live td { border: none; padding: 2px 8px; white-space: pre; vertical-align: top; }
     .live .info { white-space: normal; overflow-wrap: anywhere; }
@@ -258,7 +270,7 @@ export class DetailPage extends Page {
       const fresh = await api(`api/live/${id}?after=${after}`);
       if (fresh.length && id === this.connectionId && after === this._after) {  // not for another one
         this._after = fresh[fresh.length - 1].seq;
-        this.chunks = [...this.chunks, ...fresh].slice(-300);
+        this.chunks = [...this.chunks, ...fresh].slice(-400);
       }
     } catch { /* shown by the frame */ } finally { this._polling = false; }
   }
@@ -730,8 +742,8 @@ export class DetailPage extends Page {
   _live(kind) {
     const modbus = kind === "modbus", enocean = kind === "enocean", onewire = kind === "onewire";
     const asked = modbus || onewire; // lines are requests and answers: the badge says so
-    const all = this.chunks.slice(-300).reverse(); // newest first, like the event log
-    const rows = (enocean ? all.filter((ch) => this._matches(ch)) : all).slice(0, 120);
+    const all = this.chunks.slice().reverse(); // newest first, like the event log
+    const rows = (enocean ? all.filter((ch) => this._matches(ch)) : all).slice(0, 200);
     const sender = (info) => (info.match(/[0-9A-F]{2}(-[0-9A-F]{2}){3}/) || [])[0];
     // a Modbus line ends in the client's address; with one client only it is said once in the subtitle
     const via = (info = "") => (info.match(/ · (\[?[0-9a-f.:]+\]?:\d+)$/i) || [])[1];
@@ -739,10 +751,12 @@ export class DetailPage extends Page {
     const only = clients.size === 1 ? [...clients][0] : "";
     const infoOf = (ch) => (only && via(ch.info) === only ? ch.info.slice(0, -(only.length + 3)) : ch.info);
     return html`<section class="card" aria-labelledby="t-live">
-      <div class="row"><div><h2 id="t-live">${t("live")}</h2><p class="hint">${t(kind === "tcp" ? "liveSubTcp" : enocean ? "liveSubEo" : modbus ? "liveSubMb" : onewire ? "liveSubOw" : "liveSub")}${only ? ` ${t("liveClientOnly", { a: only })}` : ""}</p></div>
+      <div class="row"><div><h2 id="t-live">${t("live")}</h2><p class="hint">${t(kind === "tcp" ? "liveSubTcp" : enocean ? "liveSubEo" : modbus ? "liveSubMb" : onewire ? "liveSubOw" : "liveSub")}${only ? ` ${t("liveClientOnly", { a: only })}` : ""}</p>
+          <p class="hint">${t("liveCap", { n: 400 })}${rows.length ? ` · ${tn("linesShown", rows.length, { n: rows.length })}` : ""}${this.paused ? ` · ${t("paused")}` : ""}</p></div>
         <div style="display:flex;flex-wrap:wrap;gap:4px">
           ${modbus || enocean || onewire || kind === "tcp" ? "" : html`<button class="btn btn-g" aria-pressed=${this.ascii ? "true" : "false"} @click=${() => { this.ascii = !this.ascii; }}>${this.ascii ? t("hexOnly") : t("hexAscii")}</button>`}
           <button class="btn btn-g" @click=${() => { this.paused = !this.paused; }}>${this.paused ? t("resume") : t("pause")}</button>
+          <button class="btn btn-g" ?disabled=${!this.chunks.length} @click=${() => { this.chunks = []; }}>${t("clearView")}</button>
           <a class="btn btn-g" href=${url(`api/tools/${this.connectionId}/testcase`)} download title=${t(enocean ? "testcaseTipEo" : modbus || onewire ? "testcaseTipMb" : "testcaseTipSerial")}>${t("testcase")}</a>
         </div></div>
       ${enocean ? html`<div class="row" style="justify-content:flex-start;gap:8px">
@@ -759,6 +773,19 @@ export class DetailPage extends Page {
           ${!ch.info && !enocean && kind !== "tcp" && this.ascii && ch.hex ? html`<td style="color:#9fb3c8">${hexLines(ch.text.replace(/[^\x20-\x7e]/g, ".").split(""), "")}</td>` : ""}
         </tr>`)}</tbody></table></div>` : html`<div class="well hint" style="font-size: calc(14px * var(--fs, 1))">${t(enocean ? (all.length ? "eoNoMatch" : "liveEmptyEo") : modbus ? "liveEmptyMb" : onewire ? "liveEmptyOw" : "liveEmpty")}</div>`}
     </section>`;
+  }
+
+  /** Where the recording stands, above the live view where its card is further down. */
+  _recStrip(c) {
+    const toCard = async () => {
+      const panel = this.renderRoot.querySelector("dp-record");
+      await panel?.updateComplete;
+      const card = panel?.renderRoot.getElementById("record");
+      card?.scrollIntoView({ behavior: "smooth", block: "center" });
+      card?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    };
+    return html`<div class="well lv-strip"><span>${c.trace === "off" ? t("recStripOff") : html`<span class="dot" style="display:inline-block;color:var(--accent);margin-right:6px"></span>${t("recording", { m: modeLabel(c, c.trace) })}`}</span>
+      <button class="btn btn-s" @click=${toCard}>${t("recChange")}</button></div>`;
   }
 
   _haSnippet(c) {
@@ -1055,7 +1082,8 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
     const badge = (n, warn, label = "") => (n ? html`<span class="count ${warn ? "warn" : ""}" title=${label || nothing}>${n.toLocaleString(lang)}</span>` : "");
     const tabs = [
       ["overview", t("tabOverview"), "", overview],
-      ["live", t("tabLive"), c.trace !== "off" ? html`<span class="dot" style="color:var(--accent)" role="img" aria-label=${t("recordingShort")}></span>` : "", () => this._live(c.kind)],
+      ["live", html`<span class="long">${t("tabLive")}</span><span class="short">${t("tabLiveShort")}</span>`, c.trace !== "off" ? html`<span class="dot" style="color:var(--accent)" role="img" aria-label=${t("recordingShort")}></span>` : "",
+        () => html`${this._recStrip(c)}<div class="lv">${this._live(c.kind)}<dp-record .state=${s} .connectionId=${c.id}></dp-record></div>`],
       modbus ? ["registers", t("tabRegisters"), badge(excUnseen, true, t("mbExceptions")),
         () => html`${this._exceptionLog(c)}${this._units(m)}${this._modbusRegisters(c)}${this._registerValues(c)}${this._writeLog(c)}`] : null,
       enocean ? ["senders", t("tabSenders"), "", () => html`<dp-eo-senders .connection=${c} .active=${this.tab === "senders"}></dp-eo-senders>`] : null,
@@ -1075,10 +1103,9 @@ ${c.request_gap_ms ? ` · ${t("mbGapShort", { ms: c.request_gap_ms })}` : ""}</s
           <span class="chip ${stateClass}"><span class="dot"></span>${t(stateKey)}</span>
           ${c.kept_open ? html`<span class="chip info">${t("keptOpen")}</span>` : ""}
           <span class="hint" style="font-size: calc(13px * var(--fs, 1))">${tn("clientsLine", c.max_clients, { n: c.clients.length, m: c.max_clients })}</span>
-          ${c.trace !== "off" ? html`<a class="chip info" href="#/trace/${c.id}" style="text-decoration:none" title=${t("recording", { m: t(`${modbus || onewire ? "trmb" : "tr"}_${c.trace}`) })}><span class="dot"></span>${t("recordingShort")}</a>` : ""}
+          ${c.trace !== "off" ? html`<a class="chip info" href="#/connection/${c.id}/live" style="text-decoration:none" title=${t("recording", { m: modeLabel(c, c.trace) })}><span class="dot"></span>${t("recordingShort")}</a>` : ""}
           ${enocean ? html`<span class="chip">${c.esp_protocol.toUpperCase()}</span>${eo.base_id ? html`<span class="chip info mono">Base-ID ${eo.base_id}</span>` : ""}${this._fallbackChip(c)}` : ""}</div>
         <div class="row">
-          <a class="btn btn-s" href="#/trace/${c.id}">${t("navTrace")}</a>
           <a class="btn btn-s" href="#/edit/${c.id}">${t("edit")}</a>
           ${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), s.source === "custom" && c.kind === "serial")}
         </div>

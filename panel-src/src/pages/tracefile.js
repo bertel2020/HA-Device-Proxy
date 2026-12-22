@@ -8,7 +8,7 @@ import { dirLabel, icon } from "../ui.js";
 const EMPTY = { q: "", kind: "", client: "", unit: "", faults: false };
 
 export class TraceFilePage extends Page {
-  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true }, port: { state: true }, faults: { state: true }, other: { state: true }, diff: { state: true } };
+  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true }, port: { state: true }, faults: { state: true }, other: { state: true }, diff: { state: true }, tool: { state: true } };
 
   static styles = [...Page.styles, css`
     .filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
@@ -52,7 +52,7 @@ export class TraceFilePage extends Page {
   }
 
   willUpdate(changed) {
-    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this.other = ""; this.diff = null; this._load(); }
+    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this.other = ""; this.diff = null; this.tool = ""; this._load(); }
   }
 
   /** start: the first entry of the page among the matching ones; without it the server picks. */
@@ -158,16 +158,23 @@ export class TraceFilePage extends Page {
     const d = this.data, f = this.filter;
     const connection = this.connection(this.connectionId);
     const kind = connection?.kind;
-    const back = `#/trace/${connection ? connection.id : ""}`;
+    const modbus = kind === "modbus" || (!connection && d?.modbus);
+    // a playback of this file that runs keeps its card open
+    const playing = this.state.replay?.file === this.file;
+    const tool = (key, label) => html`<button class="btn btn-s" aria-expanded=${this.tool === key || (key === "replay" && playing) ? "true" : "false"}
+      @click=${() => { this.tool = this.tool === key ? "" : key; }}>${label}</button>`;
     const select = (key, label, options) => html`<label class="fld"><span class="lbl">${label}</span>
       <select class="inp" @change=${(e) => this._set({ [key]: e.target.value })}>${options.map(([v, l]) => html`<option value=${v} .selected=${f[key] === v}>${l}</option>`)}</select></label>`;
     return html`
-      <div class="head"><div><h1>${t("tfTitle")}</h1><p class="sub mono" style="overflow-wrap:anywhere">${this.file}${connection ? html` · ${connection.name}` : ""}</p></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-g" href=${back}>${t("tfBack")}</a>
-          <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
+      <p class="crumb"><a href="#/trace">${t("traceTitle")}</a> ›
+        ${connection ? html`<a href="#/connection/${connection.id}/live">${connection.name}</a>` : html`${t("noConnection")}`}</p>
+      <div class="head" style="margin-top:12px"><div style="min-width:0"><h1>${connection ? t("tfTitleOf", { n: connection.name }) : t("tfTitle")}</h1><p class="sub mono" style="overflow-wrap:anywhere">${this.file}</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${modbus ? html`${tool("replay", `${t("rpTitle")} …`)}${tool("compare", `${t("cmTitle")} …`)}` : ""}
           ${kind === "modbus" || kind === "tcp" ? html`<a class="btn btn-g" href=${url(`api/trace/${encodeURIComponent(this.file)}/pcap`)} download title=${t("tfPcapHint")}>${t("tfPcap")}</a>` : ""}
+          <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
           <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
-      ${kind === "modbus" || (!connection && d?.modbus) ? [this._replayCard(), this._compareCard()] : ""}
+      ${modbus ? [this.tool === "replay" || playing ? this._replayCard() : "", this.tool === "compare" ? this._compareCard() : ""] : ""}
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${t("tfSearch")}</span>
           <input class="inp" type="search" maxlength="100" placeholder=${t("tfSearchHint")} .value=${f.q} @input=${(e) => this._set({ q: e.target.value }, true)}></label>

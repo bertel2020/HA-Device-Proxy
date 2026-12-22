@@ -102,10 +102,13 @@ At the top are the name, the state, the address for Home Assistant and the on/of
 them the tabs. Every tab has its own address, so reloading stays on it, and "back" leaves the
 connection.
 
+**Recordings** holds the files of all connections: what is recording now at the top, the finished
+ones below, with a filter by connection.
+
 | Tab | What it holds |
 |---|---|
 | **Overview** | state and counters, clients, recent events, addresses; for Modbus also **Use in Home Assistant** |
-| **Live** | the live data |
+| **Live and recording** (on a phone **Live**) | the live data, recording to file, **Capture on faults**, the files of this connection |
 | **Registers** (Modbus) | exceptions, figures per unit ID, read and write registers, register entities, writes |
 | **Senders** (EnOcean) | who has sent |
 | **Devices** (1-Wire) | the devices on the bus, writes |
@@ -441,8 +444,8 @@ told it. The senders are in the **Senders** tab, the other tools in the **Tools*
 - **Send a frame**: one whole frame as hex, checked while you type (sync, length, ESP2
   checksum, ESP3 CRCs), with a button to add or fix the checksum; the answer is shown.
 - **Record frames (PCT14)**: a single recording of every frame in both directions as JSON lines (time, gateway, direction, kind,
-  program, hex) into the trace folder, at most 50 MB; listed, downloaded and deleted on the
-  **Trace** page. Optionally only one program may send meanwhile, e.g. PCT14 reading a FAM14:
+  program, hex) into the trace folder, at most 50 MB; listed, downloaded and deleted under
+  **Recordings** and on the **Live and recording** tab. Optionally only one program may send meanwhile, e.g. PCT14 reading a FAM14:
   the frames of the other programs (Home Assistant too) are dropped and not sent later, and
   the app's own tools do not send meanwhile. The fallback check pauses then too, and that
   program's frames go to this gateway only, never through the fallback gateway.
@@ -732,12 +735,12 @@ Both are also buttons in Home Assistant (see below).
   data rate and the last data from the device.
 - **Live data and traces**: ser2net traces every connection into memory and the app reads
   along. The live view works at any time and takes no client place. **Recording** to files
-  (from the device, to the device or both) is switched per connection on the **Trace** page without touching
+  (from the device, to the device or both) is switched per connection on its **Live and recording** tab without touching
   ser2net – no client is disconnected. Files:
   `/addon_configs/<…>_device_proxy/trace/<name>-<start date>.log`, a new file each time recording is
   switched on and when the size is reached, the oldest above the limit are deleted
   (**Settings → Logs and retention**).
-- **Capture on faults** (on the **Trace** page, per connection, off at first): the app holds the
+- **Capture on faults** (on the **Live and recording** tab, per connection, off at first): the app holds the
   last 30 seconds back and saves them, with the 10 seconds after, when something goes wrong:
   the device is missing or not reachable, a Modbus request gets no or a broken answer, line
   errors, no data for the minutes set under "Warn when no data for", a restart of ser2net or

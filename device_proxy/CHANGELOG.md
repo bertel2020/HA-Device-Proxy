@@ -20,6 +20,8 @@
 
 ### Changed
 
+- **Live and recording in one place:** a connection's tab holds the live view, recording to file, capture on faults and its files; the former "Trace" section is now "Recordings" with all files, those being written first.
+- **One recording:** play back and compare open from buttons at the top.
 - **Tabs on a connection's page:** Overview, Live, Registers, Senders or Devices, Tools and Settings instead of one long page; the live view is open in its own tab, and every tab has its own address.
 
 - **Needs attention:** the Connections page lists at the top what is wrong or worth a look, with the next step, including new computers to mark as known or to block.

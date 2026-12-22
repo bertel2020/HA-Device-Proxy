@@ -82,7 +82,7 @@ export class DeviceProxyApp extends LitElement {
       main { padding-bottom: calc(var(--nav-b) + 32px); }
       nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; gap: 2px; padding: 4px 4px max(4px, env(safe-area-inset-bottom, 0px)); overflow: visible;
         order: 0; background: var(--surface); border-top: 1px solid var(--line); }
-      nav a { position: relative; flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; height: 52px; padding: 4px 2px;
+      nav a { position: relative; flex: 1 1 auto; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; height: 52px; padding: 4px 2px;
         border-radius: 14px; border-bottom: none; margin-bottom: 0; font-size: max(10.5px, calc(11px * var(--fs, 1))); }
       nav a span.nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
       nav a[aria-current="page"] { background: var(--accent-soft); }
@@ -119,6 +119,17 @@ export class DeviceProxyApp extends LitElement {
         @keydown=${(e) => { if (e.key === "Escape") { this.lookOpen = false; this.renderRoot.querySelector("#lookbtn")?.focus(); } }}>
         ${group("lookScheme", "scheme", SCHEMES)}${group("lookMode", "mode", MODES)}${group("lookSize", "size", Object.keys(SIZES))}
       </div>`;
+  }
+
+  /** #/trace/<id> was the live view of a connection: it is that connection's tab now. An unknown
+   *  id shows the recordings. */
+  willUpdate() {
+    const { page, id, search } = this.route;
+    if (page !== "trace" || !id || search || !this.state) return;
+    const known = this.state.connections.some((c) => c.id === id);
+    history.replaceState(null, "", known ? `#/connection/${id}/live` : "#/trace");
+    this._hash = location.hash;
+    this.route = this._parse();
   }
 
   updated(changed) {
@@ -281,7 +292,7 @@ export class DeviceProxyApp extends LitElement {
       case "events": return html`<dp-events .state=${s} .events=${ev} .preset=${id} .search=${this.route.search}></dp-events>`;
       case "trace": return this.route.search  // #/trace/<connection or "-">/<file>: one recording
         ? html`<dp-tracefile .state=${s} .connectionId=${id} .file=${this.route.search}></dp-tracefile>`
-        : html`<dp-trace .state=${s} .selected=${id}></dp-trace>`;
+        : html`<dp-trace .state=${s}></dp-trace>`;
       case "settings": return html`<dp-settings .state=${s} .section=${id}></dp-settings>`;
       default: return html`<dp-connections .state=${s}></dp-connections>`;
     }

@@ -107,10 +107,13 @@ Oben stehen Name, Zustand, die Adresse für Home Assistant und der Ein-/Aus-Scha
 Reiter. Jeder Reiter hat eine eigene Adresse, Neuladen bleibt also darauf, und „Zurück“ verlässt
 die Verbindung.
 
+Unter **Aufzeichnungen** stehen die Dateien aller Verbindungen: oben, was gerade aufzeichnet,
+darunter die abgeschlossenen, mit Filter nach Verbindung.
+
 | Reiter | Inhalt |
 |---|---|
 | **Übersicht** | Zustand und Zähler, Clients, letzte Ereignisse, Adressen; bei Modbus auch **In Home Assistant verwenden** |
-| **Live** | die Live-Daten |
+| **Live und Mitschnitt** (am Handy **Live**) | die Live-Daten, **In Datei aufzeichnen**, **Mitschnitt bei Fehlern**, die Dateien dieser Verbindung |
 | **Register** (Modbus) | Fehlerantworten, Zahlen je Unit-ID, Register lesen und schreiben, Register als Entitäten, Schreibzugriffe |
 | **Sender** (EnOcean) | wer gefunkt hat |
 | **Geräte** (1-Wire) | die Geräte am Bus, Schreibzugriffe |
@@ -470,8 +473,8 @@ anderen Werkzeuge im Reiter **Werkzeuge**:
   Antwort wird angezeigt.
 - **Telegramme aufzeichnen (PCT14)**: eine einzelne Aufzeichnung jedes Telegramms in beide
   Richtungen als JSON-Zeilen (Zeit, Gateway, Richtung, Art, Programm, Hex) in den
-  Mitschnitt-Ordner, höchstens 50 MB; aufgelistet, heruntergeladen und gelöscht auf der Seite
-  **Mitschnitt**. Auf Wunsch darf währenddessen nur ein Programm senden, z. B. PCT14 beim Auslesen
+  Mitschnitt-Ordner, höchstens 50 MB; aufgelistet, heruntergeladen und gelöscht unter
+  **Aufzeichnungen** und im Reiter **Live und Mitschnitt**. Auf Wunsch darf währenddessen nur ein Programm senden, z. B. PCT14 beim Auslesen
   eines FAM14: die Telegramme der anderen Programme (auch Home Assistant) werden verworfen und
   danach nicht nachgesendet, die eigenen Werkzeuge der App senden währenddessen nicht.
   Auch die Prüfung für das Ersatz-Gateway ruht dann, und die Telegramme dieses Programms gehen
@@ -776,12 +779,12 @@ Beides gibt es auch als Buttons in Home Assistant (siehe unten).
   Datenrate und die letzten Daten vom Gerät.
 - **Live-Daten und Mitschnitt**: ser2net schneidet jede Verbindung im Speicher mit und die App
   liest mit. Die Live-Ansicht geht jederzeit und belegt keinen Client-Platz. Die **Aufzeichnung**
-  in Dateien (vom Gerät, zum Gerät oder beides) wird je Verbindung auf der Seite **Mitschnitt**
-  geschaltet, ohne ser2net anzufassen – kein Client wird getrennt. Dateien:
+  in Dateien (vom Gerät, zum Gerät oder beides) wird je Verbindung im Reiter **Live und
+  Mitschnitt** geschaltet, ohne ser2net anzufassen – kein Client wird getrennt. Dateien:
   `/addon_configs/<…>_device_proxy/trace/<name>-<Startdatum>.log`, je Einschalten und bei Erreichen
   der Größe eine neue Datei, die ältesten über dem Limit werden gelöscht (**Einstellungen →
   Protokolle und Aufbewahrung**).
-- **Mitschnitt bei Fehlern** (auf der Seite **Mitschnitt**, je Verbindung, anfangs aus): Die App
+- **Mitschnitt bei Fehlern** (im Reiter **Live und Mitschnitt**, je Verbindung, anfangs aus): Die App
   hält die letzten 30 Sekunden vor und sichert sie mit den 10 Sekunden danach, wenn etwas
   schiefgeht: Gerät fehlt oder ist nicht erreichbar, eine Modbus-Anfrage bekommt keine oder eine
   fehlerhafte Antwort, Leitungsfehler, keine Daten für die Minuten bei „Warnen, wenn keine

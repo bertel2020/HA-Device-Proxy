@@ -478,7 +478,7 @@ export class EnOceanTools extends LitElement {
 
       <div style="border-top:1px solid var(--line-2);padding-top:12px"><b style="font-weight:500">${t("eoCapture")}</b><p class="hint">${t("eoCaptureSub")}</p></div>
       ${mine ? html`<div class="note info" role="status">${tn("eoCaptureRunning", cap.frames, { f: cap.file, n: cap.frames, since: fmtSince(cap.started) })}${cap.exclusive_peer ? html`<br>${t("eoCaptureLock", { peer: cap.exclusive_peer })}` : ""}</div>
-          <div><button class="btn btn-s" @click=${() => this._capture(false)}>${t("eoCaptureStop")}</button> <a class="btn btn-g" href="#/trace/${c.id}">${t("eoToFiles")}</a></div>`
+          <div><button class="btn btn-s" @click=${() => this._capture(false)}>${t("eoCaptureStop")}</button> <a class="btn btn-g" href="#/connection/${c.id}/live">${t("eoToFiles")}</a></div>`
         : cap ? html`<div class="note warn">${t("eoCaptureOther", { n: cap.name })}</div>`
         : html`<div class="grid"><label class="fld"><span class="lbl">${t("eoLockTo")}</span>
             <select class="inp" @change=${(ev) => { this.peer = ev.target.value; }}>
