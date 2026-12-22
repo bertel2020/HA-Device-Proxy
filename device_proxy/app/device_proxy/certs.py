@@ -12,6 +12,7 @@ import ipaddress
 import json
 import logging
 import os
+import re
 import shutil
 import ssl
 import subprocess
@@ -36,10 +37,14 @@ OWN_DAYS = 3650
 OWN_NAMES = ("IP:127.0.0.1", "IP:172.30.32.1", "DNS:homeassistant.local")
 ALPN = ["http/1.1"]  # HTTP/2 would make the trace unreadable
 OPENSSL_TIMEOUT = 60.0
+READ_TIMEOUT = 5.0  # s for openssl to read a certificate the panel shows
+READ_AGAIN = 60.0  # s before a certificate openssl could not read is tried again
+_PEM = re.compile(rb"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.DOTALL)
 LOST = {"lost": True}  # in the pins file: there was a certificate, it went with a damaged file
 
 _own_lock = threading.Lock()
 _pins_lock = threading.Lock()
+_info_lock = threading.Lock()
 
 
 class CertError(Exception):
@@ -55,6 +60,10 @@ class Cert:
     fingerprint: str  # SHA-256, "AB:CD:…"
     not_after: float
     since: float  # when the app first saw it
+
+
+# own_info(): what was read of which file, or why not and when (time.monotonic())
+_info: dict[tuple[str, int, int, int], tuple[Cert, list[str]] | tuple[CertError, float]] = {}
 
 
 def fingerprint(der: bytes) -> str:
@@ -122,6 +131,80 @@ def server_context(c: Connection, lan_ip: str | None, *, make: bool = True) -> s
         raise CertError(f"cannot use certificate {cert} with key {key}: {err}") from err
     context.set_alpn_protocols(ALPN)
     return context
+
+
+def public_pem(path: Path) -> bytes | None:
+    """The certificates in a PEM file and nothing else of it (never a key); None without it."""
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError as err:
+        raise CertError(f"cannot read {path}: {err}") from err
+    found = _PEM.findall(data)
+    if not found:
+        raise CertError(f"{path} holds no certificate")
+    return b"".join(block + b"\n" for block in found)
+
+
+def own_pem() -> bytes | None:
+    """The app's certificate, for the programs that are to trust it."""
+    return public_pem(TLS_DIR / OWN_CERT)
+
+
+def server_cert(c: Connection) -> Cert:
+    """The certificate server_context() shows to the programs: the first one in its file."""
+    path = _server_files(c)[0]
+    pem = public_pem(path)
+    if pem is None:
+        raise CertError(f"{path} is missing")
+    first = _PEM.findall(pem)[0]
+    try:
+        der = ssl.PEM_cert_to_DER_cert(first.decode("ascii"))
+    except ValueError as err:
+        raise CertError(f"{path} holds no usable certificate: {err}") from err
+    return describe(der, READ_TIMEOUT)
+
+
+def own_info() -> tuple[Cert, list[str]] | None:
+    """The app's certificate and the names it is for; None without one. openssl reads a file
+    only once, as long as it stays as it is."""
+    path = TLS_DIR / OWN_CERT
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    except OSError as err:
+        raise CertError(f"cannot read {path}: {err}") from err
+    key = (str(path), stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    with _info_lock:
+        match _info.get(key):
+            case (Cert() as cert, list() as names):
+                return cert, names
+            case (CertError() as failed, float() as at) if time.monotonic() - at < READ_AGAIN:
+                raise failed
+        _info.clear()
+        try:
+            _info[key] = found = _read_own(path)
+        except CertError as err:
+            _info[key] = (err, time.monotonic())
+            raise
+        return found
+
+
+def _read_own(path: Path) -> tuple[Cert, list[str]]:
+    pem = public_pem(path)
+    if pem is None:
+        raise CertError(f"{path} is missing")
+    args = ["x509", "-noout", "-ext", "subjectAltName"]
+    out = _openssl(args, pem, READ_TIMEOUT).decode(errors="replace")
+    names = []
+    for entry in out.replace("\n", ",").split(","):
+        kind, _, value = entry.strip().partition(":")
+        if kind in ("DNS", "IP Address"):
+            names.append(value)
+    der = ssl.PEM_cert_to_DER_cert(_PEM.findall(pem)[0].decode("ascii"))
+    return describe(der, READ_TIMEOUT), names
 
 
 def ensure_own(lan_ip: str | None) -> tuple[Path, Path]:

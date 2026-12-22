@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from functools import partial
 
-from . import health, onewire_bus
+from . import certs, health, onewire_bus
 from .controller_state import _LOGGER, ControllerState
 from .enocean import EnOceanProxy, hardware_key
 from .kinds import PROXIED
@@ -102,6 +102,14 @@ class ProxiesPart(ControllerState):
                 touched.append(c.name)
         self._wire_fallbacks()
         return touched
+
+    async def new_own_certificate(self) -> None:
+        """Make the app's certificate anew (certs.CertError when that fails); the forwarders
+        that show it do so at once, without a restart: their clients stay."""
+        await asyncio.to_thread(certs.regenerate_own, self.lan_ip)
+        for proxy in list(self.proxies.values()):
+            if isinstance(proxy, TcpProxy) and proxy.c.tls_app and proxy.c.tls_cert == "own":
+                await proxy.refresh_certificate()
 
     def _pinning(self) -> list[str]:
         """The connections that may have a remembered certificate (certs.Pins)."""

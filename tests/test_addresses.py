@@ -100,3 +100,16 @@ def test_home_assistant_from_another_address_of_this_host_counts_as_local() -> N
     assert client_allowed(status, "all", "fd0c:ac1e:2100::1")
     assert client_allowed("", "apps", "fd0c:ac1e:2100::5")
     assert not client_allowed(status, "all", "fd00::5")
+
+
+def test_a_tcp_connection_with_https_to_the_program_gets_an_https_address() -> None:
+    def urls(**values: object) -> dict[str, str]:
+        c = Connection("web", "", 8443, kind="tcp", host="192.168.1.20", host_port=443, **values)
+        return addresses(c, Settings(listen="lan"), "192.168.1.10")[2]["urls"]
+
+    both = {"tls_device": True, "tls_app": True}
+    assert urls(tcp_decode="http", **both) == {"https": "https://192.168.1.10:8443/"}
+    # without a decoder it is HTTPS all the same: that is what the program has to speak
+    assert urls(**both) == {"https": "https://192.168.1.10:8443/"}
+    assert urls(tcp_decode="http", tls_device=True) == {"http": "http://192.168.1.10:8443/"}
+    assert urls(tls_device=True) == {"tcp": "192.168.1.10:8443"}

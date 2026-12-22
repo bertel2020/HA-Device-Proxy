@@ -23,7 +23,17 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import compare, diagnostics, exchanges, ha_registry, http_view, pcap, traceview, zwave
+from . import (
+    certs,
+    compare,
+    diagnostics,
+    exchanges,
+    ha_registry,
+    http_view,
+    pcap,
+    traceview,
+    zwave,
+)
 from .clients import (
     named_hosts,
     parse_connection_names,
@@ -53,6 +63,7 @@ from .mqtt import Broker, check_broker, supervisor_broker
 from .notify import notify_services, switch_entities
 from .onewire_bus import parse_names as parse_onewire_names
 from .store import PASSWORD_KEPT, QUIET_SETTINGS, VIEW_SETTINGS, SaveError, hidden
+from .tcp import TcpProxy
 from .trace import INCIDENT_NAME, Chunk
 
 _LOGGER = logging.getLogger(__name__)
@@ -146,6 +157,19 @@ def ok(data: Any = None, status: int = 200) -> Response:
 Handler = Callable[[Request], Awaitable[Response]]
 
 
+def _own_certificate() -> dict[str, object] | None:
+    """state["tls_own"]; None without a certificate and when it cannot be read (in a thread)."""
+    try:
+        found = certs.own_info()
+    except certs.CertError as err:
+        _LOGGER.debug("%s", err)
+        return None
+    if found is None:
+        return None
+    cert, names = found
+    return {"fingerprint": cert.fingerprint, "not_after": cert.not_after, "names": names}
+
+
 def _number(query: dict[str, str], name: str, default: Any, kind: Callable[[str], Any]) -> Any:
     """A number from the query string; a bad one is the caller's mistake (400)."""
     try:
@@ -199,6 +223,11 @@ class WebServer:
         self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/restart", self.restart)
         self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/exclusive", self.exclusive)
         self._route("DELETE", r"api/connections/(?P<id>[0-9a-f]{8})/exclusive", self.end_exclusive)
+        self._route(
+            "POST", r"api/connections/(?P<id>[0-9a-f]{8})/certificate", self.accept_certificate
+        )
+        self._route("GET", r"api/tls/certificate", self.own_certificate)
+        self._route("POST", r"api/tls/certificate", self.new_certificate)
         self._route("POST", r"api/preview", self.preview)
         self._route("PUT", r"api/settings", self.settings)
         self._route("POST", r"api/settings/effects", self.settings_effects)
@@ -418,6 +447,7 @@ class WebServer:
         data["ser2net_version"] = self.c.ser2net_version
         data["events_seq"] = self.c.events.seq
         data["boot"] = BOOT  # a new one after a restart: the page's sequence numbers start over
+        data["tls_own"] = await asyncio.to_thread(_own_certificate)
         return ok(data)
 
     async def events(self, request: Request) -> Response:
@@ -546,6 +576,46 @@ class WebServer:
     async def end_exclusive(self, request: Request) -> Response:
         await self.c.end_exclusive(request.params["id"])
         return ok()
+
+    async def accept_certificate(self, request: Request) -> Response:
+        """Remember the refused certificate of a device: exactly the one the user saw."""
+        connection_id = request.params["id"]
+        if self.c.config.connection(connection_id) is None:
+            raise HttpError(404, "no such connection")
+        fingerprint = request.json().get("fingerprint")
+        if not isinstance(fingerprint, str) or not fingerprint:
+            raise HttpError(400, "fingerprint: the one of the offered certificate")
+        proxy = self.c.proxies.get(connection_id)
+        if not isinstance(proxy, TcpProxy):
+            raise HttpError(409, "no certificate of a device is waiting here")
+        if proxy.accept_cert(fingerprint):
+            return ok()
+        offered = (proxy.state()["tls"] or {}).get("offered")
+        if offered and offered["fingerprint"] == fingerprint:  # it could not be written
+            raise HttpError(507, proxy.stats.last_error)
+        raise HttpError(409, "this is not the certificate the device shows now")
+
+    async def own_certificate(self, request: Request) -> Response:
+        """The app's certificate without its key, for the programs that are to trust it."""
+        try:
+            pem = await asyncio.to_thread(certs.own_pem)
+        except certs.CertError as err:
+            raise HttpError(500, str(err)) from None
+        if pem is None:
+            raise HttpError(404, "the app has no certificate of its own yet")
+        return Response(
+            200,
+            pem,
+            "application/x-x509-ca-cert",
+            {"Content-Disposition": 'attachment; filename="device-proxy.crt"'},
+        )
+
+    async def new_certificate(self, request: Request) -> Response:
+        try:
+            await self.c.new_own_certificate()
+        except certs.CertError as err:
+            raise HttpError(500, str(err)) from None
+        return ok(await asyncio.to_thread(_own_certificate))
 
     async def preview(self, request: Request) -> Response:
         data = request.json().get("connection") or {}

@@ -76,7 +76,9 @@ def addresses(c: Connection, settings: Settings, lan_ip: str | None) -> list[dic
             urls = {"modbus": f"{shown}:{c.port}"}
         elif c.kind == "tcp":
             urls = {"tcp": f"{shown}:{c.port}"}
-            if c.tcp_decode == "http":
+            if c.tls_app:  # the program has to speak it, whatever is made of the trace
+                urls = {"https": f"https://{shown}:{c.port}/"}
+            elif c.tcp_decode == "http":
                 urls = {"http": f"http://{shown}:{c.port}/"}
         elif c.kind == "onewire":
             urls = {"owserver": f"{shown}:{c.port}"}

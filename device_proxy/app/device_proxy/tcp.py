@@ -99,6 +99,19 @@ class _Link:
     asked: str = ""  # the request line waiting for its answer
 
 
+def _load_server(
+    c: Connection, lan_ip: str | None, make: bool
+) -> tuple[ssl.SSLContext, certs.Cert | None]:
+    """The context for the programs and the certificate it shows them (in a thread)."""
+    context = certs.server_context(c, lan_ip, make=make)
+    try:
+        shown = certs.server_cert(c)
+    except certs.CertError as err:  # only for the panel: the connection works without
+        _LOGGER.warning("%s: %s", c.name, err)
+        shown = None
+    return context, shown
+
+
 def restart_key(c: Connection, listen: str) -> Connection:
     """What a running forwarder depends on: a change of anything else does not restart it."""
     # a TLS setting counts only while it is in use
@@ -153,6 +166,7 @@ class TcpProxy:
         self._open = 0
         self.lan_ip: str | None = None  # for the app's certificate, set by the controller
         self._context: ssl.SSLContext | None = None  # for the programs (tls_app)
+        self._app_cert: certs.Cert | None = None  # the one _context shows them
         self._stamp: tuple[int | None, ...] = ()  # of the files _context was made from
         self._failed_stamp: tuple[int | None, ...] | None = None  # of files that are unusable
         # connections in their TLS handshake, not yet a client's
@@ -217,10 +231,10 @@ class TcpProxy:
             return self._context
         first = self._context is None
         # with one in use a deleted own certificate is not made anew: programs trust the old one
-        loading = asyncio.to_thread(certs.server_context, self.c, self.lan_ip, make=first)
+        loading = asyncio.to_thread(_load_server, self.c, self.lan_ip, first)
         try:
             # the first one may take as long as openssl needs: no program waits for it yet
-            context = await asyncio.wait_for(loading, None if first else CONNECT_TIMEOUT)
+            context, shown = await asyncio.wait_for(loading, None if first else CONNECT_TIMEOUT)
         except (certs.CertError, TimeoutError) as err:
             if self._context is None:
                 raise
@@ -231,7 +245,13 @@ class TcpProxy:
                 _LOGGER.warning("%s: %s; the certificate in use stays", self.c.name, reason)
             return self._context
         self._context, self._stamp, self._failed_stamp = context, stamp, None
+        self._app_cert = shown
         return context
+
+    async def refresh_certificate(self) -> None:
+        """After the app's certificate was made anew: at once, not with the next program."""
+        if self._context is not None:  # without one, run() is still trying
+            await self._server_context()
 
     # clients
 
@@ -515,7 +535,8 @@ class TcpProxy:
         return {
             "pinned": asdict(self._accepted) if self._accepted else None,
             "offered": asdict(self._offered) if self._offered else None,
-            "app": None,  # the certificate shown to programs
+            # the certificate shown to programs
+            "app": asdict(self._app_cert) if self._app_cert else None,
         }
 
     def _is_itself(self, upstream: asyncio.StreamWriter) -> bool:

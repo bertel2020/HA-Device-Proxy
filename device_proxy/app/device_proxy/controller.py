@@ -32,7 +32,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import custom, health, model
+from . import certs, custom, health, model
 from .addresses import host_lan
 from .admin import AdminClient, AdminError, PortStatus
 from .clients import (
@@ -381,6 +381,10 @@ class Controller(
                 try:
                     self._reconcile_keepers()
                     restarted = await self._reconcile_proxies()
+                    # after the proxies stopped: none writes a removed one's again
+                    kept = {c.id for c in new.connections}
+                    if {c.id for c in old.connections} - kept:
+                        certs.Pins().prune(kept)
                     await self.enocean_ha.update()
                 finally:
                     if items:
