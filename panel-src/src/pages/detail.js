@@ -980,11 +980,13 @@ export class DetailPage extends Page {
               <div class="well"><span class="hint">${t("line")}</span><span class="note-s">${!c.clients.length || c.line_errors !== null ? t("lineClosed") : t("lineUnsupported")}</span></div>
             </div></section>`;
 
+    // every kind shows the data from its device; before the first data the state stands alone
+    const beside = (card) => (c.last_data ? html`<div class="pair">${rateCard}${card}</div>` : card);
     const overview = () => {
       const figures = enocean ? html`
-          ${c.fallback ? html`<div class="pair"><dp-eo-gateways .connection=${c} .connections=${s.connections}></dp-eo-gateways>${stateCard}</div>` : stateCard}
+          ${c.fallback ? html`<div class="pair"><dp-eo-gateways .connection=${c} .connections=${s.connections}></dp-eo-gateways>${stateCard}</div>${c.last_data ? rateCard : ""}` : beside(stateCard)}
           ${meterCards(c)}`
-        : tcp || modbus || onewire ? stateCard
+        : tcp || modbus || onewire ? beside(stateCard)
         : quiet ? quietCard : html`<div class="pair">${rateCard}${stateCard}</div>`;
       return html`
         ${enocean ? issuesCard(issues(c, s.capture, mainOf(c, s.connections))) : ""}

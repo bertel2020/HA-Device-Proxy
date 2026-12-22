@@ -113,14 +113,10 @@ export class ConnectionsPage extends Page {
     .who a { color: var(--text); font-size: calc(15px * var(--fs, 1)); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
     .who a:hover { color: var(--accent-hover); text-decoration: underline; }
     .line { display: block; margin-top: 3px; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); overflow-wrap: anywhere; }
-    .flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-    .flags:empty { display: none; }
-    .flags .chip { min-height: 22px; padding: 0 9px; white-space: normal; }
     .small { display: block; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); }
     .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .quiet { color: var(--warn); }
     .dim { color: var(--muted); }
-    .rate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
     .addr { display: flex; align-items: center; gap: 2px; }
     .addr .mono { font-size: calc(13px * var(--fs, 1)); min-width: 0; overflow-wrap: anywhere; }
     .last { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
@@ -134,11 +130,42 @@ export class ConnectionsPage extends Page {
     .list li { display: flex; align-items: center; gap: 12px; padding: 0 14px 0 0; border-bottom: 1px solid var(--line-2); }
     .list li:last-child { border-bottom: 0; }
     .list .row-link { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 9px 0 9px 14px; color: var(--text); text-decoration: none; }
-    .list .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
-    .list .top b { font-weight: 500; font-size: calc(15px * var(--fs, 1)); overflow-wrap: anywhere; }
-    .list .top .chip { min-height: 24px; padding: 0 9px; }
+    .list .top { display: flex; min-width: 0; }
+    .list .top b { font-weight: 500; font-size: calc(15px * var(--fs, 1)); min-width: 0; }
     .list .line { margin: 0; font-size: calc(13px * var(--fs, 1)); }
     .off, .list li.off { background: var(--surface-2); }
+    /* the state as a bar at the left of each row, in the colour of its chip, which keeps the words */
+    .list li, .wide tbody th { position: relative; }
+    :where(.list li, .wide tbody th) { --state: var(--input-line); } /* :where, so that the state wins */
+    .s-ok, .s-ok th { --state: var(--ok); } .s-warn, .s-warn th { --state: var(--warn); }
+    .s-bad, .s-bad th { --state: var(--bad); } .s-info, .s-info th { --state: var(--accent); }
+    .list li::before, .wide tbody th::before { content: ""; position: absolute; top: 8px; bottom: 8px; width: 5px; border-radius: 3px; background: var(--state); }
+    .list li::before { left: 6px; }
+    .wide tbody th::before { left: 0; }
+    .list .row-link { padding-left: 20px; }
+    .wide tr > th:first-child { padding-left: 15px; }
+    /* one height for every row: nothing in it wraps, long texts end in an ellipsis */
+    .wide tbody tr { height: 64px; }
+    .wide tbody th, .wide tbody td { padding-top: 4px; padding-bottom: 4px; }
+    .wide .who { flex-wrap: nowrap; min-width: 0; }
+    .wide .who a { min-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wide .line, .list .line, .list .top b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* one line of chips: what does not fit goes to a second line that is cut off, whole chips at a time */
+    .marks { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 12px 4px; min-width: 0; max-height: calc(22px * max(1, var(--fs, 1))); overflow: hidden; }
+    .wide .marks { flex: 1; }
+    .marks .chip { flex: none; min-height: 22px; padding: 0 9px; white-space: nowrap; }
+    .marks .chip.state { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+    .chip.state .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who > .chip.state { flex: none; }
+    .under { display: flex; margin-top: 3px; min-width: 0; }
+    .under .chip { min-width: 0; min-height: 22px; }
+    .data { display: flex; flex-direction: column; align-items: flex-start; }
+    .data b { font-weight: 500; }
+    .wide tbody tr.child th { padding-left: 40px; }
+    .list li.child .row-link { padding-left: 44px; }
+    .child .arrow { position: absolute; left: 20px; top: 50%; transform: translateY(-60%); color: var(--muted); font-size: calc(18px * var(--fs, 1)); }
+    .list li .row-link { min-height: 84px; }
+    .side { flex: none; min-width: 60px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); white-space: nowrap; }
     .empty { text-align: center; padding: 48px 20px; align-items: center; }
     @container (max-width: 920px) {
       .wide { display: none; }
@@ -400,46 +427,40 @@ export class ConnectionsPage extends Page {
       ${c.clients.filter((cl) => cl.stuck).map((cl) => html`<span class="chip bad">${t("stuck", { a: cl.address })}</span>`)}`;
   }
 
-  /** The figures that fit the kind: the main one and, below it, further ones. */
-  _activity(c) {
-    const live = c.enabled && (c.kind === "serial" ? c.present : c.present !== false);
-    const m = c[c.kind] || {}, num = (n) => (n ?? 0).toLocaleString(lang);
-    const extra = [];
-    let main = "–";
-    if (live && m.reachable !== false) {
-      if (c.kind === "serial") {
-        const history = rateHistory(c.id);
-        main = html`<span class="rate">${fmtRate(c.rate_from_device)}${history.some((v) => v) ? sparkline(history, { w: 60, h: 18, label: t("dataFromDevice") }) : ""}</span>`;
-      } else if (c.kind === "modbus") {
-        const perMinute = c.clients.reduce((n, cl) => n + (cl.per_minute || 0), 0);
-        main = !m.requests ? t("mbNoRequests") : `${perMinute ? t("ovPerMinute", { n: num(perMinute) }) : tn("ovRequests", m.requests, { n: num(m.requests) })}${m.answered ? ` · Ø ${num(m.time_avg_ms)} ms` : ""}`;
-      } else if (c.kind === "enocean" && m.frames) {
-        main = t("ovFrames", { f: num(m.frames.from_gateway), t: num(m.frames.to_gateway) });
-        if (m.duty_cycle?.ms) extra.push(t("eoDutyChip", { p: num(m.duty_cycle.of_limit) }));
-      } else if (c.kind === "onewire") {
-        main = t("ovRead", { n: num(m.requests?.read) });
-        if (m.devices_at) extra.push(`${t("owDevicesN", { n: m.present })}${m.missing.length ? `, ${tn("attGone", m.missing.length, { n: m.missing.length })}` : ""}`);
-      } else if (c.kind === "tcp") {
-        main = tn("ovRequests", m.requests ?? 0, { n: num(m.requests) });
-      }
-    }
-    if (c.enabled && c.trace !== "off") {
-      extra.push(html`<span title=${t("recording", { m: t(`${c.kind === "modbus" || c.kind === "onewire" ? "trmb" : "tr"}_${c.trace}`) })}>${t("ovRecording")}</span>`);
-    }
-    return { main, extra };
+  /** The data rate from the device with its curve of the last minute. */
+  _data(c) {
+    const live = c.enabled && (c.kind === "serial" ? c.present : c.present !== false) && c[c.kind]?.reachable !== false;
+    if (!live) return null;
+    const history = rateHistory(c.id);
+    return { rate: fmtRate(c.rate_from_device), curve: (w, h) => (history.some((v) => v) ? sparkline(history, { w, h, label: t("dataFromDevice") }) : "") };
+  }
+
+  /** What is no warning but worth knowing, as small chips beside the state. */
+  _hints(c) {
+    if (!c.enabled) return "";
+    const m = c[c.kind] || {}, out = [];
+    if (c.kind === "enocean" && m.duty_cycle?.ms) out.push(t("eoDutyChip", { p: m.duty_cycle.of_limit.toLocaleString(lang) }));
+    if (c.kind === "onewire" && m.missing?.length) out.push(tn("attGone", m.missing.length, { n: m.missing.length }));
+    const recording = c.trace !== "off"
+      ? html`<span class="chip" title=${t("recording", { m: t(`${c.kind === "modbus" || c.kind === "onewire" ? "trmb" : "tr"}_${c.trace}`) })}>${t("ovRecording")}</span>` : "";
+    return html`${out.map((x) => html`<span class="chip">${x}</span>`)}${recording}`;
   }
 
   /** The state chip, the lines under the name and the address Home Assistant uses. */
-  _row(c, running) {
+  _row(c, running, hasFallbackRow) {
     const [key, cls] = connectionState(c, running);
     const ha = c.addresses?.find((a) => a.target === "ha");
     const url = ha?.reachable ? Object.values(ha.urls)[0] : "";
     const serves = c.kind === "enocean" ? c.enocean?.serves : "";
-    const fallback = c.kind === "enocean" && c.fallback && c.enocean?.fallback?.ready && key !== "stOnFallback"
+    // named under the gateway only where the fallback has no row of its own right below
+    const fallback = !hasFallbackRow && c.kind === "enocean" && c.fallback && c.enocean?.fallback?.ready && key !== "stOnFallback"
       ? this.state.connections.find((x) => x.id === c.fallback)?.name : "";
     const quiet = (cls === "ok" || key === "stRunningNote") && c.last_data && c.silence_minutes && Date.now() / 1000 - c.last_data >= c.silence_minutes * 60;
-    return { key, cls, address: url, quiet,
-      sub: `${serves ? `${t("ovFor", { a: serves })} · ` : ""}${this._target(c)}${fallback ? ` · ${t("ovFallback", { b: fallback })}` : ""}` };
+    // a fallback that stands by says whose it is in the chip, in any other state in the line below
+    const standby = key === "stFbStandby" && !!serves;
+    return { key, cls, address: url, quiet, serves, standby,
+      label: standby ? t("fbChipServes", { a: serves }) : t(key),
+      sub: `${serves && !standby ? `${t("ovFor", { a: serves })} · ` : ""}${this._target(c)}${fallback ? ` · ${t("ovFallback", { b: fallback })}` : ""}` };
   }
 
   _clientNames(c) {
@@ -447,51 +468,58 @@ export class ConnectionsPage extends Page {
       long: `${cl.address}${clientName(cl.address, c.id) ? ` ${clientName(cl.address, c.id)}` : ""}${cl.since ? ` · ${t("since", { t: fmtSince(cl.since) })}` : ""}` }));
   }
 
-  _tableRow(c, s, own) {
-    const r = this._row(c, s.ser2net_running), act = this._activity(c), who = this._clientNames(c);
-    return html`<tr class=${c.enabled ? "" : "off"} @click=${(e) => { if (!e.target.closest("a, button, input, label")) navigate(`#/connection/${c.id}`); }}>
-      <th scope="row"><span class="who"><a href="#/connection/${c.id}">${c.name}</a><span class="chip ${r.cls}"><span class="dot"></span>${t(r.key)}</span></span>
-        <span class="line mono">${r.sub}</span><div class="flags">${this._flags(c)}</div></th>
+  _chip(r, label = r.label) {
+    return html`<span class="chip state ${r.cls}" title=${label}><span class="dot"></span><span class="txt">${label}</span></span>`;
+  }
+
+  _tableRow(c, s, own, { child, hasFallbackRow }) {
+    const r = this._row(c, s.ser2net_running, hasFallbackRow), data = this._data(c), who = this._clientNames(c);
+    const below = child && r.standby;
+    return html`<tr class="s-${r.cls || "off"} ${c.enabled ? "" : "off"} ${child ? "child" : ""}" @click=${(e) => { if (!e.target.closest("a, button, input, label")) navigate(`#/connection/${c.id}`); }}>
+      <th scope="row">${child ? html`<span class="arrow" aria-hidden="true">↳</span>` : ""}
+        <span class="who"><a href="#/connection/${c.id}" title=${c.name}>${c.name}</a>${below ? "" : this._chip(r)}<span class="marks">${this._flags(c)}${this._hints(c)}</span></span>
+        ${below ? html`<span class="under">${this._chip(r)}</span>` : html`<span class="line mono" title=${r.sub}>${r.sub}</span>`}</th>
       <td>${r.address ? html`<span class="addr"><span class="mono">${r.address.split(/(?<=:\/\/)/).map((part, i) => [i ? html`<wbr>` : "", part])}</span><button class="iconbtn" aria-label=${t("ovCopy", { n: c.name })} title=${t("copy")}
         @click=${() => this._copy(c, r.address)}>${icon(this.copied === c.id ? "check" : "copy")}</button></span>` : html`<span class="dim">–</span>`}</td>
       <td>${c.clients.length}<span class="dim"> / ${c.max_clients}</span>${who.length ? html`<span class="small one" title=${who.map((w) => w.long).join("\n")}>${who.map((w) => w.short).join(", ")}</span>` : ""}</td>
-      <td class=${act.main === "–" ? "dim" : ""}>${act.main}${act.extra.length ? html`<span class="small">${act.extra.map((x, i) => [i ? " · " : "", x])}</span>` : ""}</td>
+      <td>${data ? html`<span class="data"><b>${data.rate}</b>${data.curve(104, 22)}</span>` : html`<span class="dim">–</span>`}</td>
       <td class=${r.quiet ? "quiet" : c.last_data ? "" : "dim"}>${c.last_data ? fmtAgo(c.last_data) : t("never")}</td>
       <td><div class="last">${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
         <a class="iconbtn" href="#/edit/${c.id}" aria-label="${c.name}: ${t("edit")}" title=${t("edit")}>${icon("pencil")}</a></div></td>
     </tr>`;
   }
 
-  _listRow(c, s, own) {
-    const r = this._row(c, s.ser2net_running), act = this._activity(c), m = c[c.kind] || {};
-    const serves = c.kind === "enocean" ? m.serves : "";
-    const facts = [`:${c.port}`, serves ? t("ovFor", { a: serves }) : t("ovClientsOf", { n: c.clients.length, m: c.max_clients }),
+  _listRow(c, s, own, { child, hasFallbackRow }) {
+    const r = this._row(c, s.ser2net_running, hasFallbackRow), data = this._data(c), m = c[c.kind] || {};
+    const facts = [r.serves ? "" : `:${c.port}`, r.serves && !r.standby ? t("ovFor", { a: r.serves }) : t("ovClientsOf", { n: c.clients.length, m: c.max_clients }),
       c.kind === "modbus" && c.enabled && m.answered ? `Ø ${m.time_avg_ms.toLocaleString(lang)} ms` : "",
-      c.kind === "enocean" && c.enabled && m.duty_cycle?.ms ? t("eoDutyChip", { p: m.duty_cycle.of_limit.toLocaleString(lang) }) : "",
-      c.kind === "onewire" && c.enabled && m.missing?.length ? tn("attGone", m.missing.length, { n: m.missing.length }) : "",
-      c.kind === "serial" && c.last_data ? fmtAgo(c.last_data) : ""].filter(Boolean);
-    const recording = c.enabled && c.trace !== "off" ? t("ovRecording") : "";
-    return html`<li class=${c.enabled ? "" : "off"}>
+      c.kind === "serial" && c.last_data ? fmtAgo(c.last_data) : ""].filter(Boolean).join(" · ");
+    return html`<li class="s-${r.cls || "off"} ${c.enabled ? "" : "off"} ${child ? "child" : ""}">
+      ${child ? html`<span class="arrow" aria-hidden="true">↳</span>` : ""}
       <a class="row-link" href="#/connection/${c.id}">
-        <span class="top"><b>${c.name}</b><span class="chip ${r.cls}"><span class="dot"></span>${t(r.key === "stRunningNote" ? "stNoteShort" : r.key)}</span></span>
-        <span class="line ${r.quiet ? "quiet" : ""}">${[...facts, recording].filter(Boolean).join(" · ")}</span>
-        <span class="flags">${this._flags(c)}</span></a>
-      ${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
+        <span class="top"><b>${c.name}</b></span>
+        <span class="marks">${this._chip(r, r.key === "stRunningNote" ? t("stNoteShort") : r.label)}${this._flags(c)}${this._hints(c)}</span>
+        <span class="line ${r.quiet ? "quiet" : ""}">${facts}</span></a>
+      <div class="side">${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
+        ${data ? html`${data.curve(56, 18)}<span>${data.rate}</span>` : ""}</div>
     </li>`;
   }
 
   /** One kind: its heading with the grip, then a table or, where there is little room, a list. */
   _group(kind, list, s, own, shownKinds) {
     const title = t(`group_${kind}`);
+    // a fallback listed right below the gateway it stands in for is shown as its child
+    const under = (a, b) => !!a && !!b && a.kind === "enocean" && a.fallback === b.id;
+    const place = (c, i) => ({ child: under(list[i - 1], c), hasFallbackRow: under(c, list[i + 1]) });
     const rowsOwn = kind === "serial" && own; // the app's own proxies work with an own ser2net.yaml too
     const heading = html`<span class="gtitle">${shownKinds.length > 1 ? html`<span class="grip" role="button" tabindex="0" title=${t("kindMove", { n: title })} aria-label=${t("kindMove", { n: title })}
       @pointerdown=${(e) => this._grab(e, kind)} @keydown=${(e) => this._key(e, kind, shownKinds)}>${GRIP}</span>` : ""}
       <span class="name" role="heading" aria-level="2">${icon(kind)}${title}</span><span class="n">${list.length}</span></span>`;
     return html`<div class="grp ${this.moving === kind ? "moving" : ""}" data-kind=${kind}>
-      <section class="card wide" aria-label=${title}><table><colgroup><col style="width:30%"><col style="width:18%"><col style="width:11%"><col><col style="width:13%"><col style="width:120px"></colgroup>
-        <thead><tr><th scope="col">${heading}</th><th scope="col">${t("headAddress")}</th><th scope="col">${t("tileClients")}</th><th scope="col">${t("ovActivity")}</th><th scope="col">${t("tileLast")}</th><th scope="col" style="text-align:right">${t("ovActive")}</th></tr></thead>
-        <tbody>${list.map((c) => this._tableRow(c, s, rowsOwn))}</tbody></table></section>
-      <div class="narrow">${heading}<section class="card list" aria-label=${title}><ul>${list.map((c) => this._listRow(c, s, rowsOwn))}</ul></section></div>
+      <section class="card wide" aria-label=${title}><table><colgroup><col style="width:36%"><col style="width:18%"><col style="width:11%"><col><col style="width:13%"><col style="width:120px"></colgroup>
+        <thead><tr><th scope="col">${heading}</th><th scope="col">${t("headAddress")}</th><th scope="col">${t("tileClients")}</th><th scope="col">${t("ovData")}</th><th scope="col">${t("tileLast")}</th><th scope="col" style="text-align:right">${t("ovActive")}</th></tr></thead>
+        <tbody>${list.map((c, i) => this._tableRow(c, s, rowsOwn, place(c, i)))}</tbody></table></section>
+      <div class="narrow">${heading}<section class="card list" aria-label=${title}><ul>${list.map((c, i) => this._listRow(c, s, rowsOwn, place(c, i)))}</ul></section></div>
     </div>`;
   }
 

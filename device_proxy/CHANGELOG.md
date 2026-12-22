@@ -27,6 +27,12 @@
 
 ### Changed
 
+- **Overview:**
+  - Each connection has a bar on the left in the colour of its state, in the list and in the table.
+  - Every row shows the data rate from the device with its curve; the counters (telegrams, requests, reads) are on the connection's page.
+  - All rows are equally high; long texts are cut short.
+  - A fallback gateway stands indented below its gateway and names it in its state.
+- **Connection page:** the card **Data from the device** with its curve, so far for serial devices only, is there for every kind.
 - **Settings menu:** The selected page is filled in the accent colour, so you see it at once. The group headings are larger and darker, with a line between the groups.
 - **Header:**
   - Search and settings are two round icon buttons at the top right: magnifier, then gear, without words, on the phone too.

@@ -27,6 +27,12 @@
 
 ### Geändert
 
+- **Übersicht:**
+  - Jede Verbindung hat links einen Balken in der Farbe ihres Status, in der Liste und in der Tabelle.
+  - Jede Zeile zeigt die Datenrate vom Gerät mit Kurve; die Zähler (Telegramme, Anfragen, Lesezugriffe) stehen auf der Seite der Verbindung.
+  - Alle Zeilen sind gleich hoch; lange Texte werden gekürzt.
+  - Ein Ersatz-Gateway steht eingerückt unter seinem Gateway und nennt es im Status.
+- **Seite einer Verbindung:** Die Karte **Daten vom Gerät** mit Kurve gibt es jetzt für jede Art, nicht mehr nur für serielle Geräte.
 - **Menü der Einstellungen:** Die gewählte Seite ist in der Akzentfarbe voll gefüllt und damit sofort zu erkennen. Die Gruppenüberschriften sind größer und dunkler, zwischen den Gruppen steht eine Linie.
 - **Kopfzeile:**
   - Suche und Einstellungen sind zwei runde Symbol-Schaltflächen oben rechts: Lupe, dann Zahnrad, ohne Text, auch am Handy.
