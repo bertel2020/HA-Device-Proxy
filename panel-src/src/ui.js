@@ -12,6 +12,7 @@ export const logo = (size = 36) => html`<svg width=${size} height=${size} viewBo
 const ICONS = {
   plus: "M12 5v14M5 12h14",
   menu: "M4 6h16M4 12h16M4 18h16",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
   chevron: "M6 9l6 6 6-6",
   check: "M5 12l5 5L20 7",
   upload: "M12 15V3M7 8l5-5 5 5M5 21h14",

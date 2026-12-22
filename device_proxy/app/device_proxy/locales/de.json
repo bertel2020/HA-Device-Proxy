@@ -1822,7 +1822,20 @@
     "ovRecording": "zeichnet auf",
     "ovFor": "für {a}",
     "ovFallback": "Ersatz: {b}",
-    "ovClientsOf": "{n} von {m} Clients"
+    "ovClientsOf": "{n} von {m} Clients",
+    "palOpen": "Suchen (⌘K / Strg K)",
+    "palHint": "Verbindungen, Geräte, Seiten suchen …",
+    "palNone": "Nichts gefunden zu „{q}“.",
+    "palGroup_connections": "Verbindungen",
+    "palGroup_devices": "Geräte",
+    "palGroup_pages": "Seiten",
+    "palGroup_actions": "Aktionen",
+    "palLive": "Live ansehen",
+    "palSettings": "Einstellungen öffnen",
+    "palChoose": "wählen",
+    "palEnter": "öffnen",
+    "palSwitch": "Gruppe wechseln",
+    "palClose": "schließen"
   },
   "events": {
     "app_started": "Version {version} gestartet mit {connections} Verbindungen, {active} aktiv",

@@ -23,7 +23,7 @@ const PAGES = {
 // the home networks have their own draft (lanDraft), compared as one text
 const DRAFT_KEYS = Object.values(PAGES).flat().filter((k) => k !== "lan_networks");
 // the menu: groups of pages, the address of each is #/settings/<id>
-const MENU = [
+export const MENU = [
   ["grpAccess", [["net", "sNetNav"], ["clients", "sClients"]]],
   ["setGrpHa", [["notify", "sNotify"], ["mqtt", "sMqtt"], ["enocean", "sEnocean"]]],
   ["setGrpData", [["backup", "sBackup"], ["hist", "sHistory"], ["log", "sLogging"]]],

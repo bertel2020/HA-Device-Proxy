@@ -19,6 +19,7 @@ export class DeviceProxyApp extends LitElement {
     offline: { state: true },
     toast: { state: true },
     importOpen: { state: true },
+    searchOpen: { state: true },
     haMenu: { state: true }, // narrow inside Home Assistant: its bar is hidden, the menu button is ours
   };
 
@@ -49,6 +50,10 @@ export class DeviceProxyApp extends LitElement {
       font-size: max(10.5px, calc(11px * var(--fs, 1))); font-weight: 600; line-height: 1; }
     .iconbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: none; background: none; color: var(--muted); cursor: pointer; padding: 0; }
     .iconbtn:hover { background: var(--accent-soft); color: var(--accent-hover); }
+    nav .find { flex: none; align-self: center; display: inline-grid; place-items: center; width: 40px; height: 40px; margin-left: 4px; padding: 0; border: 0; border-radius: 50%;
+      background: none; color: var(--muted); cursor: pointer; }
+    nav .find:hover { background: var(--accent-soft); color: var(--accent-hover); }
+    nav .find:focus-visible { outline-offset: -3px; }
     /* wide screens: lists and detail pages use up to 1600 px (three columns), forms stay readable */
     :host { --page-max: 1600px; }
     main { max-width: var(--page-max); margin: 0 auto; padding: 24px 24px 56px; }
@@ -82,6 +87,8 @@ export class DeviceProxyApp extends LitElement {
       nav a span.nl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
       nav a[aria-current="page"] { background: var(--accent-soft); }
       nav a svg { width: 22px; height: 22px; opacity: 1; }
+      nav .find { margin-left: 0; width: 44px; height: 52px; border-radius: 14px; }
+      nav .find svg { width: 22px; height: 22px; }
       nav .count { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; box-shadow: 0 0 0 2px var(--surface); }
       .toast { bottom: calc(var(--nav-b) + 16px); }
     }
@@ -95,9 +102,11 @@ export class DeviceProxyApp extends LitElement {
     this.toast = "";
     this._seq = 0;
     this.importOpen = false;
+    this.searchOpen = false;
+    this._onKey = (e) => this._searchKey(e);
     this.route = this._parse();
     this._hash = location.hash;
-    this._onHash = () => this._leave();
+    this._onHash = () => { this.searchOpen = false; this._leave(); };
   }
 
   /** #/trace/<id> was the live view of a connection: it is that connection's tab now. An unknown
@@ -139,12 +148,14 @@ export class DeviceProxyApp extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     window.addEventListener("hashchange", this._onHash);
+    window.addEventListener("keydown", this._onKey);
     this.addEventListener("dp-refresh", () => this.refresh());
     // a tab of the connection page changed the address in place: the route follows, the page stays where it is
     this.addEventListener("dp-tab", () => { this._hash = location.hash; this.route = this._parse(); });
     this.addEventListener("dp-toast", (e) => this.showToast(e.detail));
     this.addEventListener("dp-import-open", () => { this.importOpen = true; });
     this.addEventListener("dp-import-close", () => { this.importOpen = false; });
+    this.addEventListener("dp-palette-close", () => { this.searchOpen = false; });
     this.addEventListener("dp-lang", (e) => { setLang(e.detail); document.documentElement.lang = e.detail; this.requestUpdate(); this._relayLang(); });
     document.documentElement.lang = lang;
     this._haSubscribe();
@@ -180,12 +191,29 @@ export class DeviceProxyApp extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("hashchange", this._onHash);
+    window.removeEventListener("keydown", this._onKey);
     document.removeEventListener("visibilitychange", this._onVisible);
     clearInterval(this._timer);
     if (this._onHaMessage) {
       window.removeEventListener("message", this._onHaMessage);
       window.parent.postMessage({ type: "home-assistant/unsubscribe-properties" }, "*");
     }
+  }
+
+  /** ⌘K or Ctrl K opens and closes the search. */
+  _searchKey(e) {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k") return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (this.searchOpen) this.searchOpen = false;
+    else this._openSearch();
+  }
+
+  /** Not over another dialog: the import, a question (dp-confirm) or any other modal one. */
+  _openSearch() {
+    const modal = (root) => [...root.querySelectorAll("*")].some((el) => el.localName === "dp-confirm"
+      || el.getAttribute("aria-modal") === "true" || (el.shadowRoot && modal(el.shadowRoot)));
+    if (this.state && !this.importOpen && !this._asking && !modal(this.renderRoot)) this.searchOpen = true;
   }
 
   _relayLang() {
@@ -298,12 +326,14 @@ export class DeviceProxyApp extends LitElement {
         </div>
 
         <nav aria-label=${t("navMain")}>
-          ${tab("connections", "navConnections", "plug", problems)}${tab("events", "navEvents", "list")}${tab("trace", "navTrace", "pulse")}${tab("settings", "navSettings", "gear")}
+          ${tab("connections", "navConnections", "plug", problems)}${tab("events", "navEvents", "list")}${tab("trace", "navTrace", "pulse")}<button type="button" class="find" title=${t("palOpen")} aria-label=${t("palOpen")}
+            aria-keyshortcuts="Meta+K Control+K" @click=${this._openSearch}>${icon("search", 20)}</button>${tab("settings", "navSettings", "gear")}
         </nav>
       </div></header>
       ${this.offline ? html`<div class="offline"><div class="note warn" role="status">${t("connectionLost")}</div></div>` : ""}
       <main>${this._page()}</main>
       ${this.importOpen && s ? html`<dp-import .state=${s}></dp-import>` : ""}
+      ${this.searchOpen && s ? html`<dp-palette .state=${s}></dp-palette>` : ""}
       ${this.toast ? html`<div class="toast" role="status">${this.toast}</div>` : ""}`;
   }
 }

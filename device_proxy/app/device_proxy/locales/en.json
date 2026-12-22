@@ -1822,7 +1822,20 @@
     "ovRecording": "recording",
     "ovFor": "for {a}",
     "ovFallback": "fallback: {b}",
-    "ovClientsOf": "{n} of {m} clients"
+    "ovClientsOf": "{n} of {m} clients",
+    "palOpen": "Search (⌘K / Ctrl K)",
+    "palHint": "Search connections, devices, pages…",
+    "palNone": "Nothing found for “{q}”.",
+    "palGroup_connections": "Connections",
+    "palGroup_devices": "Devices",
+    "palGroup_pages": "Pages",
+    "palGroup_actions": "Actions",
+    "palLive": "Watch live",
+    "palSettings": "Open settings",
+    "palChoose": "choose",
+    "palEnter": "open",
+    "palSwitch": "switch group",
+    "palClose": "close"
   },
   "events": {
     "clients_disconnected": "{count} client(s) disconnected ({by})",
