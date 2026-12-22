@@ -77,6 +77,10 @@ LINK_PROTOCOLS = ("link", "ds2480b")
 OWSERVER_PORT = 4304
 TCP_DECODE = ("", "http")  # what the trace of a TCP forwarder reads in the bytes
 HTTP_PORT = 80
+# how a TCP forwarder checks the certificate of a device that speaks TLS: remember the first
+# one, verify it against the system's authorities, or not at all
+TLS_VERIFY = ("pin", "verify", "none")
+TLS_CERTS = ("own", "ssl")  # the certificate shown to the programs: the app's or one from /ssl
 SERIAL_LINKS = {"rtu", "rtu_listen", "serial"}  # the links that open a serial device of this host
 ESP_PROTOCOLS = ("esp2", "esp3")
 # the gateway's model for the EnOcean Eltako integration (discovery), with the protocol it
@@ -356,6 +360,13 @@ class Connection:
     # TCP forwarder (kind "tcp", tcp.py): the device at host and host_port; "http" reads
     # requests and answers in the trace, request_timeout_ms is how long an answer may take
     tcp_decode: str = ""
+    # TLS to the device and, only then, to the programs as well (certs.py, tcp.py)
+    tls_device: bool = False
+    tls_verify: str = "pin"  # TLS_VERIFY
+    tls_app: bool = False
+    tls_cert: str = "own"  # TLS_CERTS
+    tls_ssl_cert: str = "fullchain.pem"  # for "ssl": file names in /ssl
+    tls_ssl_key: str = "privkey.pem"
 
     @property
     def uses_device(self) -> bool:
@@ -569,6 +580,11 @@ class Connection:
                 e["tcp_decode"] = "empty or http"
             if not 100 <= self.request_timeout_ms <= 60000:
                 e["request_timeout_ms"] = "100 to 60000 ms"
+            self._validate_tls(e)
+        else:
+            for name in ("tls_device", "tls_app"):
+                if getattr(self, name):
+                    e[name] = "only for a network device"
         if e:
             raise ValidationError(e)
 
@@ -591,6 +607,19 @@ class Connection:
             e["host_port"] = "is this connection's own port"
         elif not 1 <= self.host_port <= 65535:
             e["host_port"] = "between 1 and 65535"
+
+    def _validate_tls(self, e: dict[str, str]) -> None:
+        if self.tls_app and not self.tls_device:
+            e["tls_app"] = "only with HTTPS to the device"
+        if self.tls_verify not in TLS_VERIFY:
+            e["tls_verify"] = f"one of {', '.join(TLS_VERIFY)}"
+        if self.tls_cert not in TLS_CERTS:
+            e["tls_cert"] = f"one of {', '.join(TLS_CERTS)}"
+        elif self.tls_cert == "ssl":
+            for name in ("tls_ssl_cert", "tls_ssl_key"):
+                value = getattr(self, name)
+                if value in ("", ".", "..") or re.search(r"[/\\\0]", value):
+                    e[name] = "a file name in /ssl, without a path"
 
     def _validate_writers(self, e: dict[str, str]) -> None:
         if self.write_access not in WRITE_ACCESS:
