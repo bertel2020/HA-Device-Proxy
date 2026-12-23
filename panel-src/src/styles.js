@@ -108,6 +108,7 @@ export const base = css`
   .inp { min-height: 42px; padding: 0 12px; border: 1px solid var(--input-line); border-radius: var(--control-radius); font: inherit;
     color: var(--text); background: var(--surface); width: 100%; }
   .inp[aria-invalid="true"] { border-color: var(--bad); }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   .inp:disabled { color: var(--muted); background: var(--surface-2); cursor: not-allowed; }
   textarea.inp { padding: 10px 12px; min-height: 84px; resize: vertical; }
   .inp.mono { font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -176,7 +177,7 @@ ${CARDS("table.cards.wide")}  }
   .sctl { display: contents; }
   .srow .unit { grid-column: 2; grid-row: 1; justify-self: end; }
   .srow .switch { grid-column: -2; grid-row: 1; }
-  .srow.off .stext, .srow.off .unit { opacity: .5; }
+  .srow.off .lbl, .srow.off .unit { opacity: .5; }  /* the text under it says why: it stays readable */
   .unit { display: flex; align-items: stretch; border: 1px solid var(--input-line); border-radius: var(--control-radius); overflow: hidden; background: var(--surface); min-height: 42px; }
   .unit:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
   .unit input { width: 96px; border: none; border-radius: 0; text-align: right; min-height: 40px; padding: 0 10px; background: transparent; }
@@ -225,6 +226,7 @@ ${CARDS("table.cards.wide")}  }
   .crumb { font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
   /* touch: links, chips and the small buttons take taps in a taller area than they show; an invisible extension, so nothing moves */
   @media (max-width: 600px), (pointer: coarse) {
+    .chk { min-height: 44px; padding-block: 10px; }
     a:where(:not(.btn, .iconbtn, .act, nav a)), button.chip, button.tap, button.seen { position: relative; }
     a:where(:not(.btn, .iconbtn, .act, nav a))::after, button.chip::after, button.tap::after, button.seen::after { content: ""; position: absolute; inset: -10px 0; }
     button.iconbtn.tap::after { inset: -9px; }

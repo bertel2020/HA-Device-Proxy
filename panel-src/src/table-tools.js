@@ -26,8 +26,8 @@ export const tableStyles = css`
   table.sorted thead th { background: var(--surface-2); padding: 0 8px; border-bottom: 2px solid var(--input-line); }
   table.sorted thead th button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: 0; background: none; cursor: pointer; white-space: nowrap;
     font: inherit; font-size: max(10.5px, calc(12px * var(--fs, 1))); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text); }
-  table.sorted thead th i { font-style: normal; color: var(--muted); opacity: .5; }
-  table.sorted thead th[aria-sort] i { color: var(--accent); opacity: 1; }
+  table.sorted thead th i { font-style: normal; color: var(--muted); }
+  table.sorted thead th[aria-sort] i { color: var(--accent); }
   /* the choice of the order: only where the rows are cards, without headings (as styles.js has it) */
   .listbox { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; }
   .sortpick { display: none; }

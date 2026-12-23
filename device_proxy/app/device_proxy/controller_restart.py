@@ -31,6 +31,14 @@ POWER_OFF = 5  # seconds a power cycle keeps the device off
 POWER_ON_TRIES = 3  # the switch must come back on: asked again when that fails
 POWER_RETRY = 2  # seconds between those attempts
 POWER_BACK = 30  # seconds a device may take to come back after the power was off
+POWER_ON_AGAIN = 30  # seconds between attempts to switch a device on again that stayed off
+POWER_CYCLE_TRIES = 3  # automatic power cycles that did not switch off, then no more
+BUSY = "a tool or a restart is using the connection right now"
+
+
+def _not_switched_off(result: dict[str, object]) -> bool:
+    """A power cycle whose switch could not even be switched off: nothing happened."""
+    return "power_error" in result and "power" not in result
 
 
 class RestartPart(ControllerState):
@@ -49,7 +57,7 @@ class RestartPart(ControllerState):
         if c.kind == "serial" and self.uses_custom:
             raise ValueError("not with an own ser2net.yaml")
         if connection_id in self._paused:
-            raise ValueError("a tool or a restart is using the connection right now")
+            raise ValueError(BUSY)
         proxy = self.proxies.get(connection_id)
         if usb and not power and isinstance(proxy, OneWireProxy) and c.onewire_usb:
             # the 1-Wire adapter: only the own owserver lets it go and opens it again; the
@@ -94,6 +102,8 @@ class RestartPart(ControllerState):
         self, c: Connection, usb: bool, result: dict[str, object], power: bool = False
     ) -> None:
         """ser2net closes the device (and drops the clients) and opens it again."""
+        if c.id in self._paused:  # another one passed the check at the same time
+            raise ValueError(BUSY)
         self._paused.add(c.id)
         keeper = self._keepers.pop(c.id, None)
         if keeper is not None:
@@ -124,13 +134,17 @@ class RestartPart(ControllerState):
         """The app's proxy stops (closing the device and the clients) and starts again.
         The configuration is not locked while the adapter is reset or the power cycled (up
         to a minute): saving meanwhile starts no proxy for it, it is paused."""
+        mine = False  # another restart's pause is not this one's to lift
         try:
             async with self._lock:
+                if c.id in self._paused:
+                    raise ValueError(BUSY)
                 proxy = self.proxies.get(c.id)
                 task = self._proxy_tasks.pop(c.id, None)
                 if proxy is None or task is None:
                     raise ValueError("the connection is not active")
                 self._paused.add(c.id)
+                mine = True
                 if isinstance(proxy, EnOceanProxy):
                     self._capture_ends(proxy)
                 self._proxy_failed.pop(c.id, None)
@@ -142,7 +156,7 @@ class RestartPart(ControllerState):
             if power:
                 await self._power_cycle(c, result)
         finally:
-            if c.id in self._paused:
+            if mine:
                 async with self._lock:
                     self._paused.discard(c.id)
                     await self._reconcile_proxies()
@@ -197,17 +211,35 @@ class RestartPart(ControllerState):
             except (OSError, ValueError) as err:
                 if attempt == POWER_ON_TRIES - 1:
                     self._power_failed(c, result, err)
+                    self._left_off[c.power_switch] = (c, 0.0)  # asked again by _switch_back_on
                     return
                 await asyncio.sleep(POWER_RETRY)
-        self.events.emit(
-            "info", "power_cycled", connection=c.id, name=c.name, switch=c.power_switch
-        )
+        self._power_cycled(c)
         if c.uses_device:
             deadline = time.monotonic() + POWER_BACK
             while not os.path.exists(c.device) and time.monotonic() < deadline:
                 await asyncio.sleep(0.5)
             self.devices = await asyncio.to_thread(scan)
             self._apply_latency({c.id})
+
+    def _power_cycled(self, c: Connection) -> None:
+        self._left_off.pop(c.power_switch, None)
+        self.events.emit(
+            "info", "power_cycled", connection=c.id, name=c.name, switch=c.power_switch
+        )
+
+    async def _switch_back_on(self, now: float) -> None:
+        """Switches a power cycle left off (Home Assistant was away): asked until they are on."""
+        for switch, (c, asked) in list(self._left_off.items()):
+            if now - asked < POWER_ON_AGAIN or c.id in self._paused:
+                continue
+            self._left_off[switch] = (c, now)
+            try:
+                await asyncio.to_thread(set_switch, switch, True)
+            except (OSError, ValueError) as err:
+                _LOGGER.debug("%s is still off: %s", switch, err)
+                continue
+            self._power_cycled(c)
 
     def _power_failed(self, c: Connection, result: dict[str, object], err: Exception) -> None:
         result["power_error"] = str(err)
@@ -226,6 +258,7 @@ class RestartPart(ControllerState):
         AUTO_RESTART_MAX restarts in a row without data the power is cycled once, if the
         connection has a switch for that, and then only the warning stays."""
         now = time.time() if now is None else now
+        await self._switch_back_on(now)
         for c in self.active:
             if not (c.enabled and c.silence_minutes and c.silence_restart):
                 self._auto.pop(c.id, None)
@@ -237,11 +270,11 @@ class RestartPart(ControllerState):
                 continue
             port = self.status.get(c.alias)
             quiet = self._quiet_since(c, bool(port and port.clients), now)
-            # the last restart, restarts in a row, gave up, the power was cycled
-            state = self._auto.setdefault(c.id, [0.0, 0, False, False])
+            # the last restart, restarts in a row, gave up, the power was cycled, failed cycles
+            state = self._auto.setdefault(c.id, [0.0, 0, False, False, 0])
             flow = self.trace.flow.get(c.alias)
             if flow and flow.last_rx and flow.last_rx > state[0]:
-                state[1], state[2], state[3] = 0, False, False  # data since then: counts anew
+                state[1:] = [0, False, False, 0]  # data since then: counts anew
             if quiet is None:
                 continue
             if now - max(quiet, state[0]) < c.silence_minutes * 60:
@@ -249,9 +282,13 @@ class RestartPart(ControllerState):
             if state[1] >= AUTO_RESTART_MAX and c.power_switch and not state[3]:
                 state[0], state[3] = now, True
                 try:
-                    await self.restart_connection(c.id, "auto", power=True)
+                    result = await self.restart_connection(c.id, "auto", power=True)
                 except ValueError as err:
                     self._auto_restart_failed(c, err)
+                    continue
+                if _not_switched_off(result):
+                    state[4] += 1
+                    state[3] = state[4] >= POWER_CYCLE_TRIES  # else again after the minutes
                 continue
             if state[1] >= AUTO_RESTART_MAX:
                 if not state[2]:
@@ -278,17 +315,24 @@ class RestartPart(ControllerState):
         since = self._lasting(c.id, "missing", missing, now)
         if since is None:
             self._missing_cycled.discard(c.id)
+            self._missing_failed.pop(c.id, None)
             return False
+        failed, last = self._missing_failed.get(c.id, (0, since))
         if (
             c.power_switch
             and c.id not in self._missing_cycled
-            and now - since >= c.silence_minutes * 60
+            and now - last >= c.silence_minutes * 60
         ):
             self._missing_cycled.add(c.id)
             try:
-                await self.restart_connection(c.id, "auto", power=True)
+                result = await self.restart_connection(c.id, "auto", power=True)
             except ValueError as err:
                 self._auto_restart_failed(c, err)
+                return True
+            if _not_switched_off(result):
+                self._missing_failed[c.id] = (failed + 1, now)
+                if failed + 1 < POWER_CYCLE_TRIES:
+                    self._missing_cycled.discard(c.id)
         return True
 
     def _auto_restart_failed(self, c: Connection, err: Exception) -> None:

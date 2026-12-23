@@ -33,12 +33,15 @@ export function fieldError(message) {
   return message;
 }
 
+/** A number with a fraction as the language writes it; whole ones (ports, addresses) as they are. */
+export const fmtNum = (value) => (typeof value === "number" && !Number.isInteger(value) ? value.toLocaleString(lang, { useGrouping: false }) : value);
+
 const fill = (text, params = {}) =>
   text.replace(/\{(\w+)\}/g, (m, key) => {
     const value = params[key];
     if (value === undefined) return m;
     if (value === null) return "–";
-    return Array.isArray(value) ? value.join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value);
+    return Array.isArray(value) ? value.join(", ") : typeof value === "object" ? JSON.stringify(value) : String(fmtNum(value));
   });
 
 export const retriesText = (n) => t(n === 0 ? "retries_0" : n === 1 ? "retries_1" : "retries_n", { n });
@@ -55,10 +58,17 @@ const settingValue = (key, value) => {
   return value === "" ? "–" : String(value);
 };
 
+/** "3 minutes ago" for the start of a curve that covers this many seconds. */
+export const spanAgo = (seconds) => (seconds < 60 ? t("sparkSec", { n: Math.max(1, Math.round(seconds)) })
+  : tn("sparkOld", Math.round(seconds / 60), { n: Math.round(seconds / 60) }));
+
+/** What a field of a connection is called. */
+export const fieldName = (key) => texts().fields?.[key] ?? key;
+
 /** One change of a configuration version in the viewer's language. */
 function changeText(c) {
   const words = texts().changes;
-  if (c.connection || !c.fields) return c.fields ? `${c.connection}: ${c.fields.join(", ")}` : `${c.connection || words.settings} ${words[c.change] || c.change}`;
+  if (c.connection || !c.fields) return c.fields ? `${c.connection}: ${c.fields.map(fieldName).join(", ")}` : `${c.connection || words.settings} ${words[c.change] || c.change}`;
   const names = texts().settings;
   const shown = c.fields.slice(0, 3).map((k) => {
     const name = names[k] || k;
@@ -72,10 +82,50 @@ export function changesText(changes) {
   return (changes || []).map(changeText).join("; ");
 }
 
+/** What a version changed, from the configurations before and after it (of api/versions): per
+ *  connection and for the settings, the old and the new value of every field that differs. */
+export function configDiff(before, after) {
+  const show = (v) => (typeof v === "object" && v !== null ? JSON.stringify(v) : v === "" ? "–" : String(v));
+  const fields = (a, b, name) => Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
+    .flatMap((k) => [...(k in a ? [`- ${name(k)}: ${show(a[k])}`] : []), ...(k in b ? [`+ ${name(k)}: ${show(b[k])}`] : [])]);
+  const old = new Map((before.connections || []).map((c) => [c.id, c]));
+  const out = [];
+  for (const c of after.connections || []) {
+    const was = old.get(c.id);
+    old.delete(c.id);
+    if (!was) { out.push(`+ ${c.name}`); continue; }
+    const lines = fields(was, c, fieldName);
+    if (lines.length) out.push(c.name, ...lines);
+  }
+  for (const c of old.values()) out.push(`- ${c.name}`);
+  const { kind_order: _a, ...a } = before.settings || {}, { kind_order: _b, ...b } = after.settings || {};
+  const lines = fields(a, b, (k) => texts().settings[k] || k);
+  if (lines.length) out.push(texts().changes.settings, ...lines);
+  return out.join("\n") || "(–)";
+}
+
+// [what the app or OpenSSL says, the key in "system", the key there of a reason it names]
+const PLAIN = [
+  [/\[SSL: CERTIFICATE_VERIFY_FAILED\][^\n]*?(?:self[- ]signed certificate)[^\n]*?\(_ssl\.c:\d+\)/g, "cert_untrusted", "cert_self_signed"],
+  [/\[SSL: CERTIFICATE_VERIFY_FAILED\][^\n]*?unable to get (?:local )?issuer certificate[^\n]*?\(_ssl\.c:\d+\)/g, "cert_untrusted", "cert_unknown_ca"],
+  [/\[SSL: CERTIFICATE_VERIFY_FAILED\][^\n]*?certificate has expired[^\n]*?\(_ssl\.c:\d+\)/g, "cert_untrusted", "cert_expired"],
+  [/\[SSL: CERTIFICATE_VERIFY_FAILED\][^\n]*?(?:Hostname|IP address) mismatch[^\n]*?\(_ssl\.c:\d+\)/g, "cert_untrusted", "cert_mismatch"],
+  [/\[SSL: (?:WRONG_VERSION_NUMBER|UNKNOWN_PROTOCOL|PACKET_LENGTH_TOO_LONG|RECORD_LAYER_FAILURE)\][^\n]*?\(_ssl\.c:\d+\)/g, "no_tls"],
+  [/the device ended the TLS handshake/g, "tls_ended"],
+  [/the certificate of the device has changed/g, "cert_changed"],
+  [/the remembered certificate was lost and has to be accepted again/g, "cert_lost"],
+  [/openssl did not read the certificate in time/g, "cert_slow"],
+  [/\[Errno (?:104|54|32)\] (?:Connection reset by peer|Broken pipe)/g, "reset"],
+  [/\bconnection to the device closed\b|\bdevice closed\b/g, "closed"],
+  [/\bconnection lost\b/gi, "lost"],
+];
+
 /** Technical error texts of the system in plain words. */
 export function plain(text) {
   const words = texts().system;
-  return String(text)
+  return PLAIN.reduce((out, [pattern, key, reason]) => out.replace(pattern, () => fill(words[key], reason ? { reason: words[reason] } : {})), String(text))
+    .replace(/\bno answer within ([\d.]+) s: /g, (_, seconds) => fill(words.no_answer_within, { seconds, request: "" }))
+    .replace(/^no answer$/, () => words.no_answer)
     .replace(/\[Errno (?:61|111)\] Connect call failed \('([^']+)', (\d+)\)/g, (_, host, port) => fill(words.refused, { host, port }))
     .replace(/\[Errno (?:113|65)\][^)]*/g, () => words.no_route)
     .replace(/host name (\S+) not found \([^)]*\)/g, (_, host) => fill(words.host_not_found, { host }))

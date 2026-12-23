@@ -47,6 +47,8 @@ POST_MAX = 60.0  # ... but never longer than this after the first one
 LOCKOUT = 300.0  # s until the same kind of trigger starts an incident again
 INCIDENTS_KEPT = 20  # files per connection
 TRIGGERS_NOTED = 50  # per incident: a device failing for good would fill the head of the file
+# what the app lists, sends and deletes; another file in the folder is left alone
+TRACE_NAME = re.compile(r"[\w@+-][\w.@+-]*")
 INCIDENT_NAME = re.compile(r"-incident-\d{8}-\d{6}(?:-\d+)?\.log$")
 LINE = re.compile(rb"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) (term|tcp ) ((?:[0-9a-f]{2} )+)\s*\|.*\|$")
 MARK = re.compile(rb"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) (OPEN|CLOSE) ?(.*)$")
@@ -192,6 +194,7 @@ class Recorder:
         self.max_bytes = max_bytes
         self.keep = keep
         self.clock = clock
+        self.target: Path | None = None  # the file the last write went to
         self._mine = re.compile(re.escape(name) + r"(?:-\d{8}-\d{6}\.log|\.log(?:\.\d+)?)")
 
     def files(self) -> list[Path]:
@@ -221,6 +224,7 @@ class Recorder:
             target = self._new_file()
         with target.open("a", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
+        self.target = target
         for old in self.files()[: -(self.keep + 1)]:
             old.unlink(missing_ok=True)
         return True
@@ -422,6 +426,7 @@ class TraceHub:
         self._left_out: dict[str, dict[str, int]] = {}  # alias → direction → bytes over FED_MAX
         self._not_recorded: set[str] = set()  # recordings that failed (the thread's own)
         self._switched_off: set[str] = set()  # the next recording begins a file (the thread's own)
+        self._running: dict[str, Path] = {}  # alias → the file recorded into (the thread's own)
         # incident file → (mtime, trigger): files() runs with every status request
         self._triggers: dict[str, tuple[float, str]] = {}
 
@@ -508,9 +513,14 @@ class TraceHub:
                 continue
             if mode != "off":
                 recorder = Recorder(self.record_dir, file_name, max_bytes=max_bytes, keep=keep)
+                running = self._running.get(alias)
+                # deleted while running: not to be continued in an older one
+                gone = running is not None and not running.exists()
                 try:
-                    if recorder.write(chunks, mode, fresh=alias in self._switched_off):
+                    if recorder.write(chunks, mode, fresh=gone or alias in self._switched_off):
                         self._switched_off.discard(alias)
+                    if recorder.target is not None:
+                        self._running[alias] = recorder.target
                     self._not_recorded.discard(alias)
                 except OSError as err:  # e.g. a full disk: the live view goes on
                     if alias not in self._not_recorded:
@@ -524,7 +534,11 @@ class TraceHub:
             return []
         found: list[dict[str, object]] = []
         for p in sorted(self.record_dir.iterdir()):
-            if p.is_file() and (".log" in p.name or p.name.endswith(".jsonl")):
+            if (
+                TRACE_NAME.fullmatch(p.name)
+                and (".log" in p.name or p.name.endswith(".jsonl"))
+                and p.is_file()
+            ):
                 stat = p.stat()
                 entry: dict[str, object] = {
                     "name": p.name,

@@ -31,3 +31,17 @@ test("the red button can be read, light and dark", () => {
     assert.ok(ratio >= 4.5, `${mode}: ${ratio.toFixed(2)}:1`);
   }
 });
+
+const palette = (scheme, token) => read("theme.js").split(`  ${scheme}: {`)[1].match(new RegExp(`[ {]"?${token}"?: \\["(#\\w+)", "(#\\w+)"\\]`)).slice(1);
+
+test("the focus ring stands out from page and card, light and dark", () => {
+  const ring = colour("var(--focus)");
+  for (const scheme of ["ozean", "wald", "graphit"]) {
+    for (const ground of ["bg", "surface"]) {
+      palette(scheme, ground).forEach((g, i) => {
+        const ratio = contrast(ring[i], g);
+        assert.ok(ratio >= 3, `${scheme} ${ground} ${["light", "dark"][i]}: ${ratio.toFixed(2)}:1`);
+      });
+    }
+  }
+});

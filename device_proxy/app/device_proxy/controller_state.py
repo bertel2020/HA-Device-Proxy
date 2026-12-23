@@ -68,6 +68,8 @@ class ControllerState:
     store: Store
     known_clients: KnownClients
     prints_file: Path
+    names_file: Path
+    _kept_names: dict[str, tuple[str, str]]
     exclusive: dict[str, tuple[str, float]]
     events: EventLog
     sessions: ClientSessions
@@ -109,6 +111,9 @@ class ControllerState:
     _paused: set[str]
     _auto: dict[str, list[Any]]
     _missing_cycled: set[str]
+    _missing_failed: dict[str, tuple[int, float]]
+    _left_off: dict[str, tuple[Connection, float]]
+    _unwritten: bool
     proxies: dict[str, AppProxy]
     _proxy_tasks: dict[str, asyncio.Task[None]]
     _proxy_failed: dict[str, float]
@@ -203,6 +208,9 @@ class ControllerState:
             raise NotImplementedError
 
         async def _save_incident(self, connection_id: str, *, now_over: bool = False) -> None:
+            raise NotImplementedError
+
+        async def _apply_ser2net(self) -> None:
             raise NotImplementedError
 
         async def _trend_tick(self) -> None:

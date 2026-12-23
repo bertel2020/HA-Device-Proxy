@@ -203,9 +203,16 @@ class HaBridge:
             self.broker = broker
         publisher = asyncio.create_task(self._publish_loop(stop))
         try:
-            await self.client.run(self.broker, stop)
+            refresh = None if settings.mqtt_host else self._supervisor_broker
+            await self.client.run(self.broker, stop, refresh=refresh)
         finally:
             publisher.cancel()
+
+    async def _supervisor_broker(self) -> Broker | None:
+        """The Supervisor's broker as it is now: its login may have changed."""
+        broker = await asyncio.to_thread(supervisor_broker)
+        self.broker = broker or self.broker
+        return broker
 
     def _state_changed(self, up: bool, error: str) -> None:
         if up:
@@ -535,7 +542,8 @@ class HaBridge:
 
         try:
             await self.c.apply(build, "mqtt")
-        except ValidationError as err:
+        # OSError: a full disk; unhandled, the MQTT client would take it for a lost connection
+        except (ValidationError, OSError) as err:
             _LOGGER.warning("MQTT: %s not switched: %s", current.name, err)
             self.c.events.emit(  # in the events, where whoever switched it looks
                 "warning",

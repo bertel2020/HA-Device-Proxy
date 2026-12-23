@@ -141,8 +141,9 @@ connection.
 (all, running, finished) and search for file name or connection; a click on a column heading sorts,
 a second one turns the order round (on a phone choose the order under **Sort**). What is recording
 now carries a red dot and can be ended with **Stop**. Download selected files together as a ZIP or
-delete them; **Delete all** deletes, after asking, every finished file, hidden ones too; excerpts
-saved on problems and EnOcean captures only if you tick them there. Running recordings are never
+delete them; **Delete all** deletes, after asking, every finished file; excerpts
+saved on problems and EnOcean captures only if you tick them there. With a filter or search the
+button reads **Delete shown** and deletes only the files shown. Running recordings are never
 deleted that way. Hidden files of a selection are left alone. The same list, limited to one
 connection, is on its **Live and recording** tab.
 

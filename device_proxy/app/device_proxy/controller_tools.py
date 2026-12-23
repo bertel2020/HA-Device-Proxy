@@ -254,6 +254,7 @@ class ToolsPart(ControllerState):
         connection = owner and self.config.connection(owner)
         unit_map = parse_unit_map(connection.unit_map) if connection else {}
         replay = Replay(exchanges, faults=faults, unit_map=unit_map)
+        replay.refuse = self.known_clients.refused
         if not replay.known:
             raise ValueError("no Modbus request with an answer in this file")
         async with self._lock:
@@ -462,8 +463,8 @@ class ToolsPart(ControllerState):
             raise ValueError("only for a serial device of this host")
         if connection_id in self._paused:  # both would switch the port off and on again
             raise ValueError("a tool or a restart is using the connection right now")
+        job_id = self._new_job(connection_id, "detect", 0)  # may refuse: nothing paused then
         self._paused.add(c.id)  # now, not once the job runs: a restart in between waits
-        job_id = self._new_job(connection_id, "detect", 0)
         self._spawn(job_id, self._detect(job_id, c))
         return job_id
 

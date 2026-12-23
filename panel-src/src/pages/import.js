@@ -54,6 +54,11 @@ export class ImportDialog extends Page {
       .imp .chip { white-space: normal; height: auto; min-height: 24px; padding-block: 3px; border-radius: 14px; }
       .imp td[data-l]:empty { display: none; }
     }
+    /* the room below the dialog is its own margin: with a padding of the scrolling box the sticky
+       buttons would stand that much higher, and the list would show through below them */
+    .back { padding-bottom: 0; }
+    .box { margin-bottom: 24px; flex: none; height: max-content; }
+    label.btn:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
     .foot { position: sticky; bottom: 0; z-index: 1; background: var(--surface); border-top: 1px solid var(--line-2); padding: 14px 0 6px; }
     .gone { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-line); border-radius: var(--control-radius); padding: 10px 12px; font-size: calc(13px * var(--fs, 1)); }
     .sum { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -93,6 +98,12 @@ export class ImportDialog extends Page {
   }
 
   async _apply() {
+    if (this._applying) return;  // a double click: one import, not two
+    this._applying = true;
+    try { await this._import(); } finally { this._applying = false; }
+  }
+
+  async _import() {
     const take = this.preview.items.filter((i) => this._taken(i)).map((i) => i.alias);
     const replaced = this.replaceAll ? this.state.connections.length : take.filter((a) => this.choice[a] === "replace").length;
     const effects = await effectsOf("api/import/effects", { text: this.text, replace_all: this.replaceAll, take, on_conflict: this.choice });

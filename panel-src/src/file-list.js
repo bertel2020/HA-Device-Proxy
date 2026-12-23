@@ -22,3 +22,13 @@ export function forDeletion(files, writing) {
 
 /** Saved because something went wrong, or a capture for PCT14: often wanted longer. */
 export const isSpecial = (f) => /-incident-\d{8}-\d{6}(-\d+)?\.log$/.test(f.name) || f.name.endsWith(".jsonl");
+
+/** What a delete of these files does: the ordinary ones go, the saved ones only when the box
+ *  is ticked, so they never go along unnoticed. A selection of saved ones alone was ticked one
+ *  by one: they go like any other. all: a delete of a whole list, not of a selection. */
+export function deletionPlan(files, writing, { all = false } = {}) {
+  const { names, kept } = forDeletion(files, writing);
+  let special = names.filter((name) => isSpecial({ name }));
+  if (!all && special.length === names.length) special = [];
+  return { names, kept, special, plain: names.filter((name) => !special.includes(name)) };
+}

@@ -14,8 +14,6 @@
 
 ### Geändert
 
-- **Hilfe und Info:** Am Handy gehen die Buttons unter **Unterstützen** über die volle Breite.
-- **Icon:** dasselbe Zeichen, feiner ausgearbeitet; die Pins sind jetzt auch im Kopf der Weboberfläche zu sehen.
 - **Ereignisse:** Info, Warnung und Fehler stehen als beschriftetes Feld **Stufe** neben den anderen Filtern.
 - **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich ebenso sortieren und durchsuchen.
 - **Aufzeichnungen:**
@@ -25,24 +23,19 @@
   - Eine Liste mit Suche, Verbindung und **Zustand** (Alle, Läuft, Fertig); laufende Mitschnitte tragen einen roten Punkt und lassen sich dort stoppen.
   - Mehrere Dateien auswählen und als ZIP herunterladen oder löschen; **Alle löschen** fragt vorher, laufende bleiben erhalten.
   - Die Liste lässt sich nach jeder Spalte sortieren und nach Dateiname oder Verbindung durchsuchen.
-  - Die Spaltenüberschriften heben sich von den Zeilen ab.
 - **Übersicht und Seite einer Verbindung:**
   - Die Datenrate ist das Mittel der letzten Minute und passt damit zur Paketrate.
   - **Paketrate:** was in der letzten Minute vom Gerät kam (Telegramme, Antworten oder Datenpakete), in der Übersicht und auf der Karte **Daten vom Gerät**, dort auch mit Spitze und Anzahl seit dem Start.
   - Die Übersicht hat die Spalte **Adresse für Home Assistant** nicht mehr; die Adresse steht oben auf der Seite einer Verbindung.
-  - Größere Schrift und Symbole auf den Karten der Übersicht.
 - **Einstellungen:**
-  - Jede Seite ist in Karten mit Symbol und Überschrift gegliedert, mit gleichartigen Zeilen; das Zusammenfassen von Ereignissen hat zwei eigene Felder.
-  - **Hilfe und Info** zeigt das Logo mit Schriftzug.
   - **Ältere Dateien behalten** steht standardmäßig auf 10 (bisher 3), eine mitschneidende Verbindung kann damit bis zu 55 MB belegen; bestehende Installationen behalten ihren Wert.
+- **UI-Kosmetik:** allgemeine Verbesserungen am Aussehen.
 
 ### Behoben
 
-- **Stabilität:** Die Zahlen auf den Karten stehen auf einer Höhe, die Prozentzahl bricht nicht mehr um.
 - **EnOcean-Ersatz:** Beim Tausch der Hardware steht nicht mehr gelegentlich „Ersatz verloren“ als Grund des Zurückschaltens.
 - **Home-Assistant-Knöpfe:** MQTT-Einstellungen speichern, während ein Knopf eine Verbindung neu startet, hängt nicht mehr bis zum Neustart der App.
 - **Testfall:** Der Export geht wieder für Modbus- und 1-Wire-Verbindungen.
-- **Dunkles Design:** Der rote Knopf beim Löschen ist wieder gut lesbar.
 - **Bedienung:**
   - Meldungen verdecken die Knöpfe am unteren Rand nicht mehr.
   - Lehnt die App eine Einstellung ab, steht der Grund am Feld, und die Meldung nennt das Feld.
@@ -51,6 +44,24 @@
   - Bei HTTPS-Geräten halten geschlossene Programme keine Verbindung zum Gerät mehr offen, neue werden nicht mehr abgewiesen.
   - Große Downloads füllen den Speicher und die Aufzeichnung nicht mehr; was fehlt, ist vermerkt.
   - Passwörter und Tokens in XML, weiteren Headern, Zahlen, verschachteltem JSON und kodierten Formularen werden ebenfalls verdeckt.
+- **Löschen von Aufzeichnungen:**
+  - Bei Filter oder Suche heißt der Knopf **Angezeigte löschen** und löscht nur das Sichtbare; gesicherte Ausschnitte gehen nur mit Häkchen.
+  - Offene Rückfragen schließen beim Seitenwechsel; vom Server behaltene Dateien werden gemeldet.
+  - Fremde Dateien im Aufzeichnungsordner blockieren **Alle löschen** und den ZIP-Download nicht mehr.
+  - Nach dem Löschen der laufenden Aufzeichnung beginnt eine neue Datei, und eine Verbindung übernimmt nicht mehr die Dateien einer gelöschten, gleichnamigen.
+- **Nichts geht mehr verloren:**
+  - Während des Speicherns Getipptes und schnell nacheinander gesetzte Häkchen bleiben erhalten; ein Doppelklick importiert nur einmal.
+  - Vor dem Wechsel zurück zu den Formularen und beim Wiederherstellen mit offenen Änderungen fragt bzw. warnt die App.
+  - Späte Antworten von Werkzeugen erscheinen nicht mehr bei der falschen Verbindung.
+- **Verständlichere Anzeige:** Konfig-Historie mit alten und neuen Werten, technische Fehler auf Deutsch, Dezimalkomma, echte Zeitspanne an den Kurven.
+- **Suche:** Geräte werden auch über den Verbindungsnamen und IDs ohne Trennzeichen gefunden.
+- **Neustart und Schalter:**
+  - Ein Power-Cycle ohne erreichbares Home Assistant wird nachgeholt, ein ausgeschaltet gebliebenes Gerät wieder eingeschaltet.
+  - Gleichzeitige Neustarts derselben Verbindung stören sich nicht mehr; **Clients trennen** zählt den eigenen Client nicht mit.
+  - Bei voller Disk werden Sperren und Wartungsende nachträglich wirksam.
+- **Home Assistant:** Geänderte MQTT-Zugangsdaten werden ohne Neustart übernommen, die EnOcean-Discovery bleibt nach dem Löschen eines Gateways nicht stehen.
+- **Sicherheit:** Gesperrte Rechner erreichen die Wiedergabe nicht mehr, und das Diagnose-Paket enthält keine Hostnamen früherer Geräte.
+- **Seltene Abbrüche:** eine nicht umbenennbare Importdatei, eine kaputte Adresse in einer Anfrage, ein abgebrochener ZIP-Download.
 
 ## 1.20.0 - 2026-12-23
 

@@ -14,8 +14,6 @@
 
 ### Changed
 
-- **Help and info:** on the phone the support buttons take the full width.
-- **Icon:** the same mark, drawn more finely; the pins now also show in the header of the web interface.
 - **Events:** info, warning and error are a labelled field **Level** beside the other filters.
 - **More lists:** EnOcean senders, 1-Wire devices and **Registers as entities** can be sorted and searched the same way.
 - **Recordings:**
@@ -25,24 +23,19 @@
   - One list with search, connection and **State** (all, running, finished); running recordings carry a red dot and can be stopped there.
   - Select several files to download them as a ZIP or delete them; **Delete all** asks first, running ones are kept.
   - The list can be sorted by every column and searched by file name or connection.
-  - The column headings stand out from the rows.
 - **Overview and connection page:**
   - The data rate is the mean of the last minute and so fits the packet rate.
   - **Packet rate:** what came from the device in the last minute (telegrams, answers or data packets), in the overview and on the card **Data from the device**, there also with the peak and the count since start.
   - The overview no longer has the column **Address for Home Assistant**; the address is at the top of a connection's page.
-  - Larger text and signs on the cards of the overview.
 - **Settings:**
-  - Every page is laid out in cards with a sign and a heading, with rows of the same kind; summarizing events has two fields of their own.
-  - **Help and info** shows the logo with its name.
   - **Older recordings to keep** is now 10 by default (was 3), so a connection that records can use up to 55 MB; an existing installation keeps its value.
+- **UI polish:** general improvements to the look.
 
 ### Fixed
 
-- **Stability:** the figures on the cards stand on one line, and the percentage no longer wraps.
 - **EnOcean fallback:** swapping the hardware no longer sometimes gives "fallback lost" as the reason for switching back.
 - **Home Assistant buttons:** saving MQTT settings while a button restarts a connection no longer hangs until the app is restarted.
 - **Test case:** the export works again for Modbus and 1-Wire connections.
-- **Dark mode:** the red button of the delete questions can be read again.
 - **Using the interface:**
   - Messages no longer cover the buttons at the bottom.
   - A setting the app refuses shows the reason at its field, and the message names the field.
@@ -51,6 +44,24 @@
   - With HTTPS devices, programs that closed no longer keep a connection to the device open, and new ones are no longer turned away.
   - Large downloads no longer fill the memory and the recording; what is missing is noted.
   - Passwords and tokens in XML, more headers, numbers, nested JSON and encoded forms are hidden too.
+- **Deleting recordings:**
+  - With a filter or search the button reads **Delete shown** and deletes only what you see; saved excerpts go only if ticked.
+  - Open questions close when you change page; files the app kept are reported.
+  - Foreign files in the recording folder no longer block **Delete all** and the ZIP download.
+  - Deleting the running recording starts a new file, and a connection no longer takes over the files of a deleted namesake.
+- **Nothing gets lost any more:**
+  - What you type while saving and ticks set in quick succession are kept; a double click imports once.
+  - The app asks before going back to the forms and warns when restoring over unsaved changes.
+  - Late answers of tools no longer show at the wrong connection.
+- **Clearer display:** config history with old and new values, technical errors translated in German, the real time span on the curves.
+- **Search:** devices are also found by connection name and by IDs without separators.
+- **Restarts and switches:**
+  - A power cycle without a reachable Home Assistant is made up for, and a device left off is switched on again.
+  - Restarts of one connection at the same time no longer disturb each other; **Disconnect clients** does not count the app's own.
+  - On a full disk, blocks and the end of maintenance take effect later.
+- **Home Assistant:** changed MQTT credentials are picked up without a restart, and EnOcean discovery no longer stays after a gateway is deleted.
+- **Security:** blocked computers no longer reach the playback, and the diagnostics hold no host names of earlier devices.
+- **Rare crashes:** an import file that cannot be renamed, a broken address in a request, an aborted ZIP download.
 
 ## 1.20.0 - 2026-12-23
 

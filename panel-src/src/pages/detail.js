@@ -5,7 +5,7 @@ import { Page } from "../app.js";
 import { issues, issuesCard, mainOf, meterCards, statusCard } from "../enocean.js";
 import { clientsTable as owClients, oneWireCard, writesCard as owWrites } from "../onewire.js";
 import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, rows as decodeRows, sensorYaml, swapsFor, timingTips, width } from "../modbus.js";
-import { clientName, eventText, has, lang, t, tn } from "../i18n.js";
+import { clientName, eventText, has, lang, t, tn, plain, fmtNum, spanAgo } from "../i18n.js";
 import { modeLabel } from "../record.js";
 import { arrange } from "../list.js";
 import { searchField, sortHead, tableStyles } from "../table-tools.js";
@@ -42,8 +42,13 @@ export class DetailPage extends Page {
     .tabs .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--neutral-soft); color: var(--neutral);
       font-size: max(10.5px, calc(11px * var(--fs, 1))); font-weight: 600; line-height: 1; }
     .tabs .count.warn { background: var(--warn-soft); color: var(--warn); }
-    @media (max-width: 600px) { .tabs button { padding: 0 10px; } }
+    @media (max-width: 600px) { .tabs { flex-wrap: wrap; overflow: visible; } .tabs button { padding: 0 10px; } }
     .panel[hidden] { display: none; }
+    .ov .pair { align-items: start; }  /* a short card beside a long one does not stretch into empty space */
+    /* under a curve: how far back it goes, the middle, now; only the middle may wrap */
+    .axis { flex-wrap: nowrap; font-size: max(10.5px, calc(12px * var(--fs, 1))); }
+    .axis > :not(:nth-child(2)) { flex: none; white-space: nowrap; }
+    .axis > :nth-child(2) { text-align: center; }
     /* the overview: what happens left, the addresses beside it; on a narrow screen the addresses before the events */
     .ov { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
     .ov > * { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
@@ -73,6 +78,7 @@ export class DetailPage extends Page {
       .live table, .live tbody { display: block; }
       .live tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; padding: 5px 8px; }
       .live td { padding: 0; }
+      .live td.frame .info { display: block; }  /* the bytes start a line of their own, not after the text */
       .live td.fit { width: auto; }
       .live td.hex { grid-column: 1 / 3; }
       .live td.frame { grid-column: 1 / -1; }
@@ -244,7 +250,7 @@ export class DetailPage extends Page {
       if (this._boot && this.state.boot !== this._boot) { this.chunks = []; this._after = 0; }  // the app restarted
       this._boot = this.state.boot;
     }
-    if (changed.has("state")) {
+    if (changed.has("state") || changed.has("connectionId")) {  // another connection: its first value at once
       const c = this.connection(this.connectionId);
       if (c) {
         this._samples = [...this._samples, c.data_rate].slice(-SAMPLES);
@@ -291,9 +297,11 @@ export class DetailPage extends Page {
   }
 
   async _detect() {
-    if (!(await confirmDialog(this, t("baudConfirm"), t("start")))) return;
+    const id = this.connectionId;
+    if (!(await confirmDialog(this, t("baudConfirm"), t("start"))) || id !== this.connectionId) return;
     try {
-      const { job } = await api(`api/tools/${this.connectionId}/detect`, { method: "POST" });
+      const { job } = await api(`api/tools/${id}/detect`, { method: "POST" });
+      if (id !== this.connectionId) return;  // shown again, the run is followed there (_resumeJobs)
       this.job = { state: "running", done: 0, total: 0 };
       this._jobPoll(job, (result) => { this.job = result; });
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
@@ -493,8 +501,10 @@ export class DetailPage extends Page {
   }
 
   async _mbScan() {
+    const id = this.connectionId;
     try {
-      const { job } = await api(`api/tools/${this.connectionId}/modbus/scan`, { method: "POST", body: this.scanForm });
+      const { job } = await api(`api/tools/${id}/modbus/scan`, { method: "POST", body: this.scanForm });
+      if (id !== this.connectionId) return;
       this.scan = { state: "running", done: 0, total: this.scanForm.last - this.scanForm.first + 1, results: [] };
       this._jobPoll(job, (result) => { this.scan = result; });
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
@@ -513,7 +523,7 @@ export class DetailPage extends Page {
 
   /** The answer of the access check in words: who decides and what the client gets. */
   _accessText(r) {
-    if (r.error) return html`<div class="note bad">${r.error}</div>`;
+    if (r.error) return html`<div class="note bad">${plain(r.error)}</div>`;
     const route = r.route ? ` ${t("acRoute", { r: r.route })}` : "";
     if (!r.connect) return html`<div class="note bad">${t(`ac_${r.why}`, { b: r.bind })}</div>`;
     const own = r.rule ? ` ${t("acByRule", { c: r.rule })}` : "";
@@ -847,7 +857,7 @@ export class DetailPage extends Page {
       <div class="row"><h2 id="t-mb">${t("mbStats")}</h2><span class="chip ${reach[1]}"><span class="dot"></span>${t(reach[0])}</span></div>
       <div class="big">${(m.requests ?? 0).toLocaleString(lang)}<small>${summary}</small></div>
       ${this._sparkline(rq, t("mbRate"))}
-      <div class="row hint" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))"><span>${t("sparkOld")}</span><span>${t("mbRateNow", { n: (Math.round(rate * 10) / 10).toLocaleString(lang) })}</span><span>${t("sparkNow")}</span></div>
+      <div class="row hint axis"><span>${spanAgo((this._rqSamples?.length || 1) * 2)}</span><span>${t("mbRateNow", { n: (Math.round(rate * 10) / 10).toLocaleString(lang) })}</span><span>${t("sparkNow")}</span></div>
       <div class="row hint"><span>${t("mbTime")}</span><span>${m.answered ? t("mbTimeVal", { a: m.time_avg_ms, m: m.time_max_ms }) : "–"}</span></div>
       <div class="row hint"><span>${t("mbLastAnswer")}</span><span>${m.last_answer ? fmtAgo(m.last_answer) : t("never")}</span></div>
       ${problems.length || m.cached || m.probes || (m.queue ?? 0) > 1 ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">
@@ -858,7 +868,7 @@ export class DetailPage extends Page {
         ${problems.length && seen.counters_at ? html`<span class="hint" style="align-self:center">${t("seenSince", { t: fmtTime(seen.counters_at, true) })}</span>` : ""}
         ${m.cached ? html`<span class="chip">${m.cached} ${t("mbCached")}</span>` : ""}${m.probes ? html`<span class="chip">${m.probes} ${t("mbProbes")}</span>` : ""}
         ${(m.queue ?? 0) > 1 ? html`<span class="chip">${t("mbQueue")} ${m.queue} / ${m.queue_max ?? 0}</span>` : ""}</div>` : ""}
-      ${m.listen_error ? html`<div class="note bad">${t("mbListenError", { e: m.listen_error })}</div>` : ""}
+      ${m.listen_error ? html`<div class="note bad">${t("mbListenError", { e: plain(m.listen_error) })}</div>` : ""}
       ${m.listen ? html`<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line-2);padding-top:10px">
         <b style="font-weight:500">${t("mbListenTitle")}</b>
         ${m.listen.frames ? html`<span class="hint">${t("mbListenVal", { f: m.listen.frames.toLocaleString(lang), r: m.listen.registers.toLocaleString(lang), t: m.listen.last_frame ? fmtAgo(m.listen.last_frame) : "–" })}</span>
@@ -883,7 +893,7 @@ export class DetailPage extends Page {
         <th style="text-align:right" title=${t("mbTipExceptions")}>${t("mbExceptions")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right">${t("mbTimeShort")}</th><th>${t("mbLastAnswer")}</th></tr></thead>
         <tbody>${m.units.map((u) => html`<tr data-find=${u.unit}><td class="mono"><span class="cardlbl">${t("mbUnit")} </span>${u.unit}</td><td data-l=${t("mbRequests")} style="text-align:right">${u.requests}</td>
           <td data-l=${t("mbExceptions")} style="text-align:right">${u.exceptions}</td><td data-l=${t("mbFailed")} style="text-align:right;${u.failed > (u.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${u.failed}</td>
-          <td data-l=${t("mbTimeShort")} style="text-align:right">${u.answered ? `${u.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbLastAnswer")}>${u.last_answer ? fmtAgo(u.last_answer) : t("never")}</td></tr>`)}</tbody></table></div>
+          <td data-l=${t("mbTimeShort")} style="text-align:right">${u.answered ? `${fmtNum(u.time_avg_ms)} ms` : "–"}</td><td data-l=${t("mbLastAnswer")}>${u.last_answer ? fmtAgo(u.last_answer) : t("never")}</td></tr>`)}</tbody></table></div>
     </section>`;
   }
 
@@ -933,7 +943,7 @@ export class DetailPage extends Page {
                 <td data-l=${t("mbRequests")} style="text-align:right;white-space:nowrap">${cl.requests}${cl.cached ? html` <span class="hint">· ${t("mbCachedShort", { n: cl.cached })}</span>` : ""}</td>
                 <td data-l=${t("mbPerMinute")} style="text-align:right">${cl.per_minute ?? "–"}</td>
                 <td data-l=${t("mbShare")}>${this._share(c, cl)}</td>
-                <td data-l=${t("mbAnswer")} style="text-align:right;white-space:nowrap">${cl.time_avg_ms ? `${cl.time_avg_ms} ms` : "–"}</td><td data-l=${t("mbTimes")}>${this._times(cl)}</td><td data-l=${t("mbWait")} style="text-align:right;white-space:nowrap">${cl.requests > cl.cached ? `${cl.wait_avg_ms} ms` : "–"}</td>
+                <td data-l=${t("mbAnswer")} style="text-align:right;white-space:nowrap">${cl.time_avg_ms ? `${fmtNum(cl.time_avg_ms)} ms` : "–"}</td><td data-l=${t("mbTimes")}>${this._times(cl)}</td><td data-l=${t("mbWait")} style="text-align:right;white-space:nowrap">${cl.requests > cl.cached ? `${fmtNum(cl.wait_avg_ms)} ms` : "–"}</td>
                 <td data-l=${t("mbFailed")} style="text-align:right;${cl.failed > (cl.failed_seen ?? 0) ? "color:var(--warn)" : ""}">${cl.failed}</td><td data-l=${t("mbBlocked")} style="text-align:right">${cl.blocked}</td></tr>`)}</tbody></table></div>${this._sharing(c)}`
             : c.clients.length && tcp ? html`<div class="scroll"><table class="cards"><thead><tr>
               <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("mbRequests")}</th><th style="text-align:right">${t("tcpErrors")}</th><th>${t("tcpLast")}</th><th style="text-align:right">${t("toClient")}</th><th style="text-align:right">${t("fromClient")}</th></tr></thead>
@@ -972,13 +982,13 @@ export class DetailPage extends Page {
               : ""}
             <p class="hint" style="margin:0">${le || !c.clients.length || c.line_errors !== null ? t("lineClosed") : t("lineUnsupported")}</p>
           </section>`;
-    const rateCard = html`<section class="card" aria-labelledby="t-rate">
+    const rateCard = html`<section class="card rate" aria-labelledby="t-rate">
             <h2 id="t-rate">${t("dataFromDevice")}</h2>
             <div style="display:flex;flex-wrap:wrap;gap:8px 48px">
               <div><div class="big">${fmtRate(c.data_rate)}</div><span class="hint">${t("dataRate")}</span></div>
               <div><div class="big">${c.packet_rate.toLocaleString(lang)}<small>/min</small></div><span class="hint">${tn(`pkt_${c.kind}`, c.packet_rate)}</span></div></div>
             ${this._sparkline()}
-            <div class="row hint" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))"><span>${t("sparkOld")}</span><span>${t("sparkPeak", { r: fmtRate(Math.max(...this._samples, 0)) })} · ${Math.max(...(this._pktSamples || []), 0).toLocaleString(lang)} ${tn(`pkt_${c.kind}`, Math.max(...(this._pktSamples || []), 0))}/min</span><span>${t("sparkNow")}</span></div>
+            <div class="row hint axis"><span>${spanAgo((this._samples.length - 1) * 2)}</span><span>${t("sparkPeak", { r: fmtRate(Math.max(...this._samples, 0)) })} · ${Math.max(...(this._pktSamples || []), 0).toLocaleString(lang)} ${tn(`pkt_${c.kind}`, Math.max(...(this._pktSamples || []), 0))}/min</span><span>${t("sparkNow")}</span></div>
             <div class="row hint"><span>${t("lastData")}: ${c.last_data ? fmtAgo(c.last_data) : t("never")}</span><span>${t("sinceStart", { b: `${fmtBytes(c.bytes_seen)} · ${c.packets_from_device.toLocaleString(lang)} ${tn(`pkt_${c.kind}`, c.packets_from_device)}` })}</span></div>
           </section>`;
     const recentCard = html`<section class="card" id="recent" aria-labelledby="t-recent">

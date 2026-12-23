@@ -146,6 +146,7 @@ class EnOceanHa:
         self._hostname: str | None = None
         self._failed_at = 0.0  # when the status port could not be opened
         self._announce_failed_at: float | None = None  # the Supervisor did not take it then
+        self._discovery = asyncio.Lock()  # one message to the Supervisor at a time
 
     async def update(self) -> None:
         """After the start and every change of the configuration."""
@@ -153,10 +154,11 @@ class EnOceanHa:
         settings = config.settings
         items = gateways(config)
         await self._serve(settings.enocean_status_port if items else None)
-        if settings.enocean_discovery and items:
-            await self._announce(items)
-        else:
-            await self._withdraw()
+        async with self._discovery:
+            if settings.enocean_discovery and items:
+                await self._announce(items)
+            else:
+                await self._withdraw()
 
     async def stop(self) -> None:
         await self._serve(None)
@@ -189,13 +191,14 @@ class EnOceanHa:
         if self._server is None and self.port is not None:
             if time.monotonic() - self._failed_at >= STATUS_RETRY:
                 await self._listen(self.port, report=False)
-        failed_at = self._announce_failed_at
-        if failed_at is not None and time.monotonic() - failed_at >= STATUS_RETRY:
-            items = gateways(self.c.config)
-            if self.c.config.settings.enocean_discovery and items:
-                await self._announce(items)
-            else:
-                self._announce_failed_at = None
+        async with self._discovery:  # a change meanwhile withdraws after this, not before
+            failed_at = self._announce_failed_at
+            if failed_at is not None and time.monotonic() - failed_at >= STATUS_RETRY:
+                items = gateways(self.c.config)
+                if self.c.config.settings.enocean_discovery and items:
+                    await self._announce(items)
+                else:
+                    self._announce_failed_at = None
 
     async def _listen(self, port: int, *, report: bool) -> None:
         try:

@@ -100,19 +100,29 @@ def unnamed(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def private_names(config: dict[str, Any]) -> dict[str, str]:
-    """Host names of Modbus devices and the notify service → what stands in the file."""
+ADDRESS = re.compile(r"[0-9A-Fa-f:.\[\]]+")
+HOST_PORT = re.compile(r"([\w.-]+):\d+")  # "target" and "broker" of an event
+
+
+def private_names(config: dict[str, Any], events: list[dict[str, Any]]) -> dict[str, str]:
+    """Host names of devices, also of earlier ones in the events, and the notify service →
+    what stands in the file."""
     names: dict[str, str] = {}
-    for c in config.get("connections", []):
-        host = str(c.get("host") or "")
-        if host and not re.fullmatch(r"[0-9A-Fa-f:.\[\]]+", host):  # not an address
-            names.setdefault(host, f"host-{len(names) + 1}")
+    hosts = [str(c.get("host") or "") for c in config.get("connections", [])]
+    for event in events:
+        params = event.get("params") or {}
+        for key in ("target", "broker"):
+            if found := HOST_PORT.fullmatch(str(params.get(key) or "")):
+                hosts.append(found[1])
+    for host in hosts:
+        if host and host not in names and not ADDRESS.fullmatch(host):  # not an address
+            names[host] = f"host-{len(names) + 1}"
     settings = config.get("settings") or {}
     service = str(settings.get("notify_service") or "")
     if service:
         names[service] = "notify-service"
     broker = str(settings.get("mqtt_host") or "")
-    if broker and not re.fullmatch(r"[0-9A-Fa-f:.\[\]]+", broker):
+    if broker and not ADDRESS.fullmatch(broker):
         names[broker] = "mqtt-host"
     return names
 
@@ -161,7 +171,7 @@ def build(
         "config.json": config,
         "events.json": masked(unnamed(events)),
     }
-    names = private_names(config)
+    names = private_names(config, events)
 
     def clean(text: str) -> str:
         for private in sorted(names, key=len, reverse=True):

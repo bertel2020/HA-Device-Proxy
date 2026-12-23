@@ -1,7 +1,7 @@
 // Small helpers shared by the pages: formats, icons, the switch, copying, confirming.
 import { html, nothing, svg } from "lit";
 import { api } from "./api.js";
-import { autoClientName, clientHost, clientName, connectionClientName, lang, ownClientName, t } from "./i18n.js";
+import { autoClientName, clientHost, clientName, connectionClientName, lang, ownClientName, t, plain } from "./i18n.js";
 
 /** The mark of device_proxy/icon.png (tools/render_images.py): a D-sub socket fanning out to three clients. */
 const mark = () => svg`<rect width="128" height="128" rx="28" fill="#0A6AA8"></rect>
@@ -154,7 +154,7 @@ export function mqttNote(page, s) {
   const hide = () => { try { localStorage.setItem(MQTT_HIDDEN, "1"); } catch { /* private window */ } page.requestUpdate(); };
   const open = () => { page._mqttOpen = true; page.requestUpdate(); };
   return html`<div class="note foldnote ${lost ? "warn" : "info"} ${page._mqttOpen ? "open" : ""}" role="status" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between">
-    <span class="txt">${lost ? t("mqttNoteLost", { b: s.mqtt.broker, e: s.mqtt.error }) : t("mqttNoteNone")}</span>
+    <span class="txt">${lost ? t("mqttNoteLost", { b: s.mqtt.broker, e: plain(s.mqtt.error) }) : t("mqttNoteNone")}</span>
     <button class="btn btn-g more" aria-expanded="false" @click=${open}>${t("noteMore")}</button>
     <span class="acts" style="display:flex;gap:8px;align-items:center">${lost ? "" : html`<button class="btn btn-g" @click=${hide}>${t("mqttNoteHide")}</button>`}<a class="btn btn-s" href="#/settings/mqtt" style="text-decoration:none">${t(lost ? "mqttNoteCheck" : "mqttNoteSet")}</a></span></div>`;
 }
@@ -347,7 +347,7 @@ export function lastErrorNote(c, s) {
   if (!s.last_error || (s.seen?.last_error_at != null && (s.last_error_at || 0) <= s.seen.last_error_at)) return "";
   const down = s.reachable === false;
   return html`<div class="note ${down ? "bad" : "warn"} acts">
-    <span>${t("mbLastError")}: ${s.last_error}${s.last_error_at ? ` · ${fmtTime(s.last_error_at, true, true)}` : ""}</span>
+    <span>${t("mbLastError")}: ${plain(s.last_error)}${s.last_error_at ? ` · ${fmtTime(s.last_error_at, true, true)}` : ""}</span>
     <button class="seen" @click=${(ev) => jumpTo(ev, "recent")} title=${t("jumpRecent")} aria-label=${t("jumpRecent")}>${icon("link", 15)}</button>
     ${down ? "" : seenButton(c.id, "last_error")}</div>`;
 }
@@ -373,7 +373,7 @@ export function foldCard(key, id, title, sub, body, force = false, sectionId = "
       if (pref === null && e.target.open === open) return; // opened by itself: nothing chosen yet
       if (force && e.target.open && !byHand) return; // forced open: an earlier fold stays chosen
       try { localStorage.setItem(key, e.target.open ? "1" : "0"); } catch { /* private window */ } }}>
-      <summary @click=${(e) => { e.currentTarget.parentElement._byHand = true; }}><h2 id=${id} style="display:inline">${title}</h2><span class="hint">· ${sub}</span>
+      <summary @click=${(e) => { e.currentTarget.parentElement._byHand = true; }}><span style="min-width:0"><h2 id=${id} style="display:inline">${title}</h2> <span class="hint">· ${sub}</span></span>
         <span class="chev"><span class="off">${t("toolsShow")}</span><span class="on">${t("toolsHide")}</span>${icon("chevron", 18)}</span></summary>
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">${body}</div>
     </details>
