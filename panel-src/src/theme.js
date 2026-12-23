@@ -30,7 +30,7 @@ function sheet() {
   return Object.entries(PALETTES).map(([name, p]) => `html[data-scheme="${name}"] { ${vars(p)} }`).join("\n") + `
 html { --fs: 1;
   --ok: light-dark(#1e6b34, #7fd49a); --ok-soft: light-dark(#e6f4ea, #173a24); --warn: light-dark(#8a4b00, #f2c27a); --warn-soft: light-dark(#fff1de, #3a2a12);
-  --warn-line: light-dark(#f3d19e, #6b4a1c); --bad: light-dark(#a1261b, #f2a29a); --bad-soft: light-dark(#fdecea, #3d1c19); --bad-line: light-dark(#f2b8b5, #6e2f2a);
+  --warn-line: light-dark(#f3d19e, #6b4a1c); --bad: light-dark(#a1261b, #f2a29a); --bad-soft: light-dark(#fdecea, #3d1c19); --bad-line: light-dark(#f2b8b5, #6e2f2a); --on-bad: light-dark(#fff, #2a0d0a);
   --code-bg: light-dark(#14181d, #0b0e11); --code-text: #d7dee6; --focus: #7db8e0; --shadow-c: light-dark(rgba(16, 24, 40, .06), rgba(0, 0, 0, .4)); }
 html, body { background: var(--bg); }`;
 }

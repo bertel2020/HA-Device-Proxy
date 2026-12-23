@@ -27,7 +27,7 @@ import logging
 import os
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -185,6 +185,8 @@ class Controller(
         self.notifier = Notifier(path=notify_file)
         self.jobs: dict[str, dict[str, object]] = {}  # tool runs: id → state
         self._tasks: set[asyncio.Task[None]] = set()  # the tool runs' tasks
+        self._presses: set[asyncio.Task[None]] = set()  # buttons pressed in Home Assistant
+        self._pressing = asyncio.Lock()  # one after the other
         self._restarts: list[float] = []
         self._custom_invalid = False
         self._since: dict[tuple[str, str], float] = {}  # (connection id, condition) → since
@@ -329,6 +331,8 @@ class Controller(
             await self.enocean_ha.stop()
             if self._mqtt_task is not None:
                 await asyncio.gather(self._mqtt_task, return_exceptions=True)
+            # to their end: a power cycle still has to switch the device on again
+            await asyncio.gather(*self._presses, return_exceptions=True)
 
     async def apply(
         self, new: AppConfig | Callable[[AppConfig], AppConfig], source: str
@@ -816,6 +820,19 @@ class Controller(
             touched = changed(before, self._written)
             if touched and self.ser2net.running:
                 await self._reload(touched)
+
+    def in_turn(self, press: Coroutine[Any, Any, None]) -> None:
+        """Runs a button press beside the MQTT task, which must not wait for it: a restart
+        takes the configuration lock, and new MQTT settings hold it while they end that
+        task (a deadlock otherwise)."""
+
+        async def run() -> None:
+            async with self._pressing:
+                await press
+
+        task = asyncio.create_task(run())
+        self._presses.add(task)
+        task.add_done_callback(self._presses.discard)
 
     async def press(self, connection_id: str, action: str) -> None:
         """A button of the connection's device in Home Assistant (MQTT)."""

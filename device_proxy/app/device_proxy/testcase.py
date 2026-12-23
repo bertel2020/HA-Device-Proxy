@@ -69,8 +69,8 @@ def anonymise(protocol: str, frames: list[bytes], base_id: str | None) -> list[b
 
 
 def _without_client(kind: str, info: str) -> str:
+    said, _, last = info.rpartition(" · ")  # the client comes last
     if kind == "tcp":  # a piece without an HTTP line has the client only
-        said, _, last = info.rpartition(" · ")
         return said if last.startswith("tcp ") else info
     return said if kind in ("modbus", "onewire") else ""
 

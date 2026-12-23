@@ -39,6 +39,9 @@
 
 - **Stabilität:** Die Zahlen auf den Karten stehen auf einer Höhe, die Prozentzahl bricht nicht mehr um.
 - **EnOcean-Ersatz:** Beim Tausch der Hardware steht nicht mehr gelegentlich „Ersatz verloren“ als Grund des Zurückschaltens.
+- **Home-Assistant-Knöpfe:** MQTT-Einstellungen speichern, während ein Knopf eine Verbindung neu startet, hängt nicht mehr bis zum Neustart der App.
+- **Testfall:** Der Export geht wieder für Modbus- und 1-Wire-Verbindungen.
+- **Dunkles Design:** Der rote Knopf beim Löschen ist wieder gut lesbar.
 
 ## 1.20.0 - 2026-12-23
 

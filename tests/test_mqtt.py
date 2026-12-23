@@ -1,5 +1,6 @@
 import asyncio
 import struct
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -91,8 +92,6 @@ async def test_discovery_and_switch_over_a_broker(tmp_path: Path, monkeypatch: o
 
 
 def _controller(tmp_path: Path, **settings: object) -> Controller:
-    from dataclasses import replace
-
     db = Database(tmp_path / "h.db")
     store = Store(db, tmp_path / "c.json")
     base = AppConfig()
@@ -210,6 +209,7 @@ async def test_buttons_are_announced_and_pressed(tmp_path: Path) -> None:
     await bridge._message("device_proxy/0000000a/disconnect/press", b"PRESS")
     await bridge._message("device_proxy/0000000a/nonsense/press", b"PRESS")  # logged, not raised
     await bridge._message("device_proxy/0000000a/restart/press", b"PRESS")  # the same
+    await asyncio.gather(*controller._presses)  # they run beside the MQTT task
     assert pressed == [
         ("0000000a", "disconnect"),
         ("0000000a", "nonsense"),
@@ -224,8 +224,6 @@ async def test_buttons_are_announced_and_pressed(tmp_path: Path) -> None:
 
 
 async def test_meter_entities_for_the_energy_dashboard(tmp_path: Path) -> None:
-    from dataclasses import replace
-
     controller = _controller(tmp_path)
     assert not any("meter_import" in t for t in ha_mqtt.HaBridge(controller).configs())
     meter = replace(controller.config.connections[0], meter_entities=True)
@@ -406,8 +404,6 @@ async def test_the_switch_does_not_save_a_configuration_the_panel_would_refuse(
 ) -> None:
     """Two 1-Wire buses on the one USB adapter, one switched off as a spare: switching it on
     from Home Assistant is refused, and nothing is saved that the next start would drop."""
-    from dataclasses import replace
-
     controller = _controller(tmp_path)
     usb = Connection("Bus A", "", 4304, kind="onewire", link="usb", id="0000000b")
     spare = replace(usb, name="Bus B", port=4305, id="0000000c", enabled=False)
@@ -458,3 +454,60 @@ async def test_mqtt_waits_for_a_broker_that_comes_later(
     assert len(asked) == 3 and controller.mqtt.broker == Broker("127.0.0.1", 1)
     told = controller.events.history(kinds=["mqtt_no_broker"])
     assert len(told) == 1  # said once, not every minute
+
+
+async def test_new_mqtt_settings_while_a_button_restarts_a_proxy_do_not_hang(
+    tmp_path: Path,
+) -> None:
+    controller = _controller(tmp_path)
+    c = replace(controller.config.connections[0], kind="modbus")
+    resetting, reset_done = asyncio.Event(), asyncio.Event()
+
+    async def reset_usb(connection: Connection, result: dict[str, object]) -> None:
+        resetting.set()
+        await reset_done.wait()
+
+    async def reconcile() -> None:
+        pass
+
+    async def press(connection_id: str, action: str) -> None:
+        await controller._restart_proxy(c, True, False, {})
+
+    controller._reset_usb = reset_usb  # type: ignore[method-assign]
+    controller._reconcile_proxies = reconcile  # type: ignore[method-assign]
+    controller.press = press  # type: ignore[method-assign]
+    controller.proxies[c.id] = object()  # type: ignore[assignment]
+    controller._proxy_tasks[c.id] = asyncio.create_task(asyncio.sleep(60))
+    bridge = ha_mqtt.HaBridge(controller)
+    topic = f"device_proxy/{c.id}/usb_reset/press"
+    # as in the app: the press arrives in the MQTT task, which new settings end and wait for
+    controller._mqtt_task = asyncio.create_task(bridge._message(topic, b"PRESS"))
+    await asyncio.wait_for(resetting.wait(), 5)
+
+    async def save() -> None:
+        async with controller._lock:
+            await controller._restart_mqtt()
+
+    saving = asyncio.create_task(save())
+    done, _ = await asyncio.wait({saving}, timeout=8)
+    assert done, "saving waits for the button, the button for saving"
+    reset_done.set()
+    await asyncio.wait_for(asyncio.gather(*controller._presses), 5)
+    assert c.id not in controller._paused
+
+
+async def test_buttons_are_pressed_one_after_the_other(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    seen: list[str] = []
+
+    async def press(connection_id: str, action: str) -> None:
+        seen.append(f"{action} begins")
+        await asyncio.sleep(0.01)
+        seen.append(f"{action} ends")
+
+    controller.press = press  # type: ignore[method-assign]
+    bridge = ha_mqtt.HaBridge(controller)
+    for action in ("restart", "power_cycle"):
+        await bridge._message(f"device_proxy/0000000a/{action}/press", b"PRESS")
+    await asyncio.wait_for(asyncio.gather(*controller._presses), 5)
+    assert seen == ["restart begins", "restart ends", "power_cycle begins", "power_cycle ends"]
