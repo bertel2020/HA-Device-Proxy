@@ -66,7 +66,7 @@ from .notify import notify_services, switch_entities
 from .onewire_bus import parse_names as parse_onewire_names
 from .store import PASSWORD_KEPT, QUIET_SETTINGS, VIEW_SETTINGS, SaveError, hidden
 from .tcp import TcpProxy
-from .trace import INCIDENT_NAME, Chunk
+from .trace import INCIDENT_NAME, TRACE_NAME, Chunk
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -354,14 +354,14 @@ class WebServer:
                 if request is None:
                     break
                 response = await self._dispatch(request)
-                self._write(writer, response)
-                await writer.drain()
-                if response.file is not None:
-                    try:
+                try:
+                    self._write(writer, response)
+                    await writer.drain()
+                    if response.file is not None:
                         await self._send_file(writer, response.file, response.length)
-                    finally:
-                        if response.temporary:
-                            response.file.unlink(missing_ok=True)
+                finally:  # also when the browser is gone before the first byte
+                    if response.file is not None and response.temporary:
+                        response.file.unlink(missing_ok=True)
         except (ConnectionError, asyncio.IncompleteReadError):
             pass
         except HttpError as err:
@@ -935,7 +935,7 @@ class WebServer:
 
     def _trace_path(self, name: str) -> Any:
         if (
-            not re.fullmatch(r"[\w@+-][\w.@+-]*", name)  # no path, quote or line break
+            not TRACE_NAME.fullmatch(name)  # no path, quote or line break
             or not (".log" in name or name.endswith(".jsonl"))
         ):
             raise HttpError(400, "not a trace file")
@@ -995,7 +995,11 @@ class WebServer:
             if capture is not None and capture.path.name == path.name:
                 kept.append(path.name)  # still being written
                 continue
-            os.unlink(path)
+            try:
+                os.unlink(path)
+            except FileNotFoundError:  # rotated away meanwhile
+                kept.append(path.name)
+                continue
             deleted.append(path.name)
         return ok({"deleted": deleted, "kept": kept})
 

@@ -4,6 +4,7 @@ forwarded and recorded stay as they are."""
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections import deque
 from urllib.parse import urlsplit
@@ -174,8 +175,9 @@ class Exchange:
             method = match[1].decode()
             target = redact(match[2]).decode("latin-1")
             if target.startswith("http://"):
-                parts = urlsplit(target)
-                target = parts.path + (f"?{parts.query}" if parts.query else "")
+                with contextlib.suppress(ValueError):  # a broken address: shown as sent
+                    parts = urlsplit(target)
+                    target = parts.path + (f"?{parts.query}" if parts.query else "")
             lines.append(f"{method} {target[:TARGET_MAX]}")
             self.waiting.append((method, now))
             body = _length(head) or 0

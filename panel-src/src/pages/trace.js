@@ -4,7 +4,7 @@ import { css, html, nothing } from "lit";
 import { api, download, saveConnection, toConnection } from "../api.js";
 import { repeat } from "lit/directives/repeat.js";
 import { Page } from "../app.js";
-import { FIRST_DIR, arrangeFiles, forDeletion, isSpecial } from "../file-list.js";
+import { FIRST_DIR, arrangeFiles, deletionPlan } from "../file-list.js";
 import { t, tn } from "../i18n.js";
 import { RECORD_PATH, fileActions, fileChips, fileStyles, writingFiles } from "../record.js";
 import { sortHead, sortPick, tableStyles } from "../table-tools.js";
@@ -36,11 +36,11 @@ export class TracePage extends Page {
     .files td { vertical-align: middle; padding: 5px 8px; }
     .files tr > :first-child { padding-left: 16px; }
     .files thead th { border-top: 1px solid var(--line-2); white-space: nowrap; }
-    .files thead th input { margin-right: 10px; }
-    .files input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); vertical-align: middle; }
+    .files input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); vertical-align: middle; }
+    .tick { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin-right: 6px; vertical-align: middle; cursor: pointer; }
+    @media (max-width: 600px), (pointer: coarse) { .tick { min-width: 44px; min-height: 44px; margin: -8px 0 -8px -12px; } }
     .files tr.on td { background: var(--accent-soft); }
     .files .fname { font-size: calc(13px * var(--fs, 1)); overflow-wrap: anywhere; }
-    .files .fname input { margin-right: 10px; }
     .rec { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; }
     .rec.live { background: var(--bad); animation: rec 1.6s infinite; }
     @keyframes rec { 50% { opacity: .35; } }
@@ -75,6 +75,32 @@ export class TracePage extends Page {
     this.picked = next;
   }
 
+  /** Another connection in the same element: nothing ticked or searched for the last one stays. */
+  willUpdate(changed) {
+    if (changed.has("connectionId") && changed.get("connectionId") !== undefined) {
+      Object.assign(this, { picked: new Set(), query: "", shows: "all", only: "" });
+      this._focusAfter = null;
+    }
+  }
+
+  /** After a button that goes away with what it did (stop, delete), the focus would be lost on the
+   *  page: once the list shows the change, to that file's row or else to the search field. */
+  updated() {
+    const next = this._focusAfter;
+    if (!next || this.state.trace_files.some((f) => next.gone.includes(f.name))) return;
+    const row = next.name && this.renderRoot.querySelector(`tr[data-name="${CSS.escape(next.name)}"]`);
+    if (next.stopped && row?.querySelector(".stop")) return;  // still shown as being written
+    this._focusAfter = null;
+    (row?.querySelector(".acts a, .acts button") || this.renderRoot.querySelector('input[type="search"]'))?.focus();
+  }
+
+  /** One file deleted with its own button (record.js): the focus goes to the row that was below. */
+  afterDelete(name) {
+    const rows = [...this.renderRoot.querySelectorAll("tr[data-name]")].map((r) => r.dataset.name);
+    const at = rows.indexOf(name);
+    this._focusAfter = { gone: [name], name: rows[at + 1] ?? rows[at - 1] };
+  }
+
   /** The recording of a file that is written now: an EnOcean capture, else the connection's. */
   async _stop(f) {
     try {
@@ -84,6 +110,7 @@ export class TracePage extends Page {
         await saveConnection({ ...toConnection(c), trace: "off" });
         this.toast(t("recStopped", { n: c.name }));
       }
+      this._focusAfter = { gone: [], name: f.name, stopped: true };
       this.refresh();
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
@@ -94,25 +121,24 @@ export class TracePage extends Page {
     this.busy = false;
   }
 
-  /** Asked first, with how many go; what is being written stays. Deleting all keeps what was
-   *  saved on problems and the EnOcean captures, unless they are ticked too. */
+  /** Asked first, with how many go; what is being written stays, and what was saved on problems or
+   *  as an EnOcean capture only goes when ticked too (deletionPlan). */
   async _delete(files, heading, { all = false } = {}) {
-    const writing = writingFiles(this.state);
-    const { names, kept } = forDeletion(files, writing);
+    const { names, kept, special, plain } = deletionPlan(files, writingFiles(this.state), { all });
     if (!names.length) { this.toast(t("recStopFirst")); return; }
-    const special = all ? names.filter((name) => isSpecial({ name })) : [];
-    const plain = names.filter((name) => !special.includes(name));
     const count = plain.length ? tn("recDeleteCount", plain.length, { n: plain.length }) : t("recDeleteNone");
     const message = [count, kept ? tn("recDeleteKept", kept, { n: kept }) : "", special.length ? tn("recDeleteSpecial", special.length, { n: special.length }) : ""].filter(Boolean).join("\n");
+    const connection = this.connectionId;
     const answer = await confirmDialog(this, message, t("delete"), { heading: t(heading), danger: true,
-      option: special.length ? tn("recDeleteSpecialToo", special.length, { n: special.length }) : "" });
-    if (!answer) return;
+      option: special.length ? tn("recDeleteSpecialToo", special.length, { n: special.length }) : "", needsOption: !plain.length });
+    if (!answer || connection !== this.connectionId) return;
     const gone = answer.option ? names : plain;
     if (!gone.length) return;
     try {
-      const { deleted } = await api("api/traces/delete", { method: "POST", body: { names: gone } });
+      const { deleted, kept: stayed = [] } = await api("api/traces/delete", { method: "POST", body: { names: gone } });
       this._pick(deleted, false);
-      this.toast(tn("recDeleted", deleted.length, { n: deleted.length }));
+      this.toast([tn("recDeleted", deleted.length, { n: deleted.length }), stayed.length ? tn("recNotDeleted", stayed.length, { n: stayed.length }) : ""].filter(Boolean).join(" "));
+      this._focusAfter = { gone: deleted };
       this.refresh();
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
@@ -121,7 +147,7 @@ export class TracePage extends Page {
     const c = this.connection(f.connection), live = writing.has(f.name), on = this.picked.has(f.name);
     // a serial connection of an own ser2net.yaml records as that file says
     const locked = this.state.capture?.file !== f.name && this.state.source === "custom" && c?.kind === "serial";
-    return html`<tr class=${on ? "on" : ""}><td class="mono fname"><input type="checkbox" aria-label="${t("recPick")} ${f.name}" .checked=${on} @change=${(e) => this._pick([f.name], e.target.checked)}><span
+    return html`<tr class=${on ? "on" : ""} data-name=${f.name}><td class="mono fname"><label class="tick"><input type="checkbox" aria-label="${t("recPick")} ${f.name}" .checked=${on} @change=${(e) => this._pick([f.name], e.target.checked)}></label><span
         class="rec ${live ? "live" : ""}" role=${live ? "img" : nothing} aria-label=${live ? t("recordingShort") : nothing} title=${live ? t("recordingShort") : nothing}></span>${f.name}${this.connectionId ? fileChips(f, new Set()) : ""}</td>
       ${this.connectionId ? "" : html`<td data-l=${t("connTh")}>${c ? html`<a href="#/connection/${f.connection}/live">${c.name}</a>` : html`<span class="hint">${t("noConnection")}</span>`}${fileChips(f, new Set())}</td>`}
       <td data-l=${t("changedTh")}>${fmtTime(f.modified)}</td><td data-l=${t("sizeTh")} style="text-align:right">${fmtBytes(f.size)}</td>
@@ -150,7 +176,9 @@ export class TracePage extends Page {
     const every = names.length && names.every((n) => this.picked.has(n));
     const setSort = (sort) => { this.sort = sort; };
     const columns = this._columns;
-    columns[0].lead = html`<input type="checkbox" aria-label=${t("recPickAll")} .checked=${!!every} @change=${(e) => this._pick(names, e.target.checked)}>`;
+    columns[0].lead = html`<label class="tick"><input type="checkbox" aria-label=${t("recPickAll")} .checked=${!!every} @change=${(e) => this._pick(names, e.target.checked)}></label>`;
+    // a filter or a search narrows the list: the button below then deletes what is shown, and says so
+    const narrowed = files.length < all.length;
     return html`
       ${id ? "" : html`<div class="head"><div><h1>${t("traceTitle")}</h1><p class="sub">${t("traceSub")}</p></div></div>`}
       <section class="card box listbox" aria-label=${t(id ? "recFilesOwn" : "traceTitle")}>
@@ -177,7 +205,7 @@ export class TracePage extends Page {
     : html`<p class="hint empty">${t(all.length ? "recNoMatch" : id ? "noFilesOwn" : "noFiles")}</p>`}
         <div class="foot"><span class="hint">${t("rotation", { mb: s.settings.trace_file_mb, k: s.settings.trace_keep })} · <a href="#/settings/log">${t("change")}</a></span>
           <span class="hint mono">${RECORD_PATH}</span>
-          ${all.length ? html`<button type="button" class="btn btn-d" @click=${() => this._delete(all, id ? "recDeleteOwnAsk" : "recDeleteAllAsk", { all: true })}>${t("recDeleteAll")}</button>` : ""}</div>
+          ${files.length ? html`<button type="button" class="btn btn-d" @click=${() => this._delete(files, narrowed ? "recDeleteShownAsk" : id ? "recDeleteOwnAsk" : "recDeleteAllAsk", { all: true })}>${t(narrowed ? "recDeleteShown" : "recDeleteAll")}</button>` : ""}</div>
       </section>`;
   }
 }

@@ -148,8 +148,9 @@ Verbindung, nach **Zustand** (Alle, Läuft, Fertig) und suchst nach Dateiname od
 Klick auf eine Spaltenüberschrift sortiert, ein zweiter dreht die Richtung (am Handy wählst du die
 Reihenfolge unter **Sortieren**). Was gerade aufzeichnet, trägt einen roten Punkt und lässt sich mit
 **Stoppen** beenden. Ausgewählte Dateien lädst du zusammen als ZIP herunter oder löschst sie;
-**Alle löschen** löscht nach einer Rückfrage alle fertigen Dateien, auch ausgeblendete; bei Fehlern
-gesicherte Ausschnitte und EnOcean-Aufzeichnungen nur, wenn du sie dort anhakst. Laufende
+**Alle löschen** löscht nach einer Rückfrage alle fertigen Dateien; bei Fehlern
+gesicherte Ausschnitte und EnOcean-Aufzeichnungen nur, wenn du sie dort anhakst. Mit Filter oder
+Suche heißt der Knopf **Angezeigte löschen** und löscht nur die angezeigten. Laufende
 Mitschnitte werden dabei nie gelöscht. Ausgeblendete Dateien einer Auswahl bleiben unberührt.
 Dieselbe Liste, auf eine Verbindung beschränkt, steht in ihrem Reiter **Live und Mitschnitt**.
 

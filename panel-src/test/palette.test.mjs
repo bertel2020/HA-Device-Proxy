@@ -83,3 +83,9 @@ test("a named device shows its ID on the second line", () => {
   assert.equal(searchPalette("28.a1", named)[0].items[0].sub, "Haus");
   assert.equal(find("mbunit", "devices")[0].sub, "Zähler Keller");
 });
+test("devices are found by their connection and by an ID written without separators", () => {
+  assert.equal(find("og", "devices")[0].href, "#/connection/b/senders/05-12-34-AB");
+  assert.equal(find("0512", "devices")[0].title, "05-12-34-AB");
+  assert.equal(find("a1b2c3", "devices")[0].title, "Heizraum Keller");
+  assert.equal(find("haus heizraum", "devices").length, 1);
+});

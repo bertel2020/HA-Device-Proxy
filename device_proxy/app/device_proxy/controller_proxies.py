@@ -225,6 +225,9 @@ class ProxiesPart(ControllerState):
             s = proxy.stats
             self._rate(proxy.c.alias, s.bytes_from_device, s.bytes_to_device, now)
         await self._restart_failed()
+        if self._unwritten:
+            with contextlib.suppress(OSError):  # still no room: the next tick
+                await self._apply_ser2net()
         await self.enocean_ha.retry()
         with contextlib.suppress(OSError):  # only the Docker health check reads it
             health.write(self._not_listening(), self.health_file)

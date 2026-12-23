@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrangeFiles, forDeletion, isSpecial, nextSort } from "../src/file-list.js";
+import { arrangeFiles, deletionPlan, forDeletion, isSpecial, nextSort } from "../src/file-list.js";
 
 const names = { a: "Zähler", b: "Heizung" };
 const name = (id) => names[id];
@@ -38,4 +38,14 @@ test("what is being written is never deleted with others", () => {
 test("saved excerpts and EnOcean captures are told apart from plain recordings", () => {
   const mixed = ["pump-20261223-080000.log", "pump-incident-20261223-080100.log", "pump-incident-20261223-080100-2.log", "fam14-20261223.jsonl", "pump.log.1"].map((name) => ({ name }));
   assert.deepEqual(mixed.filter(isSpecial).map((f) => f.name), ["pump-incident-20261223-080100.log", "pump-incident-20261223-080100-2.log", "fam14-20261223.jsonl"]);
+});
+
+test("saved files of a list only go when ticked; a selection of them alone goes as picked", () => {
+  const plainOne = { name: "a.log" }, saved = { name: "a-incident-20260101-120000.log" }, eo = { name: "x.jsonl" };
+  const writing = new Set(["w.log"]);
+  const all = [plainOne, saved, eo, { name: "w.log" }];
+  assert.deepEqual(deletionPlan(all, writing, { all: true }), { names: ["a.log", saved.name, "x.jsonl"], kept: 1, special: [saved.name, "x.jsonl"], plain: ["a.log"] });
+  assert.deepEqual(deletionPlan([plainOne, saved], writing).plain, ["a.log"]);
+  assert.deepEqual(deletionPlan([saved, eo], writing).special, []);
+  assert.deepEqual(deletionPlan([saved, eo], writing, { all: true }).plain, []);
 });

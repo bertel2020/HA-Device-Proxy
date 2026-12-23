@@ -3,7 +3,7 @@
 import { LitElement, css, html } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { api } from "./api.js";
-import { fieldError, lang, t } from "./i18n.js";
+import { fieldError, lang, t, plain } from "./i18n.js";
 import { base, tokens } from "./styles.js";
 import { arrange, keepOrder } from "./list.js";
 import { searchField, sortHead, sortPick, tableStyles } from "./table-tools.js";
@@ -39,7 +39,7 @@ export function oneWireCard(c) {
     <div class="kv" style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px">
       <span class="hint">${t("owSource")}</span><span class="mono" style="overflow-wrap:anywhere">${c.link === "usb" ? usbSource(o) : c.link === "link" ? `${linkName(c)} · ${proxyTarget(c)}` : proxyTarget(c)}</span>
       ${o.owserver ? html`<span class="hint">${t("owOwn")}</span><span>${o.owserver.running ? t("owOwnRunning", { t: fmtSince(o.owserver.started_at) }) : o.owserver.waiting ? t("owOwnWaiting") : t("owOwnStopped")}${o.owserver.restarts ? ` · ${t("owOwnRestarts", { n: num(o.owserver.restarts) })}` : ""}${o.watchdog?.resets ? ` · ${t("owOwnResets", { n: num(o.watchdog.resets) })}` : ""}</span>` : ""}
-      ${o.bridge ? html`<span class="hint">${t("owBridge")}</span><span>${o.bridge.connected ? t("owBridgeUp", { t: fmtSince(o.bridge.since) }) : html`<span class="chip warn">${t("owBridgeDown")}</span> ${o.bridge.error}`}${o.bridge.connects ? ` · ${t("owBridgeBytes", { s: fmtBytes(o.bridge.bytes_to_bridge), r: fmtBytes(o.bridge.bytes_from_bridge) })}` : ""}</span>` : ""}
+      ${o.bridge ? html`<span class="hint">${t("owBridge")}</span><span>${o.bridge.connected ? t("owBridgeUp", { t: fmtSince(o.bridge.since) }) : html`<span class="chip warn">${t("owBridgeDown")}</span> ${plain(o.bridge.error || "")}`}${o.bridge.connects ? ` · ${t("owBridgeBytes", { s: fmtBytes(o.bridge.bytes_to_bridge), r: fmtBytes(o.bridge.bytes_from_bridge) })}` : ""}</span>` : ""}
       ${o.http ? html`<span class="hint">${t("owHttp")}</span><span>${httpText(o.http)}</span>` : ""}
       ${o.info && (o.info.name || o.info.owserver) ? html`<span class="hint">${t("owAdapter")}</span><span>${adapterText(o.info)}</span>` : ""}
       <span class="hint">${t("owAnswer")}</span><span>${o.answer_ms?.avg != null ? t("owAnswerVal", { a: num(o.answer_ms.avg), l: num(o.answer_ms.last) }) : "–"}</span>
@@ -51,11 +51,11 @@ export function oneWireCard(c) {
       <span class="hint">${t(k)}</span></div>`)}</div>
     ${trouble || seen.counters_at ? html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:-4px">
       ${trouble ? seenButton(c.id, "counters") : ""}${seen.counters_at ? html`<span class="hint">${t("seenCountersSince", { t: fmtTime(seen.counters_at, true) })}</span>` : ""}</div>` : ""}
-    ${o.listen_error ? html`<div class="note bad">${t("mbListenError", { e: o.listen_error })}</div>` : ""}
+    ${o.listen_error ? html`<div class="note bad">${t("mbListenError", { e: plain(o.listen_error) })}</div>` : ""}
     ${o.bridge?.echo ? html`<div class="note bad">${t("owBridgeEcho")}</div>` : ""}
     ${o.bridge?.connected && o.bridge.bytes_to_bridge && !o.bridge.bytes_from_bridge ? html`<div class="note bad">${t("owBridgeSilent")}${c.link_protocol !== "ds2480b" ? ` ${t("owBridgeTryDs2480b")}` : ""}</div>` : ""}
     ${c.link === "usb" && o.owserver && !(o.adapters || []).length ? html`<div class="note bad">${t("owAdapterGone")}</div>` : ""}
-    ${o.http?.listen_error ? html`<div class="note bad">${t("mbListenError", { e: o.http.listen_error })}</div>` : ""}
+    ${o.http?.listen_error ? html`<div class="note bad">${t("mbListenError", { e: plain(o.http.listen_error) })}</div>` : ""}
     ${o.http?.owhttpd?.start_error ? html`<div class="note bad">${t("owHttpStartError", { e: o.http.owhttpd.start_error })}</div>` : ""}
     ${o.owserver?.start_error ? html`<div class="note bad">${t("owOwnStartError", { e: o.owserver.start_error })}</div>` : ""}
     ${o.owserver?.log?.length ? html`<details><summary class="hint" style="cursor:pointer">${t("owOwnLog")}</summary>
@@ -171,7 +171,7 @@ export class OneWireDevices extends LitElement {
   }
 
   async _forget(d, label) {
-    if (!(await confirmDialog(this, t("owForgetAsk", { d: label }), t("owForget")))) return;
+    if (!(await confirmDialog(this, t("owForgetAsk", { d: label }), t("owForget"), { danger: true }))) return;
     try {
       await api(`api/tools/${this.connection.id}/onewire/forget`, { method: "POST", body: { device: d.id } });
       this._refresh();
@@ -197,7 +197,7 @@ export class OneWireDevices extends LitElement {
     if (d.power === "parasite") out.push(html`<span class="chip ${d.bad ? "warn" : ""}" title=${t("owParasiteHint")}>${t("owParasite")}</span>`);
     if (d.spikes) out.push(html`<span class="chip warn" title=${t("owSpikeHint")}>${t("owSpike", { n: num(d.spikes), v: Number(d.spike_value).toLocaleString(lang), t: fmtAgo(d.spike_at) })}</span>`);
     if (d.frozen) out.push(html`<span class="chip warn" title=${t("owFrozenHint")}>${t("owFrozen")}</span>`);
-    if (d.errors) out.push(html`<span class="chip warn" title=${d.last_error || ""}>${t("owDeviceErrors", { n: num(d.errors) })}</span>`);
+    if (d.errors) out.push(html`<span class="chip warn" title=${plain(d.last_error || "")}>${t("owDeviceErrors", { n: num(d.errors) })}</span>`);
     return out;
   }
 

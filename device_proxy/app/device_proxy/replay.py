@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from .clients import plain_host
 from .exchanges import Exchange
 from .modbus import EXC_ADDRESS, EXC_FUNCTION, EXC_TARGET, exception, is_write
 from .model import peer_allowed
@@ -43,6 +44,7 @@ class Replay:
         self.requests = 0
         self.unknown = 0  # requests the recording has no answer for
         self.on_end: Callable[[], None] = lambda: None
+        self.refuse: Callable[[str, str], bool] = lambda _host, _name: False  # blocked hosts
         self._server: asyncio.Server | None = None
         self._clients: set[asyncio.StreamWriter] = set()
         self._timer: asyncio.TimerHandle | None = None
@@ -97,7 +99,11 @@ class Replay:
 
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer, sock = writer.get_extra_info("peername"), writer.get_extra_info("sockname")
-        if len(self._clients) >= MAX_CLIENTS or not peer_allowed("", self._listen, peer, sock):
+        if (
+            len(self._clients) >= MAX_CLIENTS
+            or not peer_allowed("", self._listen, peer, sock)
+            or self.refuse(str(peer[0]), "playback")
+        ):
             writer.close()
             return
         self._clients.add(writer)
@@ -120,6 +126,12 @@ class Replay:
         finally:
             self._clients.discard(writer)
             writer.close()
+
+    def disconnect_host(self, host: str) -> None:
+        for writer in list(self._clients):
+            peer = writer.get_extra_info("peername")
+            if peer and plain_host(str(peer[0])) == host:
+                writer.transport.abort()
 
     def to_dict(self) -> dict[str, Any]:
         return {

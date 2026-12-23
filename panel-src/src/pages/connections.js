@@ -167,7 +167,7 @@ export class ConnectionsPage extends Page {
     .list li.child .row-link { padding-left: 44px; }
     .child .arrow { position: absolute; left: 20px; top: 50%; transform: translateY(-60%); color: var(--muted); font-size: calc(18px * var(--fs, 1)); }
     .list li .row-link { min-height: 84px; }
-    .side { flex: none; min-width: 60px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); white-space: nowrap; }
+    .side { flex: none; min-width: 60px; padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); white-space: nowrap; }
     .empty { text-align: center; padding: 48px 20px; align-items: center; }
     @container (max-width: 920px) {
       .wide { display: none; }
@@ -215,7 +215,9 @@ export class ConnectionsPage extends Page {
 
   /** The kinds in the order set for the panel; the ones it leaves out follow as usual. */
   _kinds() {
-    if (this._order && this._order.join(" ") === (this.state.settings.kind_order || "").trim().split(/\s+/).join(" ")) this._order = null;
+    const saved = this.state.settings.kind_order || "";
+    // done once the state has it, or has another order than at the save: then someone else's counts
+    if (this._order && (this._order.join(" ") === saved.trim().split(/\s+/).join(" ") || (this._savedOver !== undefined && this._savedOver !== saved))) this._order = null;
     const set = this._order || (this.state.settings.kind_order || "").split(/\s+/).filter((k) => KINDS.includes(k));
     return [...new Set([...set, ...KINDS])];
   }
@@ -228,12 +230,14 @@ export class ConnectionsPage extends Page {
     order.splice(from, 1);
     order.splice(at, 0, kind);
     this._order = order;
+    this._savedOver = undefined;
     this.requestUpdate();
     return true;
   }
 
   async _saveOrder() {
     if (!this._order) return;
+    this._savedOver = this.state.settings.kind_order || "";
     try {
       await api("api/settings", { method: "PUT", body: { settings: { kind_order: this._order.join(" ") } } });
       this.toast(t("kindMoved"));

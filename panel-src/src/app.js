@@ -7,6 +7,14 @@ import { base, tokens } from "./styles.js";
 import { applyTheme } from "./theme.js";
 import { confirmDialog, clearOf, connectionState, focused, icon, logo, recordRates, sk, skeleton, trapTab } from "./ui.js";
 
+/** Answers every open question (dp-confirm, also in a page of a page) with "no". */
+function closeQuestions(root) {
+  for (const el of root.querySelectorAll("*")) {
+    if (el.shadowRoot) closeQuestions(el.shadowRoot);
+    if (el.localName === "dp-confirm") el._done(false);
+  }
+}
+
 const POLL_MS = 2000;
 const POLL_TIMEOUT_MS = 10000;
 const EVENTS_KEPT = 1500;
@@ -112,7 +120,12 @@ export class DeviceProxyApp extends LitElement {
     this._onKey = (e) => this._searchKey(e);
     this.route = this._parse();
     this._hash = location.hash;
-    this._onHash = () => { this.searchOpen = false; this._leave(); };
+    this._onHash = () => {
+      this.searchOpen = false;
+      // a question asked on the page left (delete these files? start the detection?) goes with it
+      if (!this._asking) closeQuestions(this.renderRoot);
+      this._leave();
+    };
   }
 
   /** #/trace/<id> was the live view of a connection: it is that connection's tab now. An unknown
@@ -133,18 +146,24 @@ export class DeviceProxyApp extends LitElement {
 
   /** Going to another page: a form with unsaved changes asks first. */
   async _leave() {
-    if (this._asking) return;
+    if (this._asking) {  // asked again meanwhile: the form stays, the answer goes to the newest address
+      if (location.hash !== this._hash) {
+        this._target = location.hash;
+        history.replaceState(null, "", this._hash || "#/");
+      }
+      return;
+    }
     const page = this.renderRoot?.querySelector("main > *");
     // a link within the page shown keeps its form (a connection's tabs): nothing to ask
     if (location.hash !== this._hash && !page?._keeps?.(location.hash) && page?._dirty?.()) {
-      const target = location.hash;
+      this._target = location.hash;
       history.replaceState(null, "", this._hash || "#/");  // stay on the form while asking
       this._asking = true;
       const leave = await confirmDialog(page, t(page.discardText || "discardConfirm"), t("discard"));
       this._asking = false;
       if (!leave) return;
       page.discard?.();
-      history.replaceState(null, "", target);
+      history.replaceState(null, "", this._target);
     }
     this._hash = location.hash;
     this.route = this._parse();
@@ -159,6 +178,8 @@ export class DeviceProxyApp extends LitElement {
     // a tab of the connection page changed the address in place: the route follows, the page stays where it is
     this.addEventListener("dp-tab", () => { this._hash = location.hash; this.route = this._parse(); });
     this.addEventListener("dp-toast", (e) => this.showToast(e.detail));
+    // after what was focused went away with its page (a deleted connection)
+    this.addEventListener("dp-focus-page", () => this.renderRoot.querySelector("main").focus({ preventScroll: true }));
     this.addEventListener("dp-import-open", () => { this.importOpen = true; });
     this.addEventListener("dp-import-close", () => { this.importOpen = false; });
     this.addEventListener("dp-palette-close", () => { this.searchOpen = false; });
@@ -358,7 +379,7 @@ export class DeviceProxyApp extends LitElement {
         </div>
       </div></header>
       ${this.offline ? html`<div class="offline"><div class="note warn" role="status">${t("connectionLost")}</div></div>` : ""}
-      <main>${this._page()}</main>
+      <main tabindex="-1">${this._page()}</main>
       ${this.importOpen && s ? html`<dp-import .state=${s}></dp-import>` : ""}
       ${this.searchOpen && s ? html`<dp-palette .state=${s}></dp-palette>` : ""}
       ${this.toast ? html`<div class="toast" role="status">${this.toast}</div>` : ""}`;
@@ -380,7 +401,7 @@ export class DeviceProxyConfirm extends LitElement {
   // choice: a check box below the field, { label, checked, texts: [unchecked, checked] }: the
   // field shows the text that belongs to it, the answer is { text, checked }
   static properties = { message: {}, confirmLabel: {}, text: {}, hintText: {}, choice: { attribute: false },
-    heading: {}, danger: {}, option: { attribute: false } };
+    heading: {}, danger: {}, option: { attribute: false }, needsOption: { attribute: false }, ticked: { state: true } };
 
   static styles = [tokens, base, css`
     .back { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
@@ -391,7 +412,8 @@ export class DeviceProxyConfirm extends LitElement {
 
   firstUpdated() {
     this._before = focused();  // gets the focus back when the dialog closes
-    (this.renderRoot.querySelector("input") || this.renderRoot.querySelector(".btn-g")).focus();
+    // the text to type, else Cancel: never a box that widens what is deleted
+    (this.renderRoot.querySelector("input.inp") || this.renderRoot.querySelector(".btn-g")).focus();
   }
 
   _answer() {
@@ -416,12 +438,12 @@ export class DeviceProxyConfirm extends LitElement {
       <div class="box" role="alertdialog" aria-modal="true" aria-label=${this.heading || t("confirm")}>
         ${this.heading ? html`<h2 style="margin:0;font-size: calc(17px * var(--fs, 1))">${this.heading}</h2>` : ""}
         <p style="white-space:pre-line">${this.message}</p>
-        ${this.option ? html`<label class="chk"><input type="checkbox" class="opt"><span>${this.option}</span></label>` : ""}
+        ${this.option ? html`<label class="chk"><input type="checkbox" class="opt" @change=${(e) => { this.ticked = e.target.checked; }}><span>${this.option}</span></label>` : ""}
         ${this.text === undefined ? "" : html`<input class="inp" maxlength="40" aria-label=${this.message} .value=${this.text} placeholder=${this.hintText || ""}
           @keydown=${(e) => { if (e.key === "Enter") this._done(this._answer()); }}>`}
         ${this.choice ? html`<label class="chk"><input type="checkbox" .checked=${this.choice.checked} @change=${(e) => this._choose(e.target.checked)}><span>${this.choice.label}</span></label>` : ""}
         <div class="actions"><button class="btn btn-g" @click=${() => this._done(false)}>${t("cancel")}</button>
-          <button class="btn ${this.danger ? "btn-bad" : "btn-p"}" @click=${() => this._done(this.option ? { option: this.renderRoot.querySelector(".opt").checked } : this.text === undefined ? true : this._answer())}>${this.confirmLabel}</button></div>
+          <button class="btn ${this.danger ? "btn-bad" : "btn-p"}" ?disabled=${!!this.option && this.needsOption && !this.ticked} @click=${() => this._done(this.option ? { option: this.renderRoot.querySelector(".opt").checked } : this.text === undefined ? true : this._answer())}>${this.confirmLabel}</button></div>
       </div></div>`;
   }
 }

@@ -2,6 +2,7 @@
 // of the file list that the Recordings page shows too.
 import { css, html } from "lit";
 import { api, saveConnection, toConnection, url } from "./api.js";
+import { stillPending } from "./drafts.js";
 import { Page } from "./app.js";
 import { t } from "./i18n.js";
 import { confirmDialog, fmtBytes, icon, toggle } from "./ui.js";
@@ -36,8 +37,8 @@ export const fileChips = (f, writing) => html`${writing.has(f.name) ? html`<span
   ? html`<span class="chip warn">${t("incChip")}${f.trigger ? `: ${t(`incT_${f.trigger}`)}` : ""}</span>` : ""}`;
 
 async function deleteFile(page, name) {
-  if (!(await confirmDialog(page, t("deleteFile", { n: name }), t("delete")))) return;
-  try { await api(`api/trace/${encodeURIComponent(name)}`, { method: "DELETE" }); page.refresh(); } catch (err) { page.toast(`${t("error")}: ${err.message}`); }
+  if (!(await confirmDialog(page, t("deleteFile", { n: name }), t("delete"), { danger: true }))) return;
+  try { await api(`api/trace/${encodeURIComponent(name)}`, { method: "DELETE" }); page.afterDelete?.(name); page.refresh(); } catch (err) { page.toast(`${t("error")}: ${err.message}`); }
 }
 
 /** View, download and delete of one file; the running EnOcean recording is kept. */
@@ -75,12 +76,31 @@ export class RecordPanel extends Page {
     }
   `];
 
+  /** The connection with what was chosen here and is not in the state yet: a second change right
+   *  after the first builds on it instead of taking it back. */
+  _current(id) {
+    const c = this.connection(id), pending = c && this._pending?.[id];
+    if (!pending) return c;
+    const left = stillPending(pending, c, Date.now());
+    if (!left) delete this._pending[id];
+    return left ? { ...c, ...left.patch } : c;
+  }
+
   async _save(c, patch, done = "") {
+    const id = c.id;
+    const pending = (this._pending ||= {})[id] = { patch: { ...this._pending?.[id]?.patch, ...patch }, saved: 0 };
+    this.requestUpdate();
     try {
-      await saveConnection({ ...toConnection(c), ...patch });
+      // one after the other, so the last choice is the one that stays
+      await (this._saving = (this._saving || Promise.resolve()).catch(() => {}).then(() => saveConnection({ ...toConnection(c), ...pending.patch })));
+      pending.saved = Date.now();
       if (done) this.toast(done);
       this.refresh();
-    } catch (err) { this.toast(`${t("error")}: ${err.message}`); this.requestUpdate(); }
+    } catch (err) {
+      delete this._pending[id];
+      this.toast(`${t("error")}: ${err.message}`);
+      this.requestUpdate();
+    }
   }
 
   _mode(c, trace) {
@@ -93,6 +113,7 @@ export class RecordPanel extends Page {
   }
 
   _trigger(c, kind, on) {
+    c = this._current(c.id) || c;  // the box before may not be drawn or saved yet
     const chosen = this._chosen(c);
     if (on) chosen.add(kind); else chosen.delete(kind);
     const same = chosen.size === DEFAULT_TRIGGERS.length && DEFAULT_TRIGGERS.every((k) => chosen.has(k));
@@ -125,7 +146,7 @@ export class RecordPanel extends Page {
   }
 
   render() {
-    const s = this.state, c = this.connection(this.connectionId);
+    const s = this.state, c = this._current(this.connectionId);
     if (!c) return "";
     const locked = s.source === "custom" && c.kind === "serial";
     const file = c.trace !== "off" ? newest(s, c.id) : null;

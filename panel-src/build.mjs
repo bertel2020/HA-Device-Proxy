@@ -15,8 +15,8 @@ const HEADER = "// GENERATED FILE - do not edit. Edit panel-src/src/ and run: no
 
 // One file per language, shared with the app. These sections are the web interface's.
 const localeDir = path.join(here, "../device_proxy/app/device_proxy/locales");
-const SECTIONS = ["text", "events", "notes", "states", "changes", "settings", "system", "errors"];
-const CHECKED = ["text", "notes", "changes", "settings", "system"]; // all of these are worded in English too
+const SECTIONS = ["text", "events", "notes", "states", "changes", "settings", "fields", "system", "errors"];
+const CHECKED = ["text", "notes", "changes", "settings", "fields", "system"]; // all of these are worded in English too
 const COMPLETE = ["de", "en"]; // the languages that must have every text; others may be partial
 const locales = Object.fromEntries(fs.readdirSync(localeDir).filter((f) => f.endsWith(".json")).sort()
   .map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(localeDir, f), "utf8"))]));

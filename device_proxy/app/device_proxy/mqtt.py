@@ -151,7 +151,14 @@ class MqttClient:
         self._writer: asyncio.StreamWriter | None = None
         self._packet_id = 0
 
-    async def run(self, broker: Broker, stop: asyncio.Event) -> None:
+    async def run(
+        self,
+        broker: Broker,
+        stop: asyncio.Event,
+        *,
+        refresh: Callable[[], Awaitable[Broker | None]] | None = None,
+    ) -> None:
+        """refresh: asked before connecting again, for a broker or a login that changed."""
         delay = 2.0
         while not stop.is_set():
             try:
@@ -173,6 +180,8 @@ class MqttClient:
             except TimeoutError:
                 pass
             delay = min(delay * 2, 60)
+            if refresh is not None and self.error and not stop.is_set():
+                broker = await refresh() or broker
 
     def _report(self, up: bool) -> None:
         if up is not self._up:

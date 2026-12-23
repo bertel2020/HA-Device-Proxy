@@ -12,7 +12,8 @@ export const keyOf = (e) => `${e.group} ${e.href || e.act}`;
 function devicesOf(c, senders, names, t) {
   // a name hides the ID: it goes on the second line, so that a hit by ID shows why and equal names differ
   const device = (tab, id, title, sub = title === id ? c.name : `${c.name} · ${id}`, ...words) =>
-    entry("devices", title, sub, c.kind, { href: `#/connection/${c.id}/${tab}/${id}` }, id, ...words);
+    // found by the connection too, and an ID also when typed without its dashes, dots or colons
+    entry("devices", title, sub, c.kind, { href: `#/connection/${c.id}/${tab}/${id}` }, id, String(id).replace(/[-.:]/g, ""), c.name, ...words);
   if (c.kind === "onewire") return (c.onewire?.devices || []).map((d) =>
     device("devices", d.id, names.onewire[d.id] || d.id, undefined, d.chip || d.type || d.family));
   if (c.kind === "enocean") return (senders[c.id] || []).map((s) => device("senders", s.id, s.name || s.id));

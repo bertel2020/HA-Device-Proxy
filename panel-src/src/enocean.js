@@ -3,7 +3,7 @@
 import { LitElement, css, html } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { api, url } from "./api.js";
-import { fieldError, lang, t, tn } from "./i18n.js";
+import { fieldError, lang, t, tn, plain } from "./i18n.js";
 import { base, tokens } from "./styles.js";
 import { arrange, keepOrder } from "./list.js";
 import { searchField, sortHead, sortPick, tableStyles } from "./table-tools.js";
@@ -93,12 +93,12 @@ export function issues(c, capture, main = null) {
   if (!c.enabled || !e) return [];
   const f = e.frames, out = [];
   const add = (level, key, values = {}) => out.push({ level, title: t(`eoI_${key}`, values), text: t(`eoIt_${key}`, values) });
-  if (e.listen_error) add("bad", "port", { port: c.port, e: e.listen_error });
+  if (e.listen_error) add("bad", "port", { port: c.port, e: plain(e.listen_error) });
   const fb = e.fallback;
   if (fb && fb.active === "fallback") add("warn", fb.reason === "by_hand" ? "fallbackHand" : "fallback", { b: fb.name || "?", r: t(`fbReason_${fb.reason}`), t: fmtSince(fb.active_since) });
   else if (fb && !fb.ready && fb.not_ready && fb.not_ready !== "none") add("warn", "fbUnready", { b: fb.name || "?", r: t(`fbReason_${fb.not_ready}`) });
   if (c.present === false) add("bad", "missing", { d: c.device });
-  else if (!e.connected) e.reachable === false ? add("bad", "down", { e: e.last_error || "?" }) : add("warn", "connecting");
+  else if (!e.connected) e.reachable === false ? add("bad", "down", { e: plain(e.last_error || "?") }) : add("warn", "connecting");
   const duty = e.duty_cycle.of_limit;
   if (duty >= 50) add(duty >= 80 ? "bad" : "warn", "duty", { p: Math.round(duty) });
   if (e.exclusive_peer) add("warn", "locked", { peer: e.exclusive_peer });
@@ -131,7 +131,7 @@ export function statusCard(c) {
     </div>
     <div class="counters">${counters.map(([k, v]) => html`<div class="well"><b style=${["eoDropped", "eoRefused"].includes(k) && v ? "color:var(--warn)" : ""}>${num(v)}</b>
       <span class="hint">${t(k)}</span></div>`)}</div>
-    ${e.last_error && !e.connected ? html`<div class="note bad">${e.last_error}${e.last_error_at ? ` · ${fmtTime(e.last_error_at, true, true)}` : ""}</div>` : ""}
+    ${e.last_error && !e.connected ? html`<div class="note bad">${plain(e.last_error)}${e.last_error_at ? ` · ${fmtTime(e.last_error_at, true, true)}` : ""}</div>` : ""}
     ${!c.fallback && !e.serves ? html`<a href="#/edit/${c.id}/fallback" style="font-size: calc(13px * var(--fs, 1))">${t("fbAdd")}</a>` : ""}
   </section>`;
 }
@@ -448,19 +448,24 @@ export class EnOceanTools extends LitElement {
     const c = this.connection;
     const bytes = parseHex(this.text);
     if (checkFrame(bytes, c.esp_protocol).level !== "ok") return;
-    if (!(await confirmDialog(this, t("eoSendConfirm", { f: toHex(bytes), n: c.name }), t("eoSend")))) return;
+    if (!(await confirmDialog(this, t("eoSendConfirm", { f: toHex(bytes), n: c.name }), t("eoSend"))) || !this._shows(c)) return;
     this.busy = "send";
     try {
       const result = await api(`api/tools/${c.id}/enocean/send`, { method: "POST", body: { hex: toHex(bytes) } });
-      this.answers = [{ ts: Date.now() / 1000, ...result }, ...this.answers].slice(0, 5);
-    } catch (err) { this._toast(`${t("error")}: ${err.message}`); } finally { this.busy = ""; }
+      if (this._shows(c)) this.answers = [{ ts: Date.now() / 1000, ...result }, ...this.answers].slice(0, 5);
+    } catch (err) { this._toast(`${t("error")}: ${err.message}`); } finally { if (this._shows(c)) this.busy = ""; }
   }
 
+  /** Still the gateway c: a late answer for another one is not shown here. */
+  _shows(c) { return this.connection?.id === c.id; }
+
   async _test() {
+    const c = this.connection;
     this.busy = "test";
     try {
-      this.test = await api(`api/tools/${this.connection.id}/enocean/test`, { method: "POST", body: { count: 10 } });
-    } catch (err) { this._toast(`${t("error")}: ${err.message}`); } finally { this.busy = ""; }
+      const result = await api(`api/tools/${c.id}/enocean/test`, { method: "POST", body: { count: 10 } });
+      if (this._shows(c)) this.test = result;
+    } catch (err) { this._toast(`${t("error")}: ${err.message}`); } finally { if (this._shows(c)) this.busy = ""; }
   }
 
   async _setBaseId() {
@@ -468,13 +473,16 @@ export class EnOceanTools extends LitElement {
     const left = e.base_id_writes_left;
     const wanted = this.baseId.trim().toUpperCase();
     const text = t("eoBaseConfirm", { id: wanted, n: c.name }) + (left != null ? ` ${tn("eoBaseConfirmLeft", Math.max(0, left - 1), { n: Math.max(0, left - 1) })}` : ` ${t("eoBaseConfirmUnknown")}`);
-    if (!(await confirmDialog(this, text, t("eoBaseSet")))) return;
+    if (!(await confirmDialog(this, text, t("eoBaseSet"))) || !this._shows(c)) return;
     this.busy = "base";
     try {
-      this.baseResult = await api(`api/tools/${c.id}/enocean/base_id`, { method: "POST", body: { base_id: wanted } });
-      if (this.baseResult.result === "ok") this.baseId = "";
+      const result = await api(`api/tools/${c.id}/enocean/base_id`, { method: "POST", body: { base_id: wanted } });
+      if (this._shows(c)) {
+        this.baseResult = result;
+        if (result.result === "ok") this.baseId = "";
+      }
       this._refresh();
-    } catch (err) { this._toast(`${t("error")}: ${err.message}`); } finally { this.busy = ""; }
+    } catch (err) { this._toast(`${t("error")}: ${err.message}`); } finally { if (this._shows(c)) this.busy = ""; }
   }
 
   /** The program chosen for the lock, if it is still one of this gateway's clients. */
@@ -490,7 +498,7 @@ export class EnOceanTools extends LitElement {
   willUpdate(changed) {
     const before = changed.get("connection");
     if (before && this.connection && before.id !== this.connection.id) {
-      Object.assign(this, { text: "", answers: [], test: undefined, peer: "", baseId: "", baseResult: undefined });
+      Object.assign(this, { text: "", answers: [], test: undefined, peer: "", baseId: "", baseResult: undefined, busy: "" });
     }
   }
 

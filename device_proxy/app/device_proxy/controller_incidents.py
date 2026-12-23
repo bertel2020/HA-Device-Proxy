@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 import time
 from collections import deque
 
@@ -27,11 +29,41 @@ class IncidentsPart(ControllerState):
 
     def _file_names(self) -> dict[str, str]:
         """Connection id → the name of its recording files, for every connection: numbered in
-        the order of the configuration, so switching one off or on does not hand its name
-        ("pump_1") to another of the same name ("Pump-1" is "pump_1_2"), whose recordings would
-        then end up among its files, and the oldest of them deleted."""
+        the order of the configuration, and kept while the connection keeps its name, so one
+        that is switched off or deleted does not hand its name ("pump_1") to another of the
+        same name ("Pump-1" is "pump_1_2"), whose recordings would then end up among its
+        files, and the oldest of them deleted."""
+        names: dict[str, str] = {}
         taken: set[str] = set()
-        return {c.id: readable_alias(c.name, taken) for c in self.config.connections}
+        bases = {c.id: readable_alias(c.name, set()) for c in self.config.connections}
+        for c in self.config.connections:  # first those that have one for this name
+            base, name = self._kept_names.get(c.id, ("", ""))
+            if base == bases[c.id] and name not in taken:
+                names[c.id] = name
+                taken.add(name)
+        for c in self.config.connections:
+            if c.id not in names:
+                names[c.id] = readable_alias(c.name, taken)
+        kept = {i: (bases[i], name) for i, name in names.items()}
+        if any(self._kept_names.get(i) != entry for i, entry in kept.items()):
+            self._kept_names.update(kept)  # the deleted ones stay, for a restore
+            self._save_names()
+        return {c.id: names[c.id] for c in self.config.connections}
+
+    def _load_names(self) -> dict[str, tuple[str, str]]:
+        try:
+            data = json.loads(self.names_file.read_text(encoding="utf-8"))
+            return {str(i): (str(base), str(name)) for i, (base, name) in data.items()}
+        except (OSError, ValueError, TypeError, AttributeError):
+            return {}
+
+    def _save_names(self) -> None:
+        tmp = self.names_file.with_suffix(".tmp")
+        try:
+            tmp.write_text(json.dumps(self._kept_names), encoding="utf-8")
+            os.replace(tmp, self.names_file)
+        except OSError as err:  # kept in memory until the next change
+            _LOGGER.warning("Names of the recordings not saved: %s", err)
 
     def _trace_names(self) -> list[tuple[Connection, str]]:
         """Enabled connection → the name of its recording files."""

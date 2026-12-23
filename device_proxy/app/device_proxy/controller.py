@@ -164,6 +164,9 @@ class Controller(
         self.internal: set[str] = set()  # addresses of the app's own clients
         self._keepers: dict[str, asyncio.Task[None]] = {}
         self.trace = trace or TraceHub()
+        # connection id → (its name, safe for a file; the one its recordings have)
+        self.names_file = prints_file.with_name("file_names.json")
+        self._kept_names = self._load_names()
         # connection id → its lead and running capture, for those with incident switched on
         self.incidents: dict[str, IncidentBuffer] = {}
         self._incident_events: dict[str, deque[tuple[float, str]]] = {}
@@ -195,6 +198,11 @@ class Controller(
         # automatic restarts without data: connection id → [last restart, count, gave up]
         self._auto: dict[str, list[Any]] = {}
         self._missing_cycled: set[str] = set()  # power cycled for a missing device, once
+        # connection id → [failed cycles that did not switch off, when the last one was]
+        self._missing_failed: dict[str, tuple[int, float]] = {}
+        # switch → (connection, last asked): switched off, and did not come back on
+        self._left_off: dict[str, tuple[Connection, float]] = {}
+        self._unwritten = False  # ser2net's file is older than the configuration
         self.proxies: dict[str, AppProxy] = {}  # connection id → running proxy
         self._proxy_tasks: dict[str, asyncio.Task[None]] = {}
         self._proxy_failed: dict[str, float] = {}  # connection id → when its proxy ended
@@ -239,11 +247,13 @@ class Controller(
         return custom.runtime(text, check.version), custom.blocks(text)
 
     def write_config(self) -> None:
+        self._unwritten = True
         text, written = self._runtime()
         tmp = self.config_file.with_suffix(".tmp")
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, self.config_file)
         self._written = written  # only what ser2net can read
+        self._unwritten = False
         _LOGGER.debug("Configuration for ser2net:\n%s", text)
 
     def apply_log_level(self) -> None:
@@ -333,6 +343,7 @@ class Controller(
                 await asyncio.gather(self._mqtt_task, return_exceptions=True)
             # to their end: a power cycle still has to switch the device on again
             await asyncio.gather(*self._presses, return_exceptions=True)
+            await self._switch_back_on(float("inf"))
 
     async def apply(
         self, new: AppConfig | Callable[[AppConfig], AppConfig], source: str
@@ -342,6 +353,7 @@ class Controller(
         same time do not overwrite each other."""
         async with self._lock:
             old, before = self.config, self._written
+            self._file_names()  # noted before one of them may go
             if callable(new):
                 new = new(old)
             working = [c.id for c in old.connections if self.working(c)]
@@ -557,7 +569,10 @@ class Controller(
             self.events.emit("error", "import_failed", error=note)
             return
         done = source.with_name(f"{source.name}.imported-{int(time.time())}")
-        source.replace(done)
+        try:
+            source.replace(done)
+        except OSError as err:  # taken over all the same; the next start skips what collides
+            _LOGGER.warning("%s taken over, but not renamed: %s", source.name, err)
 
     async def _reload(self, touched: set[str]) -> list[str]:
         try:
@@ -571,6 +586,9 @@ class Controller(
             for port in await self.admin.showport():
                 if port.alias in touched and port.clients and port.pending != "retained":
                     await self.admin.disconnect(port.alias)
+                    count = self._others(port)
+                    if not count:  # only the app's own keep-open client
+                        continue
                     connection_id, name = self._names(port.alias)
                     disconnected.append(name)
                     self.events.emit(
@@ -578,11 +596,15 @@ class Controller(
                         "clients_reconnect",
                         connection=connection_id,
                         name=name,
-                        count=len(port.clients),
+                        count=count,
                     )
         except AdminError as err:
             _LOGGER.warning("Could not check the changed connections: %s", err)
         return disconnected
+
+    def _others(self, port: PortStatus) -> int:
+        """The clients of a port without the app's own."""
+        return sum(cl.address not in self.internal for cl in port.clients)
 
     # events from ser2net
 
@@ -646,16 +668,22 @@ class Controller(
             return serial_unaffected
         for proxy in self.proxies.values():
             proxy.disconnect_host(host)
-        await self._apply_ser2net()
+        if self.replay is not None:
+            self.replay.disconnect_host(host)
         kind = "client_blocked_not_custom" if serial_unaffected else "client_blocked"
-        self.events.emit("info", kind, address=host)
+        try:
+            await self._apply_ser2net()
+        finally:  # blocked, also when ser2net's file waits for room on the disk
+            self.events.emit("info", kind, address=host)
         return serial_unaffected
 
     async def unblock_client(self, host: str) -> bool:
         if not self.known_clients.unblock(host):
             return False
-        await self._apply_ser2net()
-        self.events.emit("info", "client_unblocked", address=host)
+        try:
+            await self._apply_ser2net()
+        finally:
+            self.events.emit("info", "client_unblocked", address=host)
         return True
 
     def _ser2net_ended(self, code: int | None, delay: float) -> None:
@@ -716,8 +744,8 @@ class Controller(
         elif c.kind == "serial" and not self.uses_custom:
             try:
                 ports = await self.admin.showport(c.alias)
-                count = sum(len(p.clients) for p in ports)
-                if count:
+                count = sum(self._others(p) for p in ports)
+                if any(p.clients for p in ports):
                     await self.admin.disconnect(c.alias)
             except AdminError as err:  # ser2net (re)starting: a 409 for the panel, not a 500
                 raise ValueError(f"ser2net: {err}") from None
@@ -783,23 +811,27 @@ class Controller(
         if c.kind == "serial" and self.uses_custom:
             raise ValueError("not with an own ser2net.yaml")
         self.exclusive[connection_id] = (host, time.time() + minutes * 60)
-        await self._apply_exclusive(connection_id)
-        self.events.emit(
-            "info", "exclusive_on", connection=c.id, name=c.name, host=host, minutes=minutes
-        )
+        try:
+            await self._apply_exclusive(connection_id)
+        finally:
+            self.events.emit(
+                "info", "exclusive_on", connection=c.id, name=c.name, host=host, minutes=minutes
+            )
 
     async def end_exclusive(self, connection_id: str, reason: str = "by_hand") -> bool:
         if self.exclusive.pop(connection_id, None) is None:
             return False
-        await self._apply_exclusive(connection_id)
-        c = self.config.connection(connection_id)
-        self.events.emit(
-            "info",
-            "exclusive_off",
-            connection=connection_id,
-            name=c.name if c else connection_id,
-            reason=reason,
-        )
+        try:
+            await self._apply_exclusive(connection_id)
+        finally:
+            c = self.config.connection(connection_id)
+            self.events.emit(
+                "info",
+                "exclusive_off",
+                connection=connection_id,
+                name=c.name if c else connection_id,
+                reason=reason,
+            )
         return True
 
     async def _apply_exclusive(self, connection_id: str) -> None:
@@ -816,7 +848,12 @@ class Controller(
     async def _apply_ser2net(self) -> None:
         async with self._lock:  # a remaddr changes, the clients of that connection reconnect
             before = self._written
-            self.write_config()
+            try:
+                self.write_config()
+            except OSError as err:  # _proxy_tick tries again
+                raise SaveError(
+                    err.errno, f"not written for ser2net yet: {err.strerror or err}"
+                ) from err
             touched = changed(before, self._written)
             if touched and self.ser2net.running:
                 await self._reload(touched)

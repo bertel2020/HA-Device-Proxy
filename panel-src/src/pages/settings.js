@@ -2,8 +2,9 @@ import { css, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { api, url } from "../api.js";
 import { Page } from "../app.js";
-import { LANGUAGES, changesText, fieldError, lang, noteText, t, tn } from "../i18n.js";
+import { LANGUAGES, changesText, fieldError, lang, noteText, t, tn, plain, configDiff } from "../i18n.js";
 import { look, MODES, SCHEMES, setLook, SIZES } from "../theme.js";
+import { takeSaved } from "../drafts.js";
 import { confirmDialog, copyText, effectsOf, effectsText, fmtAgo, fmtBytes, fmtDuration, fmtTime, icon, brand, radioKeys, radioTab, settingRow, switchRow, wholeNumber, withEffects } from "../ui.js";
 
 const REPEATS = 3; // from this many connections in a row a client counts as coming back all the time
@@ -38,16 +39,6 @@ export const MENU = [
 ];
 const PAGE_TITLES = Object.fromEntries(MENU.flatMap(([, pages]) => pages));
 const words = (text) => (text || "").split(/[\s,;]+/).filter(Boolean);
-
-/** A short line diff of two JSON texts, enough to see what a version changed. */
-function lineDiff(before, after) {
-  const a = before.split("\n"), b = after.split("\n");
-  const setA = new Set(a), setB = new Set(b);
-  const out = [];
-  for (const line of b) out.push(setA.has(line) ? `  ${line}` : `+ ${line}`);
-  for (const line of a) if (!setB.has(line)) out.push(`- ${line}`);
-  return out.filter((l) => !l.startsWith("  ")).join("\n") || "  (–)";
-}
 
 // the defaults of the settings shown as rows, as in Settings (model.py); a value that differs is marked
 // (test_web.py checks that they match)
@@ -125,7 +116,7 @@ export class SettingsPage extends Page {
     .cl-add { display: flex; flex-wrap: wrap; gap: 8px; }
     .cl-add .inp { flex: 1 1 200px; width: auto; }
     .layout { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-    .side { flex: 1 1 200px; display: flex; flex-direction: column; gap: 14px; }
+    .side { flex: 1 1 236px; display: flex; flex-direction: column; gap: 14px; }
     .side .sgrp { display: flex; flex-direction: column; gap: 2px; }
     .side .sgrp > .label { padding: 4px 12px; font-size: max(11.5px, calc(12px * var(--fs, 1))); font-weight: 700; color: var(--text); }
     .side a { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; text-decoration: none; color: var(--neutral); }
@@ -215,8 +206,8 @@ export class SettingsPage extends Page {
     .files i { flex: 1; height: 8px; border-radius: 3px; background: var(--accent); opacity: .35; }
     .files i:first-child { opacity: 1; }
     /* appearance and language: every choice at the right end and of one width, its fields alike */
-    .scard .seg, .line-row .wide-ctl { width: min(100%, calc(480px * var(--fs, 1))); }
-    .scard .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-left: auto; }
+    .scard .seg:not(.cl-seg), .line-row .wide-ctl { width: min(100%, calc(480px * var(--fs, 1))); }
+    .scard .seg:not(.cl-seg) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-left: auto; }
     .line-row .wide-ctl { margin-left: auto; }
     textarea.editor { min-height: 260px; font-size: max(10.5px, calc(12px * var(--fs, 1))); line-height: 1.6; background: var(--code-bg); color: var(--code-text); border-color: var(--code-bg); }
   `];
@@ -341,9 +332,11 @@ export class SettingsPage extends Page {
     if (await copyText(this.runtime?.text || "")) { this.copied = true; setTimeout(() => { this.copied = false; }, 2000); }
   }
 
-  async _loadCustom() {
+  /** sent: the text just saved; what was typed meanwhile stays in the editor. */
+  async _loadCustom(sent = undefined) {
     try {
       this.custom = await api("api/custom");
+      if (sent !== undefined && this.customText !== sent) return;
       this.customText = this.custom.text;
       this.customCheck = this.custom.exists ? this.custom.check : null;
     } catch { /* stays empty */ }
@@ -398,9 +391,9 @@ export class SettingsPage extends Page {
     const ids = this.mqttIds;
     if (!ids) return "";
     if (ids.busy) return html`<span class="hint">${t("mqttIdsChecking")}</span>`;
-    if (ids.error) return html`<span class="chip bad" style="white-space:normal">${ids.error}</span>`;
+    if (ids.error) return html`<span class="chip bad" style="white-space:normal">${plain(ids.error)}</span>`;
     if (ids.done) return html`<div style="display:flex;flex-direction:column;gap:6px"><span><span class="chip ok">${t("mqttIdsDone", { n: ids.done.renamed })}</span></span>
-      ${ids.done.failed.length ? html`<span class="hint" style="color:var(--warn)">${t("mqttIdsFailed", { list: ids.done.failed.map((f) => `${f.old} (${f.error})`).join(", ") })}</span>` : ""}</div>`;
+      ${ids.done.failed.length ? html`<span class="hint" style="color:var(--warn)">${t("mqttIdsFailed", { list: ids.done.failed.map((f) => `${f.old} (${plain(f.error)})`).join(", ") })}</span>` : ""}</div>`;
     if (!ids.rows.length) return html`<span class="hint">${t("mqttIdsNone")}</span>`;
     const used = ids.rows.filter((r) => r.used).length;
     return html`<span class="hint">${t("mqttIdsCount", { n: ids.rows.length })}</span>
@@ -550,7 +543,7 @@ export class SettingsPage extends Page {
   }
 
   async _forgetClient(host) {
-    if (!(await confirmDialog(this, t("clientForgetAsk", { h: host }), t("clientForget")))) return;
+    if (!(await confirmDialog(this, t("clientForgetAsk", { h: host }), t("clientForget"), { danger: true }))) return;
     try {
       await api("api/clients/forget", { method: "POST", body: { host } });
       this.refresh();
@@ -603,7 +596,8 @@ export class SettingsPage extends Page {
         const effects = await effectsOf("api/settings/effects", { settings: patch });
         if (!(await confirmDialog(this, withEffects(t("listen" in patch ? "listenConfirm" : "lanConfirm"), effects), t("confirm")))) return;
       }
-      if (await this._saveSettings(patch) && "lan_networks" in patch) this.lanDraft = null;
+      // the home networks changed again during the save stay as a change
+      if (await this._saveSettings(patch) && "lan_networks" in patch && this._lanText() === patch.lan_networks) this.lanDraft = null;
     } finally { this.saving = false; }
   }
 
@@ -614,7 +608,7 @@ export class SettingsPage extends Page {
       this.toast(t("saved"));
       this.refresh();
       this._loadVersions();
-      await this._syncSaved(Object.keys(patch));
+      await this._syncSaved(patch);
       return true;
     } catch (err) {
       if (!err.data.errors) this.toast(`${t("error")}: ${err.message}`);
@@ -649,10 +643,9 @@ export class SettingsPage extends Page {
   }
 
   /** After saving: the saved fields take the values as stored (a password comes back masked), so the card no longer shows "not saved". */
-  async _syncSaved(keys) {
+  async _syncSaved(sent) {
     try {
-      const saved = (await api("api/state")).settings;
-      this.draft = { ...this.draft, ...Object.fromEntries(keys.filter((k) => k in saved).map((k) => [k, saved[k]])) };
+      this.draft = takeSaved(this.draft, sent, (await api("api/state")).settings);
     } catch { /* the next status refresh compares again */ }
   }
 
@@ -688,6 +681,13 @@ export class SettingsPage extends Page {
     this.draft = { ...this.draft, listen: v };
   }
 
+  /** Back from an own ser2net.yaml: asks as the other way round does, also on an arrow key. */
+  async _useForms() {
+    if (this.state.settings.source !== "custom") return;
+    if (!(await confirmDialog(this, t("formsConfirm"), t("confirm")))) return;
+    this._saveSettings({ source: "forms" });
+  }
+
   async _useOwn() {
     if (this.state.settings.source === "custom") return;
     if (!(await confirmDialog(this, t("ownConfirm"), t("confirm")))) return;
@@ -702,7 +702,11 @@ export class SettingsPage extends Page {
   }
 
   async _check() {
-    try { this.customCheck = await api("api/custom/check", { method: "POST", body: { text: this.customText } }); } catch (err) { this.toast(err.message); }
+    const text = this.customText;
+    try {
+      const check = await api("api/custom/check", { method: "POST", body: { text } });
+      if (text === this.customText) this.customCheck = check;  // else typed on: its own check follows
+    } catch (err) { this.toast(err.message); }
   }
 
   async _fill() {
@@ -715,11 +719,12 @@ export class SettingsPage extends Page {
   }
 
   async _saveCustom(use) {
+    const text = this.customText;
     try {
-      await api("api/custom", { method: "PUT", body: { text: this.customText, use } });
+      await api("api/custom", { method: "PUT", body: { text, use } });
       this.toast(t("saved"));
       this.refresh();
-      this._loadCustom();
+      this._loadCustom(text);
       this._loadVersions();
     } catch (err) {
       if (err.data.check) this.customCheck = err.data.check; else this.toast(`${t("error")}: ${err.message}`);
@@ -735,7 +740,7 @@ export class SettingsPage extends Page {
     try {
       const after = await api(`api/versions/${v.id}`);
       const prior = before ? await api(`api/versions/${before.id}`) : { connections: [] };
-      this.diffs = { ...this.diffs, [v.id]: lineDiff(JSON.stringify(prior, null, 1), JSON.stringify(after, null, 1)) };
+      this.diffs = { ...this.diffs, [v.id]: configDiff(prior, after) };
     } catch { this.diffs = { ...this.diffs, [v.id]: "–" }; }
   }
 
@@ -750,7 +755,7 @@ export class SettingsPage extends Page {
       const p = await api("api/restore/preview", { method: "POST", body: { text } });
       const kinds = ["serial", "modbus", "enocean", "onewire", "tcp"].filter((k) => p.kinds[k]).map((k) => `${p.kinds[k]} ${t(`kindName_${k}`)}`).join(", ");
       const question = t("backupConfirm", { when: p.created || "–", n: p.total, kinds: kinds || "–", cur: p.current });
-      if (!(await confirmDialog(this, withEffects(question, effectsText(p.effects)), t("restoreDo")))) return;
+      if (!(await confirmDialog(this, this._andUnsaved(withEffects(question, effectsText(p.effects))), t("restoreDo")))) return;
       await api("api/restore", { method: "POST", body: { text } });
       this.toast(t("restoreDone"));
       this._afterRestore();
@@ -799,9 +804,14 @@ export class SettingsPage extends Page {
     return html`<ol class="hist">${rows}</ol>${rest > 0 ? html`<div><button class="btn btn-g" @click=${() => { this.histAll = !this.histAll; }}>${this.histAll ? t("histLess") : tn("histMore", rest, { n: rest })}</button></div>` : ""}`;
   }
 
+  /** A restore shows the restored settings: what is not saved here goes, so the question says it. */
+  _andUnsaved(question) {
+    return this._changed().length ? `${question}\n\n${t("restoreUnsaved")}` : question;
+  }
+
   async _restore(v) {
     const effects = await effectsOf(`api/versions/${v.id}/effects`);
-    if (!(await confirmDialog(this, withEffects(t("restoreConfirm"), effects), t("restore")))) return;
+    if (!(await confirmDialog(this, this._andUnsaved(withEffects(t("restoreConfirm"), effects)), t("restore")))) return;
     try {
       await api(`api/versions/${v.id}/restore`, { method: "POST" });
       this.toast(t("saved"));
@@ -1038,8 +1048,8 @@ export class SettingsPage extends Page {
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn btn-s" ?disabled=${this.mqttTest?.busy} @click=${this._testBroker}>${t("mqttTest")}</button>
                 ${this.mqttTest ? this.mqttTest.busy ? html`<span class="hint">${t("mqttTesting")}</span>`
                   : this.mqttTest.ok ? html`<span class="chip ok">${t("mqttTestOk", { target: this.mqttTest.target })}</span>`
-                  : html`<span class="chip bad" style="white-space:normal">${t("mqttTestFail", { e: this.mqttTest.error })}</span>` : ""}</div>
-              ${s.mqtt.error && d.mqtt_enabled ? html`<div class="hint">${s.mqtt.error}</div>` : ""}
+                  : html`<span class="chip bad" style="white-space:normal">${t("mqttTestFail", { e: plain(this.mqttTest.error) })}</span>` : ""}</div>
+              ${s.mqtt.error && d.mqtt_enabled ? html`<div class="hint">${plain(s.mqtt.error)}</div>` : ""}
             <details class="expert" ?open=${advanced}>
               <summary>${t("mqttAdvanced")}${advanced ? html` <span class="hint">· ${t("mqttAdvancedSet")}</span>` : ""}</summary>
               <div class="expert-body">
@@ -1062,7 +1072,7 @@ export class SettingsPage extends Page {
         ${this._title(t("sEnocean"), t("sEnoceanSub"))}
         ${this._card({ id: "t-enocean", anchor: "enocean", sign: "enocean", title: t("eoCard"), badge: gateways ? html`<span class="chip ok">${tn("eoStatusOn", gateways, { n: gateways })}</span>` : html`<span class="chip">${t("eoStatusOff")}</span>` }, html`
           ${gateways ? "" : html`<div class="note" style="display:flex;gap:8px;align-items:center">${icon("info")}<span>${t("eoNoGateway")} <a href="#/edit/new">${t("addConnection")}</a></span></div>`}
-          ${eoStatus?.port && !eoStatus.listening ? html`<div class="note bad" role="alert">${t("eoStatusClosed", { port: eoStatus.port, e: eoStatus.error || "?" })}</div>` : ""}
+          ${eoStatus?.port && !eoStatus.listening ? html`<div class="note bad" role="alert">${t("eoStatusClosed", { port: eoStatus.port, e: plain(eoStatus.error || "?") })}</div>` : ""}
           <div class="rows">${this._switch("enocean_discovery", t("eoDiscovery"), t("eoDiscoveryHint"))}</div>
           <details class="expert" ?open=${d.enocean_status_port !== 9199}>
             <summary>${t("eoAdvanced")}${d.enocean_status_port !== 9199 ? html` <span class="hint">· ${t("eoPortCustom")}</span>` : ""}</summary>
@@ -1106,7 +1116,7 @@ ${this._lookChoice("lookScheme", "scheme", SCHEMES)}
         ${this._title(t("sSource"), t("sSourceSub"), "t-src")}
         ${this._card({ id: "t-source", anchor: "src", sign: "file", title: t("srcCard") }, html`
           <div class="choices" role="radiogroup" aria-labelledby="t-source" @keydown=${radioKeys}>
-            <button type="button" class="choice" role="radio" aria-checked=${!own ? "true" : "false"} tabindex=${radioTab(!own)} @click=${() => this._saveSettings({ source: "forms" })}>
+            <button type="button" class="choice" role="radio" aria-checked=${!own ? "true" : "false"} tabindex=${radioTab(!own)} @click=${() => this._useForms()}>
               <b style="font-weight:500">${t("srcForms")}</b><span class="hint">${t("srcFormsSub")}</span></button>
             <button type="button" class="choice" role="radio" aria-checked=${own ? "true" : "false"} tabindex=${radioTab(own)} @click=${() => this._chooseOwn()}>
               <b style="font-weight:500">${t("srcOwn")}</b><span class="hint">${own ? t("srcOwnOn") : this.custom?.exists ? t("srcOwnSaved") : t("srcOwnNone")}</span></button>

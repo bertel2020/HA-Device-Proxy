@@ -2,7 +2,7 @@ import { css, html } from "lit";
 import { api, saveConnection } from "../api.js";
 import { Page } from "../app.js";
 import { DEFAULTS as ENOCEAN, HA_ONLY, MODELS, TEMPLATES as EO_TEMPLATES } from "../enocean.js";
-import { fieldError, retriesText, t, tn } from "../i18n.js";
+import { fieldError, fieldName, retriesText, t, tn } from "../i18n.js";
 import { PROFILES } from "../modbus.js";
 import { DEFAULTS as ONEWIRE, LINK_PORT, OWSERVER_PORT } from "../onewire.js";
 import { deviceName, uniqueName } from "../names.js";
@@ -351,6 +351,9 @@ export class EditPage extends Page {
   }
 
   updated() {
+    // the list of errors names the fields as their labels do, which are only there once drawn
+    const listed = Object.keys(this._shown()).join();
+    if (listed !== this._listed) { this._listed = listed; this.requestUpdate(); }
     // an error in a field of a closed section opens it (once for each set of errors: closed again by hand, it stays closed)
     const keys = Object.keys(this._shown()).join();
     if (keys !== this._openedFor) {
@@ -392,14 +395,15 @@ export class EditPage extends Page {
     if (!this.draft.id && this.draft.enabled !== enabled) this.draft = { ...this.draft, enabled };
     if (!(await this._confirmFallback())) { this.saving = false; return; }
     this.touched = new Set(Object.keys(DEFAULTS));
+    const sent = this.draft;  // what is typed while the save is on its way stays unsaved
     try {
-      const result = await saveConnection(this.draft);
+      const result = await saveConnection(sent);
       let text = result.rebuilt.length ? t("savedRebuilt", { n: result.rebuilt.join(", ") }) : t("saved");
       if (result.disconnected.length) text += t("savedReconnect", { n: result.disconnected.join(", ") });
       this.toast(text);
       this.refresh();
-      this.discard(); // saved: leaving the form asks nothing
-      if (!this.draft.id) { this.made = result.id; this._toStep(3); }
+      this._orig = JSON.stringify(sent); // saved: leaving the form asks nothing
+      if (!sent.id) { this.discard(); this.made = result.id; this._toStep(3); }
     } catch (err) {
       this.errors = fieldErrors(err.data.errors);
       this.toast(err.data.errors ? t("errorsBelow") : `${t("error")}: ${err.message}`);
@@ -416,11 +420,13 @@ export class EditPage extends Page {
   async _delete() {
     const d = this.draft, main = this._mainOf(), fallback = d.fallback && this.state.connections.find((c) => c.id === d.fallback);
     const note = main ? ` ${t("fbDeleteNote", { n: d.name, a: main.name })}` : fallback ? ` ${t("fbDeleteMain", { b: fallback.name })}` : "";
-    if (!(await confirmDialog(this, t("deleteConfirm", { n: d.name }) + note, t("delete")))) return;
+    if (!(await confirmDialog(this, t("deleteConfirm", { n: d.name }) + note, t("delete"), { danger: true })) || this.draft.id !== d.id) return;
     try {
-      await api(`api/connections/${this.draft.id}`, { method: "DELETE" });
+      await api(`api/connections/${d.id}`, { method: "DELETE" });
+      this.toast(t("connDeleted", { n: d.name }));
       this.refresh();
       this.discard(); // deleted: the unsaved changes went with it, leaving asks nothing
+      this.dispatchEvent(new CustomEvent("dp-focus-page", { bubbles: true, composed: true }));
       navigate("#/connections");
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
@@ -432,7 +438,7 @@ export class EditPage extends Page {
     const label = (k) => {
       const at = this.renderRoot?.querySelector(`#e-${k}`);
       const box = at?.closest(".fld") || at?.parentElement;
-      return box?.querySelector(".lbl, legend")?.textContent.trim() || k;
+      return box?.querySelector(".lbl, legend")?.textContent.trim() || fieldName(k);
     };
     return html`<div class="note bad errlist"><b>${t("errorsTitle")}</b><ul>${shown.map(([k, v]) => html`<li><button type="button" class="tofield"
       @click=${() => this._toField(k)}>${label(k)}</button>: ${fieldError(v)}</li>`)}</ul></div>`;

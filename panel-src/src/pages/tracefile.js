@@ -11,6 +11,9 @@ export class TraceFilePage extends Page {
   static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true }, port: { state: true }, faults: { state: true }, other: { state: true }, diff: { state: true }, tool: { state: true } };
 
   static styles = [...Page.styles, css`
+    :host { display: flex; flex-direction: column; gap: 16px; }
+    .crumb, .head { margin-block: 0; }
+    @media (max-width: 600px) { .head .sub { display: block; font-size: calc(13px * var(--fs, 1)); } }  /* the file's name */
     .filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
     .filters .fld { flex: 1 1 150px; }
     .filters .fld.search { flex: 2 1 240px; }

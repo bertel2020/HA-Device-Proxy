@@ -71,7 +71,7 @@ export class EventsPage extends Page {
     }
     // #/events/<connection>
     if (changed.has("preset") && (this.preset || "") !== this.conn && (this.preset || changed.get("preset"))) { this.conn = this.preset || ""; load = true; }
-    if (load) this._loadHistory();
+    if (load) { this.paused = null; this._loadHistory(); }  // a pause holds the lines of the old filter
     else if (changed.has("state") && !this.paused && Date.now() - this._statsAt > STATS_REFRESH) this._loadStats();
   }
 
