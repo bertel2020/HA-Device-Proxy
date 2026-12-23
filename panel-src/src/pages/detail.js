@@ -44,6 +44,8 @@ export class DetailPage extends Page {
     .tabs .count.warn { background: var(--warn-soft); color: var(--warn); }
     @media (max-width: 600px) { .tabs { flex-wrap: wrap; overflow: visible; } .tabs button { padding: 0 10px; } }
     .panel[hidden] { display: none; }
+    .headnotes { margin: 8px 0 20px; }
+    .headnotes:empty { display: none; } /* no notes: the tabs close up to the head */
     .ov .pair { align-items: start; }  /* a short card beside a long one does not stretch into empty space */
     /* under a curve: how far back it goes, the middle, now; only the middle may wrap */
     .axis { flex-wrap: nowrap; font-size: max(10.5px, calc(12px * var(--fs, 1))); }
@@ -822,7 +824,7 @@ export class DetailPage extends Page {
     const ha = c.addresses.find((a) => a.target === "ha");
     const url = ha?.reachable ? Object.values(ha.urls)[0] : "";
     if (!url) return "";
-    return html`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:-8px 0 16px">
+    return html`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:-8px 0 4px">
       <span class="hint">${t("headAddress")}</span>
       <span style="display:inline-flex;align-items:center;gap:4px;min-width:0"><span class="mono" style="overflow-wrap:anywhere">${url}</span>${this._copyBtn("head", url)}</span></div>`;
   }
@@ -1063,7 +1065,7 @@ export class DetailPage extends Page {
         </div>
       </div>
       ${this._headAddress(c)}
-      <div class="stack" style="margin-bottom:20px">${changeNote(this, s, c.id)}${movedNote(c, (d) => this._useMoved(c, d))}${this._exclusiveNote(c)}</div>
+      <div class="stack headnotes">${changeNote(this, s, c.id)}${movedNote(c, (d) => this._useMoved(c, d))}${this._exclusiveNote(c)}</div>
       <div class="tabs" role="tablist" aria-label=${c.name} @keydown=${(e) => this._tabKeys(e, keys)}>
         ${tabs.map(([key, label, mark]) => html`<button type="button" role="tab" id="tab-${key}" data-tab=${key} aria-controls="panel-${key}" aria-selected=${key === active ? "true" : "false"}
           tabindex=${key === active ? "0" : "-1"} @click=${() => this._go(key)}>${label}${mark}</button>`)}

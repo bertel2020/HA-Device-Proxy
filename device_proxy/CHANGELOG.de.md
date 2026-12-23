@@ -10,6 +10,12 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Geändert
+
+- **UI-Kosmetik:** allgemeine Verbesserungen am Aussehen.
+
 ## 1.21.1 - 2026-12-23
 
 ### Geändert

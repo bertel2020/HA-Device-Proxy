@@ -1573,7 +1573,7 @@ ${h}`:h})),this.toast(s("mbEntityAdded")),this.mbEntity={name:"",uom:"",deviceCl
         <div class="row" style="margin:8px 0"><p class="hint" style="margin:0;flex:1">${s("haYamlSub")}</p>
           ${this._copyBtn("ha-yaml",i)}</div>
         <div class="code">${i}</div></details>
-    `,!1,"",!matchMedia("(max-width: 600px)").matches)}_headAddress(t){let e=t.addresses.find(n=>n.target==="ha"),i=e?.reachable?Object.values(e.urls)[0]:"";return i?a`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:-8px 0 16px">
+    `,!1,"",!matchMedia("(max-width: 600px)").matches)}_headAddress(t){let e=t.addresses.find(n=>n.target==="ha"),i=e?.reachable?Object.values(e.urls)[0]:"";return i?a`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:-8px 0 4px">
       <span class="hint">${s("headAddress")}</span>
       <span style="display:inline-flex;align-items:center;gap:4px;min-width:0"><span class="mono" style="overflow-wrap:anywhere">${i}</span>${this._copyBtn("head",i)}</span></div>`:""}_addresses(t){return Z("device_proxy.addresses","t-addr",s("addresses"),s("addressesSub"),a`
       <div class="addrs">
@@ -1701,7 +1701,7 @@ ${h}`:h})),this.toast(s("mbEntityAdded")),this.mbEntity={name:"",uom:"",deviceCl
         </div>
       </div>
       ${this._headAddress(e)}
-      <div class="stack" style="margin-bottom:20px">${Xe(this,t,e.id)}${nn(e,b=>this._useMoved(e,b))}${this._exclusiveNote(e)}</div>
+      <div class="stack headnotes">${Xe(this,t,e.id)}${nn(e,b=>this._useMoved(e,b))}${this._exclusiveNote(e)}</div>
       <div class="tabs" role="tablist" aria-label=${e.name} @keydown=${b=>this._tabKeys(b,bi)}>
         ${$s.map(([b,st,gs])=>a`<button type="button" role="tab" id="tab-${b}" data-tab=${b} aria-controls="panel-${b}" aria-selected=${b===He?"true":"false"}
           tabindex=${b===He?"0":"-1"} @click=${()=>this._go(b)}>${st}${gs}</button>`)}
@@ -1722,6 +1722,8 @@ ${h}`:h})),this.toast(s("mbEntityAdded")),this.mbEntity={name:"",uom:"",deviceCl
     .tabs .count.warn { background: var(--warn-soft); color: var(--warn); }
     @media (max-width: 600px) { .tabs { flex-wrap: wrap; overflow: visible; } .tabs button { padding: 0 10px; } }
     .panel[hidden] { display: none; }
+    .headnotes { margin: 8px 0 20px; }
+    .headnotes:empty { display: none; } /* no notes: the tabs close up to the head */
     .ov .pair { align-items: start; }  /* a short card beside a long one does not stretch into empty space */
     /* under a curve: how far back it goes, the middle, now; only the middle may wrap */
     .axis { flex-wrap: nowrap; font-size: max(10.5px, calc(12px * var(--fs, 1))); }
