@@ -10,12 +10,17 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
-## Unreleased
+## 1.21.1 - 2026-12-23
 
 ### Changed
 
 - **Recordings:** the folder shown below the file list now says what it is and how to reach it.
 - **UI polish:** general improvements to the look.
+
+### Fixed
+
+- **Overview:** at medium widths the data curve no longer reaches into the next column.
+- **Modbus:** one request per second is named in the singular.
 
 ## 1.21.0 - 2026-12-23
 

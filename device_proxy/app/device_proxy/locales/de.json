@@ -1248,6 +1248,7 @@
     "mbSomeAnswered": "Anfragen, {a} beantwortet",
     "mbRate": "Anfragen pro Sekunde",
     "mbRateNow": "{n} Anfragen/s",
+    "mbRateNow_1": "{n} Anfrage/s",
     "tabOverview": "Übersicht",
     "tabRegisters": "Register",
     "tabSenders": "Sender",
