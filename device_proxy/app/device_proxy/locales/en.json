@@ -669,6 +669,7 @@
     "tabLiveShort": "Live",
     "recFilesOwn": "Files of this connection",
     "recFilesAll": "All",
+    "recFolder": "Folder with the recording files (Samba share “addon_configs”, “…” is an ID given by Home Assistant), not part of backups:",
     "noFilesOwn": "No files yet. They appear once the connection records.",
     "recAllConns": "All connections",
     "recLocked": "Cannot be set here with your own ser2net.yaml.",

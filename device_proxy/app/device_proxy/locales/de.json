@@ -669,6 +669,7 @@
     "tabLiveShort": "Live",
     "recFilesOwn": "Dateien dieser Verbindung",
     "recFilesAll": "Alle",
+    "recFolder": "Ordner mit den Aufzeichnungsdateien (Samba-Freigabe „addon_configs“, „…“ ist eine Kennung von Home Assistant), nicht in den Sicherungen:",
     "noFilesOwn": "Noch keine Dateien. Sie entstehen, sobald die Verbindung aufzeichnet.",
     "recAllConns": "Alle Verbindungen",
     "recLocked": "Bei eigener ser2net.yaml hier nicht einstellbar.",

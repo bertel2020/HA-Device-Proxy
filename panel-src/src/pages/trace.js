@@ -204,7 +204,7 @@ export class TracePage extends Page {
           <tbody>${repeat(files, (f) => f.name, (f) => this._row(f, writing))}</tbody></table></div>`
     : html`<p class="hint empty">${t(all.length ? "recNoMatch" : id ? "noFilesOwn" : "noFiles")}</p>`}
         <div class="foot"><span class="hint">${t("rotation", { mb: s.settings.trace_file_mb, k: s.settings.trace_keep })} · <a href="#/settings/log">${t("change")}</a></span>
-          <span class="hint mono">${RECORD_PATH}</span>
+          <span class="hint">${t("recFolder")} <span class="mono">${RECORD_PATH}</span></span>
           ${files.length ? html`<button type="button" class="btn btn-d" @click=${() => this._delete(files, narrowed ? "recDeleteShownAsk" : id ? "recDeleteOwnAsk" : "recDeleteAllAsk", { all: true })}>${t(narrowed ? "recDeleteShown" : "recDeleteAll")}</button>` : ""}</div>
       </section>`;
   }

@@ -14,6 +14,7 @@
 
 ### Geändert
 
+- **Aufzeichnungen:** beim Ordner unter der Dateiliste steht jetzt, was er ist und wie man ihn erreicht.
 - **UI-Kosmetik:** allgemeine Verbesserungen am Aussehen.
 
 ## 1.21.0 - 2026-12-23
