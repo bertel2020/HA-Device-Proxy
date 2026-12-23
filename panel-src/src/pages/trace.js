@@ -53,6 +53,7 @@ export class TracePage extends Page {
     .empty { margin: 0; padding: 28px 16px; text-align: center; }
     .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 12px 16px; background: var(--surface-2); }
     .foot .mono { overflow-wrap: anywhere; }
+    .foot .btn { margin-left: auto; } /* at the right, also when it wraps to a line of its own */
     @media (max-width: 600px) { .filters .conn, .filters .stfld { flex: 1 1 100%; } .stfld .seg { align-self: stretch; } .stfld .seg button, .stop, .picked .btn, .foot .btn { min-height: 44px; } }
   `];
 
