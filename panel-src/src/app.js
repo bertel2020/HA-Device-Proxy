@@ -369,7 +369,7 @@ export class DeviceProxyConfirm extends LitElement {
     .back { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
     .box { background: var(--surface); border-radius: 16px; padding: 24px; max-width: 440px; width: 100%; display: flex; flex-direction: column; gap: 20px; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; }
-    .btn-bad { background: var(--bad); color: #fff; }
+    .btn-bad { background: var(--bad); color: var(--on-bad); }
   `];
 
   firstUpdated() {

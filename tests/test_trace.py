@@ -3,6 +3,9 @@ import re
 import time
 from pathlib import Path
 
+import pytest
+
+from device_proxy import testcase
 from device_proxy.config import blocks
 from device_proxy.devices import scan
 from device_proxy.model import AppConfig, Connection
@@ -338,3 +341,12 @@ async def test_the_data_rate_is_the_mean_of_the_last_minute(tmp_path: Path) -> N
     assert flow.rx_bytes == 720
     assert flow.rx_bytes_per_second(1000.0) == 2.0  # 120 bytes in 60 s, not what went before
     assert flow.rx_bytes_per_second(1100.0) == 0.0
+
+
+@pytest.mark.parametrize("kind", ["serial", "modbus", "enocean", "onewire", "tcp"])
+def test_a_test_case_of_every_kind_leaves_out_the_client(kind: str) -> None:
+    c = Connection("x", "/dev/null", 3335, id="0000000a", kind=kind)
+    chunk = Chunk(100.0, "rx", b"\x01\x02", info="unit 1 · tcp 192.168.1.5:5000")
+    case = testcase.build(c, [chunk], base_id=None, anonymised=False)
+    assert "192.168.1.5" not in case["frames"][0]["info"]
+    assert case["frames"][0]["info"] == ("unit 1" if kind in ("modbus", "onewire", "tcp") else "")

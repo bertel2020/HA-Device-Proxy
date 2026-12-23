@@ -39,6 +39,9 @@
 
 - **Stability:** the figures on the cards stand on one line, and the percentage no longer wraps.
 - **EnOcean fallback:** swapping the hardware no longer sometimes gives "fallback lost" as the reason for switching back.
+- **Home Assistant buttons:** saving MQTT settings while a button restarts a connection no longer hangs until the app is restarted.
+- **Test case:** the export works again for Modbus and 1-Wire connections.
+- **Dark mode:** the red button of the delete questions can be read again.
 
 ## 1.20.0 - 2026-12-23
 

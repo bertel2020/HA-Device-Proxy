@@ -487,6 +487,23 @@ class HaBridge:
             await self.client.publish(topic, b"", retain=True)
             self._last.pop(topic, None)
 
+    async def _press(self, connection_id: str, action: str) -> None:
+        _LOGGER.info("MQTT: button %s of %s", action, connection_id)
+        try:
+            await self.c.press(connection_id, action)
+        except Exception as err:  # also AdminError: ser2net's admin socket not there
+            _LOGGER.warning("MQTT: button %s of %s: %s", action, connection_id, err)
+            c = self.c.config.connection(connection_id)
+            names = NAMES[self.c.config.settings.notify_language]
+            self.c.events.emit(  # in the events, where whoever pressed it looks
+                "warning",
+                "button_failed",
+                connection=c.id if c else None,
+                name=c.name if c else connection_id,
+                button=names.get(action, action),
+                error=str(err) or type(err).__name__,
+            )
+
     async def _message(self, topic: str, payload: bytes) -> None:
         if topic.endswith("/config"):
             await self._stale_config(topic, payload)
@@ -495,21 +512,7 @@ class HaBridge:
         head = f"{self.base}/"
         parts = topic.removeprefix(head).split("/") if topic.startswith(head) else []
         if len(parts) == 3 and parts[2] == "press":
-            _LOGGER.info("MQTT: button %s of %s", parts[1], parts[0])
-            try:
-                await self.c.press(parts[0], parts[1])
-            except Exception as err:  # also AdminError: ser2net's admin socket not there
-                _LOGGER.warning("MQTT: button %s of %s: %s", parts[1], parts[0], err)
-                c = self.c.config.connection(parts[0])
-                names = NAMES[self.c.config.settings.notify_language]
-                self.c.events.emit(  # in the events, where whoever pressed it looks
-                    "warning",
-                    "button_failed",
-                    connection=c.id if c else None,
-                    name=c.name if c else parts[0],
-                    button=names.get(parts[1], parts[1]),
-                    error=str(err) or type(err).__name__,
-                )
+            self.c.in_turn(self._press(parts[0], parts[1]))
             return
         if len(parts) != 3 or parts[1:] != ["enabled", "set"]:
             return
