@@ -14,7 +14,6 @@
 
 ### Geändert
 
-- **Ereignisse:** Info, Warnung und Fehler stehen als beschriftetes Feld **Stufe** neben den anderen Filtern.
 - **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich ebenso sortieren und durchsuchen.
 - **Aufzeichnungen:**
   - Die Dateien einer Verbindung (Reiter **Live und Aufzeichnung**) stehen in derselben Liste, mit Stoppen und Auswahl.
