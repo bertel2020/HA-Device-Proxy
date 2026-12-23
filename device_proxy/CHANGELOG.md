@@ -14,6 +14,7 @@
 
 ### Changed
 
+- **Help and info:** on the phone the support buttons take the full width.
 - **Icon:** the same mark, drawn more finely; the pins now also show in the header of the web interface.
 - **Events:** info, warning and error are a labelled field **Level** beside the other filters.
 - **More lists:** EnOcean senders, 1-Wire devices and **Registers as entities** can be sorted and searched the same way.
