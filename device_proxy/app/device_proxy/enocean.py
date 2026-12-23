@@ -945,6 +945,9 @@ class EnOceanProxy:
     def _supervise(self) -> None:
         if self.serves:
             return
+        # while the hardware is swapped both links are closed on purpose: nothing to judge
+        if not self._hold.is_set() or (self.fallback and not self.fallback._hold.is_set()):
+            return
         ready, reason = self.fallback_state()
         if self.c.fallback and (ready, reason) != (self.fallback_ready, self.fallback_reason):
             if ready:

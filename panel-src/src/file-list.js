@@ -19,3 +19,6 @@ export function forDeletion(files, writing) {
   const names = files.filter((f) => !writing.has(f.name)).map((f) => f.name);
   return { names, kept: files.length - names.length };
 }
+
+/** Saved because something went wrong, or a capture for PCT14: often wanted longer. */
+export const isSpecial = (f) => /-incident-\d{8}-\d{6}(-\d+)?\.log$/.test(f.name) || f.name.endsWith(".jsonl");

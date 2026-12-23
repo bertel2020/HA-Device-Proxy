@@ -362,12 +362,14 @@ export class Page extends LitElement {
 export class DeviceProxyConfirm extends LitElement {
   // choice: a check box below the field, { label, checked, texts: [unchecked, checked] }: the
   // field shows the text that belongs to it, the answer is { text, checked }
-  static properties = { message: {}, confirmLabel: {}, text: {}, hintText: {}, choice: { attribute: false } };
+  static properties = { message: {}, confirmLabel: {}, text: {}, hintText: {}, choice: { attribute: false },
+    heading: {}, danger: {}, option: { attribute: false } };
 
   static styles = [tokens, base, css`
     .back { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
     .box { background: var(--surface); border-radius: 16px; padding: 24px; max-width: 440px; width: 100%; display: flex; flex-direction: column; gap: 20px; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .btn-bad { background: var(--bad); color: #fff; }
   `];
 
   firstUpdated() {
@@ -394,13 +396,15 @@ export class DeviceProxyConfirm extends LitElement {
 
   render() {
     return html`<div class="back" @keydown=${(e) => { if (e.key === "Escape") this._done(false); else trapTab(e, this.renderRoot.querySelector(".box")); }}>
-      <div class="box" role="alertdialog" aria-modal="true" aria-label=${t("confirm")}>
+      <div class="box" role="alertdialog" aria-modal="true" aria-label=${this.heading || t("confirm")}>
+        ${this.heading ? html`<h2 style="margin:0;font-size: calc(17px * var(--fs, 1))">${this.heading}</h2>` : ""}
         <p style="white-space:pre-line">${this.message}</p>
+        ${this.option ? html`<label class="chk"><input type="checkbox" class="opt"><span>${this.option}</span></label>` : ""}
         ${this.text === undefined ? "" : html`<input class="inp" maxlength="40" aria-label=${this.message} .value=${this.text} placeholder=${this.hintText || ""}
           @keydown=${(e) => { if (e.key === "Enter") this._done(this._answer()); }}>`}
         ${this.choice ? html`<label class="chk"><input type="checkbox" .checked=${this.choice.checked} @change=${(e) => this._choose(e.target.checked)}><span>${this.choice.label}</span></label>` : ""}
         <div class="actions"><button class="btn btn-g" @click=${() => this._done(false)}>${t("cancel")}</button>
-          <button class="btn btn-p" @click=${() => this._done(this.text === undefined ? true : this._answer())}>${this.confirmLabel}</button></div>
+          <button class="btn ${this.danger ? "btn-bad" : "btn-p"}" @click=${() => this._done(this.option ? { option: this.renderRoot.querySelector(".opt").checked } : this.text === undefined ? true : this._answer())}>${this.confirmLabel}</button></div>
       </div></div>`;
   }
 }

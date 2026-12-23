@@ -18,6 +18,9 @@
 - **Events:** info, warning and error are a labelled field **Level** beside the other filters.
 - **More lists:** EnOcean senders, 1-Wire devices and **Registers as entities** can be sorted and searched the same way.
 - **Recordings:**
+  - The files of a connection (tab **Live and recording**) are in the same list, with stop and selection.
+  - **Delete all** keeps excerpts saved on problems and EnOcean captures unless you tick them.
+  - A selection hidden by a filter or the search is neither deleted nor downloaded.
   - One list with search, connection and **State** (all, running, finished); running recordings carry a red dot and can be stopped there.
   - Select several files to download them as a ZIP or delete them; **Delete all** asks first, running ones are kept.
   - The list can be sorted by every column and searched by file name or connection.
@@ -35,6 +38,7 @@
 ### Fixed
 
 - **Stability:** the figures on the cards stand on one line, and the percentage no longer wraps.
+- **EnOcean fallback:** swapping the hardware no longer sometimes gives "fallback lost" as the reason for switching back.
 
 ## 1.20.0 - 2026-12-23
 

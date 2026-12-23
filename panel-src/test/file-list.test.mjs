@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrangeFiles, forDeletion, nextSort } from "../src/file-list.js";
+import { arrangeFiles, forDeletion, isSpecial, nextSort } from "../src/file-list.js";
 
 const names = { a: "Zähler", b: "Heizung" };
 const name = (id) => names[id];
@@ -33,4 +33,9 @@ test("a column starts in its natural direction and turns on the second click", (
 
 test("what is being written is never deleted with others", () => {
   assert.deepEqual(forDeletion(files, new Set(["a-2.log"])), { names: ["b-10.log", "b-9.log"], kept: 1 });
+});
+
+test("saved excerpts and EnOcean captures are told apart from plain recordings", () => {
+  const mixed = ["pump-20261223-080000.log", "pump-incident-20261223-080100.log", "pump-incident-20261223-080100-2.log", "fam14-20261223.jsonl", "pump.log.1"].map((name) => ({ name }));
+  assert.deepEqual(mixed.filter(isSpecial).map((f) => f.name), ["pump-incident-20261223-080100.log", "pump-incident-20261223-080100-2.log", "fam14-20261223.jsonl"]);
 });

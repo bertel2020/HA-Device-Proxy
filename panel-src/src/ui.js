@@ -480,11 +480,13 @@ export function movedNote(c, use) {
   </div>`;
 }
 
-export function confirmDialog(host, message, confirmLabel) {
+// more: { heading, danger: red button, option: a check box; the answer is then { option } }
+export function confirmDialog(host, message, confirmLabel, more = {}) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dp-confirm");
     dialog.message = message;
     dialog.confirmLabel = confirmLabel || t("confirm");
+    Object.assign(dialog, more);
     dialog.addEventListener("done", (e) => { dialog.remove(); resolve(e.detail); });
     (host.shadowRoot || document.body).appendChild(dialog);
   });

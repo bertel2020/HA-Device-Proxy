@@ -4,7 +4,7 @@ import { css, html } from "lit";
 import { api, saveConnection, toConnection, url } from "./api.js";
 import { Page } from "./app.js";
 import { t } from "./i18n.js";
-import { confirmDialog, fmtBytes, fmtTime, icon, toggle } from "./ui.js";
+import { confirmDialog, fmtBytes, icon, toggle } from "./ui.js";
 
 const MODES = ["off", "rx", "tx", "both"];
 // what can start an incident, per kind of connection (model.py INCIDENT_TRIGGERS)
@@ -63,16 +63,12 @@ export const fileStyles = css`
 export class RecordPanel extends Page {
   static properties = { state: { attribute: false }, connectionId: {} };
 
-  static styles = [...Page.styles, fileStyles, css`
+  static styles = [...Page.styles, css`
     :host { display: flex; flex-direction: column; gap: 20px; }
     .seg { flex-wrap: wrap; }
     .triggers { border: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; }
     .triggers legend { padding: 0; margin-bottom: 6px; font-weight: 500; font-size: calc(13px * var(--fs, 1)); }
     .triggers label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: calc(14px * var(--fs, 1)); cursor: pointer; }
-    ul { list-style: none; margin: 0; padding: 0; }
-    li { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line-2); }
-    li .what { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-    li .what .mono { font-size: calc(13px * var(--fs, 1)); overflow-wrap: anywhere; }
     @media (max-width: 600px) {
       .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
       .seg button, .triggers label, .btn { min-height: 44px; }
@@ -133,8 +129,6 @@ export class RecordPanel extends Page {
     if (!c) return "";
     const locked = s.source === "custom" && c.kind === "serial";
     const file = c.trace !== "off" ? newest(s, c.id) : null;
-    const writing = writingFiles(s);
-    const files = s.trace_files.filter((f) => f.connection === c.id).sort((a, b) => b.modified - a.modified);
     return html`
       <section class="card" id="record" aria-labelledby="t-rec">
         <div class="row"><h2 id="t-rec">${t("recMode")}</h2>${c.trace !== "off" ? html`<span class="chip info"><span class="dot"></span>${t("recordingShort")}</span>` : ""}</div>
@@ -144,12 +138,6 @@ export class RecordPanel extends Page {
         ${file ? html`<p class="hint" style="margin:0">${t("recFile")}: <span class="mono" style="overflow-wrap:anywhere">${file.name}</span> · ${fmtBytes(file.size)}</p>` : ""}
       </section>
       ${this._incidents(c, locked)}
-      <section class="card" aria-labelledby="t-own">
-        <div class="row"><h2 id="t-own">${t("recFilesOwn")}</h2><a href="#/trace" style="font-size: calc(13px * var(--fs, 1))">${t("recFilesAll")}</a></div>
-        ${files.length ? html`<ul>${files.map((f) => html`<li><span class="what"><span class="mono">${f.name}</span>
-            <span class="hint">${fmtBytes(f.size)} · ${fmtTime(f.modified)}</span><span class="chips">${fileChips(f, writing)}</span></span>${fileActions(this, f)}</li>`)}</ul>`
-          : html`<p class="hint" style="margin:0">${t("noFilesOwn")}</p>`}
-        <p class="hint" style="margin:0">${t("rotation", { mb: s.settings.trace_file_mb, k: s.settings.trace_keep })} · <a href="#/settings/log">${t("change")}</a></p>
-      </section>`;
+      <dp-trace .state=${s} .connectionId=${c.id}></dp-trace>`;
   }
 }

@@ -4,7 +4,7 @@ import { css, html, nothing } from "lit";
 import { api, download, saveConnection, toConnection } from "../api.js";
 import { repeat } from "lit/directives/repeat.js";
 import { Page } from "../app.js";
-import { FIRST_DIR, arrangeFiles, forDeletion } from "../file-list.js";
+import { FIRST_DIR, arrangeFiles, forDeletion, isSpecial } from "../file-list.js";
 import { t, tn } from "../i18n.js";
 import { RECORD_PATH, fileActions, fileChips, fileStyles, writingFiles } from "../record.js";
 import { sortHead, sortPick, tableStyles } from "../table-tools.js";
@@ -13,12 +13,15 @@ import { confirmDialog, fmtBytes, fmtTime, icon } from "../ui.js";
 const STATES = [["all", "recStateAll"], ["run", "recStateRun"], ["done", "recStateDone"]];
 
 export class TracePage extends Page {
-  static properties = { state: { attribute: false }, only: { state: true }, query: { state: true }, sort: { state: true }, shows: { state: true }, picked: { state: true }, busy: { state: true } };
+  static properties = { state: { attribute: false }, connectionId: {}, only: { state: true }, query: { state: true }, sort: { state: true }, shows: { state: true }, picked: { state: true }, busy: { state: true } };
   static COLUMNS = [["name", "fileTh"], ["connection", "connTh"], ["modified", "changedTh"], ["size", "sizeTh"]];
 
   static styles = [...Page.styles, fileStyles, tableStyles, css`
     .box { padding: 0; gap: 0; overflow: hidden; }
     .box .filters { padding: 16px; }
+    .box .own { padding: 16px 16px 0; justify-content: space-between; }
+    .own h2 { margin: 0; }
+    .own a { font-size: calc(13px * var(--fs, 1)); }
     .box .filters .fld { max-width: none; }
     .filters .grow { flex: 3 1 240px; }
     .filters .conn { flex: 1 1 200px; }
@@ -63,7 +66,8 @@ export class TracePage extends Page {
     this.busy = false;
   }
 
-  get _columns() { return TracePage.COLUMNS.map(([key, label]) => ({ key, label: t(label), dir: FIRST_DIR[key], num: key === "size" })); }
+  /** Inside a connection its files only, without the column that would name it. */
+  get _columns() { return TracePage.COLUMNS.filter(([key]) => !(this.connectionId && key === "connection")).map(([key, label]) => ({ key, label: t(label), dir: FIRST_DIR[key], num: key === "size" })); }
 
   _pick(names, on) {
     const next = new Set(this.picked);
@@ -90,14 +94,23 @@ export class TracePage extends Page {
     this.busy = false;
   }
 
-  /** Asked first, with how many go; what is being written stays. */
-  async _delete(files, question) {
-    const { names, kept } = forDeletion(files, writingFiles(this.state));
+  /** Asked first, with how many go; what is being written stays. Deleting all keeps what was
+   *  saved on problems and the EnOcean captures, unless they are ticked too. */
+  async _delete(files, heading, { all = false } = {}) {
+    const writing = writingFiles(this.state);
+    const { names, kept } = forDeletion(files, writing);
     if (!names.length) { this.toast(t("recStopFirst")); return; }
-    const message = [t(question), tn("recDeleteCount", names.length, { n: names.length }), kept ? tn("recDeleteKept", kept, { n: kept }) : ""].filter(Boolean).join(" ");
-    if (!(await confirmDialog(this, message, t("delete")))) return;
+    const special = all ? names.filter((name) => isSpecial({ name })) : [];
+    const plain = names.filter((name) => !special.includes(name));
+    const count = plain.length ? tn("recDeleteCount", plain.length, { n: plain.length }) : t("recDeleteNone");
+    const message = [count, kept ? tn("recDeleteKept", kept, { n: kept }) : "", special.length ? tn("recDeleteSpecial", special.length, { n: special.length }) : ""].filter(Boolean).join("\n");
+    const answer = await confirmDialog(this, message, t("delete"), { heading: t(heading), danger: true,
+      option: special.length ? tn("recDeleteSpecialToo", special.length, { n: special.length }) : "" });
+    if (!answer) return;
+    const gone = answer.option ? names : plain;
+    if (!gone.length) return;
     try {
-      const { deleted } = await api("api/traces/delete", { method: "POST", body: { names } });
+      const { deleted } = await api("api/traces/delete", { method: "POST", body: { names: gone } });
       this._pick(deleted, false);
       this.toast(tn("recDeleted", deleted.length, { n: deleted.length }));
       this.refresh();
@@ -109,8 +122,8 @@ export class TracePage extends Page {
     // a serial connection of an own ser2net.yaml records as that file says
     const locked = this.state.capture?.file !== f.name && this.state.source === "custom" && c?.kind === "serial";
     return html`<tr class=${on ? "on" : ""}><td class="mono fname"><input type="checkbox" aria-label="${t("recPick")} ${f.name}" .checked=${on} @change=${(e) => this._pick([f.name], e.target.checked)}><span
-        class="rec ${live ? "live" : ""}" role=${live ? "img" : nothing} aria-label=${live ? t("recordingShort") : nothing} title=${live ? t("recordingShort") : nothing}></span>${f.name}</td>
-      <td data-l=${t("connTh")}>${c ? html`<a href="#/connection/${f.connection}/live">${c.name}</a>` : html`<span class="hint">${t("noConnection")}</span>`}${fileChips(f, new Set())}</td>
+        class="rec ${live ? "live" : ""}" role=${live ? "img" : nothing} aria-label=${live ? t("recordingShort") : nothing} title=${live ? t("recordingShort") : nothing}></span>${f.name}${this.connectionId ? fileChips(f, new Set()) : ""}</td>
+      ${this.connectionId ? "" : html`<td data-l=${t("connTh")}>${c ? html`<a href="#/connection/${f.connection}/live">${c.name}</a>` : html`<span class="hint">${t("noConnection")}</span>`}${fileChips(f, new Set())}</td>`}
       <td data-l=${t("changedTh")}>${fmtTime(f.modified)}</td><td data-l=${t("sizeTh")} style="text-align:right">${fmtBytes(f.size)}</td>
       <td><div class="end">${live ? html`<button type="button" class="btn btn-s stop" ?disabled=${locked} title=${locked ? t("recLocked") : nothing} aria-label="${f.name} ${t("recStop")}" @click=${() => this._stop(f)}><i></i>${t("recStop")}</button>` : ""}
         ${fileActions(this, f, { keep: live ? t("recStopFirst") : "" })}</div></td></tr>`;
@@ -118,7 +131,8 @@ export class TracePage extends Page {
 
   render() {
     const s = this.state;
-    const all = s.trace_files;
+    const id = this.connectionId;
+    const all = id ? s.trace_files.filter((f) => f.connection === id) : s.trace_files;
     const writing = writingFiles(s);
     const known = s.connections.filter((c) => all.some((f) => f.connection === c.id));
     const orphans = all.some((f) => !this.connection(f.connection));
@@ -129,38 +143,41 @@ export class TracePage extends Page {
     const count = { all: found.length, run: found.filter((f) => writing.has(f.name)).length };
     count.done = count.all - count.run;
     const files = this.shows === "all" ? found : found.filter((f) => writing.has(f.name) === (this.shows === "run"));
-    const picked = all.filter((f) => this.picked.has(f.name));
+    // what a filter hides stays ticked, but nothing happens to it
+    const picked = files.filter((f) => this.picked.has(f.name));
+    const hidden = all.filter((f) => this.picked.has(f.name)).length - picked.length;
     const names = files.map((f) => f.name);
     const every = names.length && names.every((n) => this.picked.has(n));
     const setSort = (sort) => { this.sort = sort; };
     const columns = this._columns;
     columns[0].lead = html`<input type="checkbox" aria-label=${t("recPickAll")} .checked=${!!every} @change=${(e) => this._pick(names, e.target.checked)}>`;
     return html`
-      <div class="head"><div><h1>${t("traceTitle")}</h1><p class="sub">${t("traceSub")}</p></div></div>
-      <section class="card box listbox" aria-label=${t("traceTitle")}>
+      ${id ? "" : html`<div class="head"><div><h1>${t("traceTitle")}</h1><p class="sub">${t("traceSub")}</p></div></div>`}
+      <section class="card box listbox" aria-label=${t(id ? "recFilesOwn" : "traceTitle")}>
+        ${id ? html`<div class="row own"><h2>${t("recFilesOwn")}</h2><a href="#/trace">${t("recFilesAll")}</a></div>` : ""}
         <div class="filters">
           <label class="fld grow"><span class="lbl">${t("search")}</span>
             <input class="inp" type="search" placeholder=${t("recSearchPh")} .value=${this.query} @input=${(e) => { this.query = e.target.value; }}></label>
-          <label class="fld conn"><span class="lbl">${t("connTh")}</span>
+          ${id ? "" : html`<label class="fld conn"><span class="lbl">${t("connTh")}</span>
             <select class="inp" @change=${(e) => { this.only = e.target.value; }}>
               <option value="" .selected=${!only}>${t("recAllConns")}</option>
               ${known.map((c) => html`<option value=${c.id} .selected=${only === c.id}>${c.name}</option>`)}
-              ${orphans ? html`<option value="-" .selected=${only === "-"}>${t("noConnection")}</option>` : ""}</select></label>
+              ${orphans ? html`<option value="-" .selected=${only === "-"}>${t("noConnection")}</option>` : ""}</select></label>`}
           <div class="fld stfld"><span class="lbl">${t("recState")}</span><div class="seg" role="group" aria-label=${t("recState")}>${STATES.map(([key, label]) => html`<button type="button"
             aria-pressed=${this.shows === key ? "true" : "false"} @click=${() => { this.shows = key; }}>${t(label)} ${count[key]}</button>`)}</div></div>
           ${sortPick(columns, this.sort, setSort)}
         </div>
-        ${picked.length ? html`<div class="picked" role="status"><b>${t("recPicked", { n: picked.length })}</b>
+        ${picked.length || hidden ? html`<div class="picked" role="status"><b>${t("recPicked", { n: picked.length })}${hidden ? html` <span class="hint">· ${t("recPickedHidden", { n: hidden })}</span>` : ""}</b>
           ${every ? "" : html`<button type="button" class="btn btn-g" @click=${() => this._pick(names, true)}>${t("recPickAll")}</button>`}
-          <button type="button" class="btn btn-s" ?disabled=${this.busy} @click=${() => this._zip(picked.map((f) => f.name))}>${icon("download", 16)}${t("recZip")}</button>
-          <button type="button" class="btn btn-d" @click=${() => this._delete(picked, "recDeletePicked")}>${t("delete")}</button>
+          <button type="button" class="btn btn-s" ?disabled=${this.busy || !picked.length} @click=${() => this._zip(picked.map((f) => f.name))}>${icon("download", 16)}${t("recZip")}</button>
+          <button type="button" class="btn btn-d" ?disabled=${!picked.length} @click=${() => this._delete(picked, "recDeletePicked")}>${t("delete")}</button>
           <button type="button" class="btn btn-g" @click=${() => { this.picked = new Set(); }}>${t("recPickNone")}</button></div>` : ""}
         ${files.length ? html`<div class="scroll"><table class="files sorted cards wide"><thead><tr>${sortHead(columns, this.sort, setSort)}<th><span class="sr">${t("delete")}</span></th></tr></thead>
           <tbody>${repeat(files, (f) => f.name, (f) => this._row(f, writing))}</tbody></table></div>`
-    : html`<p class="hint empty">${t(all.length ? "recNoMatch" : "noFiles")}</p>`}
+    : html`<p class="hint empty">${t(all.length ? "recNoMatch" : id ? "noFilesOwn" : "noFiles")}</p>`}
         <div class="foot"><span class="hint">${t("rotation", { mb: s.settings.trace_file_mb, k: s.settings.trace_keep })} · <a href="#/settings/log">${t("change")}</a></span>
           <span class="hint mono">${RECORD_PATH}</span>
-          ${all.length ? html`<button type="button" class="btn btn-d" @click=${() => this._delete(all, "recDeleteAllAsk")}>${t("recDeleteAll")}</button>` : ""}</div>
+          ${all.length ? html`<button type="button" class="btn btn-d" @click=${() => this._delete(all, id ? "recDeleteOwnAsk" : "recDeleteAllAsk", { all: true })}>${t("recDeleteAll")}</button>` : ""}</div>
       </section>`;
   }
 }

@@ -500,3 +500,21 @@ async def test_a_capture_with_a_lock_does_not_make_a_switch_over(
         writer.close()
     finally:
         await _end(pair)
+
+
+async def test_a_hardware_swap_is_not_taken_for_a_lost_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pair = await _pair(monkeypatch, tmp_path)
+    try:
+        await _until(lambda: pair.a.fallback_ready)
+        pair.a.switch("fallback")
+        await pair.b.release_link()  # as the controller does before it swaps the hardware
+        await pair.a.release_link()
+        await asyncio.sleep(0.1)  # several checks of the supervision
+        assert pair.a.active == "fallback" and "enocean_failback" not in pair.kinds()
+        pair.b.use_hardware(pair.b.c)
+        pair.a.use_hardware(pair.a.c)
+        assert (pair.a.active, pair.a.switch_reason) == ("main", "hardware_swapped")
+    finally:
+        await _end(pair)

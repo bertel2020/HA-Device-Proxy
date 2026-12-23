@@ -18,6 +18,9 @@
 - **Ereignisse:** Info, Warnung und Fehler stehen als beschriftetes Feld **Stufe** neben den anderen Filtern.
 - **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich ebenso sortieren und durchsuchen.
 - **Aufzeichnungen:**
+  - Die Dateien einer Verbindung (Reiter **Live und Mitschnitt**) stehen in derselben Liste, mit Stoppen und Auswahl.
+  - **Alle löschen** behält bei Fehlern gesicherte Ausschnitte und EnOcean-Aufzeichnungen, außer du hakst sie an.
+  - Eine Auswahl, die Filter oder Suche ausblenden, wird weder gelöscht noch heruntergeladen.
   - Eine Liste mit Suche, Verbindung und **Zustand** (Alle, Läuft, Fertig); laufende Mitschnitte tragen einen roten Punkt und lassen sich dort stoppen.
   - Mehrere Dateien auswählen und als ZIP herunterladen oder löschen; **Alle löschen** fragt vorher, laufende bleiben erhalten.
   - Die Liste lässt sich nach jeder Spalte sortieren und nach Dateiname oder Verbindung durchsuchen.
@@ -35,6 +38,7 @@
 ### Behoben
 
 - **Stabilität:** Die Zahlen auf den Karten stehen auf einer Höhe, die Prozentzahl bricht nicht mehr um.
+- **EnOcean-Ersatz:** Beim Tausch der Hardware steht nicht mehr gelegentlich „Ersatz verloren“ als Grund des Zurückschaltens.
 
 ## 1.20.0 - 2026-12-23
 
