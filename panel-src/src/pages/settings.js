@@ -197,7 +197,7 @@ export class SettingsPage extends Page {
     .lines { display: flex; flex-direction: column; }
     .line-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 0; border-top: 1px solid var(--line-2); }
     .line-row:first-child { border-top: 0; padding-top: 0; }
-    .line-row > div { flex: 1 1 260px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .line-row > div:first-child { flex: 1 1 200px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .line-row .ctl { width: auto; min-width: 200px; }
     .filebtn { cursor: pointer; }
     .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -206,8 +206,10 @@ export class SettingsPage extends Page {
     .files { display: flex; gap: 3px; margin-top: 10px; }
     .files i { flex: 1; height: 8px; border-radius: 3px; background: var(--accent); opacity: .35; }
     .files i:first-child { opacity: 1; }
-    /* the choices of the appearance: three fields of one width, the groups below each other alike */
-    .scard .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, calc(540px * var(--fs, 1))); }
+    /* appearance and language: every choice at the right end and of one width, its fields alike */
+    .scard .seg, .line-row .wide-ctl { width: min(100%, calc(480px * var(--fs, 1))); }
+    .scard .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-left: auto; }
+    .line-row .wide-ctl { margin-left: auto; }
     textarea.editor { min-height: 260px; font-size: max(10.5px, calc(12px * var(--fs, 1))); line-height: 1.6; background: var(--code-bg); color: var(--code-text); border-color: var(--code-bg); }
   `];
 
@@ -568,7 +570,7 @@ export class SettingsPage extends Page {
   /** One of the three choices of the look: it takes effect at once and stays in this browser. */
   _lookChoice(label, key, values) {
     const now = look()[key];
-    return html`<div class="fld"><span class="lbl">${t(label)}</span><div class="seg" role="group" aria-label=${t(label)}>${values.map((v) => html`<button type="button"
+    return html`<div class="line-row"><div><span class="lbl">${t(label)}</span></div><div class="seg" role="group" aria-label=${t(label)}>${values.map((v) => html`<button type="button"
       aria-pressed=${now === v ? "true" : "false"} @click=${() => { setLook({ [key]: v }); this.requestUpdate(); }}>${key === "scheme" ? html`<i class="swatch ${v}"></i>` : ""}${t(`${key}_${v}`)}</button>`)}</div></div>`;
   }
 
@@ -1055,12 +1057,13 @@ export class SettingsPage extends Page {
         ${shown === "look" ? html`
         ${this._title(t("sLook"), t("lookHint"))}
         ${this._card({ id: "t-look", anchor: "look", sign: "palette", title: t("lookCard") }, html`
-            ${this._lookChoice("lookScheme", "scheme", SCHEMES)}
+            <div class="lines">
+${this._lookChoice("lookScheme", "scheme", SCHEMES)}
             ${this._lookChoice("lookMode", "mode", MODES)}
             ${this._lookChoice("lookSize", "size", Object.keys(SIZES))}
-        `)}
+          </div>`)}
         ${this._card({ id: "t-lang", sign: "globe", title: t("language") }, html`
-          <div class="lines">${this._line(t("language"), html`<select class="inp ctl" aria-label=${t("language")} @change=${(e) => this.dispatchEvent(new CustomEvent("dp-lang", { detail: e.target.value, bubbles: true, composed: true }))}>
+          <div class="lines">${this._line(t("language"), html`<select class="inp ctl wide-ctl" aria-label=${t("language")} @change=${(e) => this.dispatchEvent(new CustomEvent("dp-lang", { detail: e.target.value, bubbles: true, composed: true }))}>
                 ${LANGUAGES.map(([code, name]) => html`<option value=${code} .selected=${lang === code}>${name}</option>`)}</select>`)}</div>`)}` : ""}
         ${shown === "src" ? html`
         ${this._title(t("sSource"), t("sSourceSub"), "t-src")}

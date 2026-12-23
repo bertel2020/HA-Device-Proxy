@@ -695,7 +695,7 @@ ${e("fbPromoteBaseDiffers",r)}`:"";if(await S(this,e("fbPromoteConfirm",{a:t.nam
         ${c.map(p=>this._historyRow(i,p))}</div>
         <div class="cl-links">${i.rows.length>c.length?a`<button class="btn btn-g" @click=${()=>{this.clientAll=!0}}>${e("clHistMore",{n:i.rows.length})}</button>`:""}
           <a href="#/events//${encodeURIComponent(d)}">${e("clHistEvents")}</a></div></div>`:""}
-    </div>`}_clientWhere(s){return s.auto?e(s.connected?`clientAuto_${s.auto}`:"clientNow"):s.connected?e("clientConnected",{c:s.connection}):s.last?e("clientLast",{c:s.connection,a:q(s.last)}):s.first?e("clientFirst",{t:C(s.first)}):e("clientNeverSeen")}async _forgetClient(s){if(await S(this,e("clientForgetAsk",{h:s}),e("clientForget")))try{await $("api/clients/forget",{method:"POST",body:{host:s}}),this.refresh()}catch(i){this.toast(`${e("error")}: ${i.message}`)}}async _blockClient(s){if(s=s.trim(),!(!s||!await S(this,e("blockAsk",{h:s}),e("newClientBlock"))))try{(await $("api/clients/block",{method:"POST",body:{host:s}}))?.serial_unaffected&&this.toast(e("blockSerialNote",{h:s})),this.blockAdd=!1,this.clientOpen=null,this.refresh()}catch(i){this.toast(`${e("error")}: ${i.message}`)}}async _unblockClient(s){try{await $("api/clients/unblock",{method:"POST",body:{host:s}}),this.refresh()}catch(i){this.toast(`${e("error")}: ${i.message}`)}}_lookChoice(s,i,n){let r=xt()[i];return a`<div class="fld"><span class="lbl">${e(s)}</span><div class="seg" role="group" aria-label=${e(s)}>${n.map(l=>a`<button type="button"
+    </div>`}_clientWhere(s){return s.auto?e(s.connected?`clientAuto_${s.auto}`:"clientNow"):s.connected?e("clientConnected",{c:s.connection}):s.last?e("clientLast",{c:s.connection,a:q(s.last)}):s.first?e("clientFirst",{t:C(s.first)}):e("clientNeverSeen")}async _forgetClient(s){if(await S(this,e("clientForgetAsk",{h:s}),e("clientForget")))try{await $("api/clients/forget",{method:"POST",body:{host:s}}),this.refresh()}catch(i){this.toast(`${e("error")}: ${i.message}`)}}async _blockClient(s){if(s=s.trim(),!(!s||!await S(this,e("blockAsk",{h:s}),e("newClientBlock"))))try{(await $("api/clients/block",{method:"POST",body:{host:s}}))?.serial_unaffected&&this.toast(e("blockSerialNote",{h:s})),this.blockAdd=!1,this.clientOpen=null,this.refresh()}catch(i){this.toast(`${e("error")}: ${i.message}`)}}async _unblockClient(s){try{await $("api/clients/unblock",{method:"POST",body:{host:s}}),this.refresh()}catch(i){this.toast(`${e("error")}: ${i.message}`)}}_lookChoice(s,i,n){let r=xt()[i];return a`<div class="line-row"><div><span class="lbl">${e(s)}</span></div><div class="seg" role="group" aria-label=${e(s)}>${n.map(l=>a`<button type="button"
       aria-pressed=${r===l?"true":"false"} @click=${()=>{Oi({[i]:l}),this.requestUpdate()}}>${i==="scheme"?a`<i class="swatch ${l}"></i>`:""}${e(`${i}_${l}`)}</button>`)}</div></div>`}_saveBar(){let s=this._changed();if(!s.length)return"";let i=Object.entries($n).filter(([,n])=>n.some(r=>s.includes(r))).map(([n])=>e(bn[n]));return a`<div class="savebar" role="region" aria-label=${e("unsaved")}>
       <span class="what" role="status"><span class="chip warn">${e("unsaved")}</span> <span class="hint">${i.join(", ")}</span></span>
       <button type="button" class="btn btn-g" ?disabled=${this.saving} @click=${()=>this._reset()}>${e("discard")}</button>
@@ -901,12 +901,13 @@ ${e("fbPromoteBaseDiffers",r)}`:"";if(await S(this,e("fbPromoteConfirm",{a:t.nam
         ${m==="look"?a`
         ${this._title(e("sLook"),e("lookHint"))}
         ${this._card({id:"t-look",anchor:"look",sign:"palette",title:e("lookCard")},a`
-            ${this._lookChoice("lookScheme","scheme",Es)}
+            <div class="lines">
+${this._lookChoice("lookScheme","scheme",Es)}
             ${this._lookChoice("lookMode","mode",As)}
             ${this._lookChoice("lookSize","size",Object.keys(ge))}
-        `)}
+          </div>`)}
         ${this._card({id:"t-lang",sign:"globe",title:e("language")},a`
-          <div class="lines">${this._line(e("language"),a`<select class="inp ctl" aria-label=${e("language")} @change=${v=>this.dispatchEvent(new CustomEvent("dp-lang",{detail:v.target.value,bubbles:!0,composed:!0}))}>
+          <div class="lines">${this._line(e("language"),a`<select class="inp ctl wide-ctl" aria-label=${e("language")} @change=${v=>this.dispatchEvent(new CustomEvent("dp-lang",{detail:v.target.value,bubbles:!0,composed:!0}))}>
                 ${ze.map(([v,g])=>a`<option value=${v} .selected=${x===v}>${g}</option>`)}</select>`)}</div>`)}`:""}
         ${m==="src"?a`
         ${this._title(e("sSource"),e("sSourceSub"),"t-src")}
@@ -1087,7 +1088,7 @@ ${e("fbPromoteBaseDiffers",r)}`:"";if(await S(this,e("fbPromoteConfirm",{a:t.nam
     .lines { display: flex; flex-direction: column; }
     .line-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 0; border-top: 1px solid var(--line-2); }
     .line-row:first-child { border-top: 0; padding-top: 0; }
-    .line-row > div { flex: 1 1 260px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .line-row > div:first-child { flex: 1 1 200px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .line-row .ctl { width: auto; min-width: 200px; }
     .filebtn { cursor: pointer; }
     .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1096,8 +1097,10 @@ ${e("fbPromoteBaseDiffers",r)}`:"";if(await S(this,e("fbPromoteConfirm",{a:t.nam
     .files { display: flex; gap: 3px; margin-top: 10px; }
     .files i { flex: 1; height: 8px; border-radius: 3px; background: var(--accent); opacity: .35; }
     .files i:first-child { opacity: 1; }
-    /* the choices of the appearance: three fields of one width, the groups below each other alike */
-    .scard .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, calc(540px * var(--fs, 1))); }
+    /* appearance and language: every choice at the right end and of one width, its fields alike */
+    .scard .seg, .line-row .wide-ctl { width: min(100%, calc(480px * var(--fs, 1))); }
+    .scard .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-left: auto; }
+    .line-row .wide-ctl { margin-left: auto; }
     textarea.editor { min-height: 260px; font-size: max(10.5px, calc(12px * var(--fs, 1))); line-height: 1.6; background: var(--code-bg); color: var(--code-text); border-color: var(--code-bg); }
   `]);var se=class extends z{constructor(){super(),this.query="",this.senders={},this.sel="",this._hits=[]}connectedCallback(){super.connectedCallback(),this._before=kt()}disconnectedCallback(){super.disconnectedCallback(),this._before?.focus?.()}firstUpdated(){this.renderRoot.querySelector("input").focus();for(let t of this.state.connections.filter(s=>s.kind==="enocean"))this._loadSenders(t.id)}async _loadSenders(t){try{let s=await $(`api/tools/${t}/enocean/senders`,{timeout:1e4});this.senders={...this.senders,[t]:s}}catch{}}willUpdate(){let t=this.state,s=[...["Connections","Events","Trace"].map(n=>({title:e(`nav${n}`),href:`#/${n.toLowerCase()}`})),...ts.flatMap(([,n])=>n.map(([r,l])=>({title:`${e("settingsTitle")} \u203A ${e(l)}`,href:`#/settings/${r}`})))],i=un({connections:t.connections,senders:this.senders,names:{onewire:Zt(t.settings.onewire_names)},pages:s,t:e});this._groups=fn(this.query,i,6,this.sel),this._hits=this._groups.flatMap(n=>n.items),this._hits.some(n=>tt(n)===this.sel)||(this.sel=this._hits.length?tt(this._hits[0]):"")}updated(t){t.has("sel")&&this.renderRoot.querySelector('[aria-selected="true"]')?.scrollIntoView({block:"nearest"})}_close(){this.dispatchEvent(new CustomEvent("dp-palette-close",{bubbles:!0,composed:!0}))}_open(t){t.act==="import"&&this.dispatchEvent(new CustomEvent("dp-import-open",{bubbles:!0,composed:!0})),this._close(),t.href&&(location.hash=t.href)}_keys(t){if(t.isComposing)return;let s=this._hits.length,i=this._hits.findIndex(n=>tt(n)===this.sel);if(t.key==="ArrowDown"||t.key==="ArrowUp")t.preventDefault(),s&&(this.sel=tt(this._hits[(i+(t.key==="ArrowDown"?1:-1)+s)%s]));else if(t.key==="Enter")t.preventDefault(),i>=0&&this._open(this._hits[i]);else if(t.key==="Tab"){t.preventDefault(),t.stopPropagation();let n=this._groups,r=n.findIndex(l=>l.items.includes(this._hits[i]));r>=0&&(this.sel=tt(n[(r+(t.shiftKey?-1:1)+n.length)%n.length].items[0]))}}render(){let t=0,s="",i=r=>{let l=`opt-${t++}`,c=tt(r)===this.sel;return c&&(s=l),a`<div class="opt" role="option" id=${l} aria-selected=${c?"true":"false"}
         @mousemove=${()=>{this.sel=tt(r)}} @click=${()=>this._open(r)}>
