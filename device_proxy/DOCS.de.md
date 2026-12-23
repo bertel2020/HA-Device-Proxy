@@ -96,12 +96,13 @@ ist. Am Handy stehen die ersten drei in Kurzform da, der Rest hinter „weitere 
 **Die Liste** darunter zeigt die Verbindungen nach Art gruppiert (Seriell, Modbus, EnOcean,
 1-Wire, Netzwerk). Jede Zeile hat links einen Balken in der Farbe ihres Status (grün läuft, blau
 Ersatz oder reserviert, orange wartet oder mit Hinweis, rot Fehler, grau aus) und zeigt Zustand,
-die Adresse für Home Assistant (zum Kopieren), Clients, die Datenrate vom Gerät mit ihrer Kurve
+Clients, die Paketrate (was vom Gerät in der letzten Minute kam: Telegramme bei EnOcean,
+Antworten bei Modbus und 1-Wire, sonst Datenpakete), die Datenrate vom Gerät mit ihrer Kurve
 der letzten Minute, die letzten Daten und den Schalter. Neben dem Zustand stehen kleine Hinweise
 wie „zeichnet auf“, die Funkzeit bei EnOcean oder fehlende 1-Wire-Geräte. Alle Zeilen sind gleich
 hoch: was nicht passt, wird gekürzt oder weggelassen und steht auf der Seite der Verbindung, wie
 auch die Zähler (Telegramme, Anfragen, Lesezugriffe). Am Handy und in schmalen Fenstern hat jede
-Verbindung eine kurze Zeile mit Zustand, Port, Clients, Datenrate und Schalter. Die Knöpfe darüber
+Verbindung eine kurze Zeile mit Zustand, Port, Clients, Datenrate, Paketrate und Schalter. Die Knöpfe darüber
 filtern nach Art, nach **Problemen** oder nach **Hinweisen**. Für eine eigene Reihenfolge der
 Arten ziehst du eine Gruppe am Griff ⠿ ihrer Überschrift, oder du wählst den Griff mit Tab und
 verschiebst sie mit den Pfeiltasten; die App merkt sich die Reihenfolge für alle Browser und

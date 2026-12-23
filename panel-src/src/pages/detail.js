@@ -230,7 +230,7 @@ export class DetailPage extends Page {
 
   willUpdate(changed) {
     if (changed.has("connectionId")) {
-      this.chunks = []; this._after = 0; this._samples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
+      this.chunks = []; this._after = 0; this._samples = []; this._pktSamples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
       this.job = this.scan = this.meter = this.mbResult = this.wrResult = null; this.copied = false;
       this._stopJobs();
       this._visited.clear();
@@ -242,7 +242,10 @@ export class DetailPage extends Page {
     }
     if (changed.has("state")) {
       const c = this.connection(this.connectionId);
-      if (c) this._samples = [...this._samples, c.rate_from_device].slice(-SAMPLES);
+      if (c) {
+        this._samples = [...this._samples, c.rate_from_device].slice(-SAMPLES);
+        this._pktSamples = [...(this._pktSamples || []), c.packet_rate].slice(-SAMPLES);
+      }
       if (c && c.kind === "modbus" && c.modbus && typeof c.modbus.requests === "number") {
         const now = Date.now() / 1000, last = this._rq;
         if (last && now > last.t && c.modbus.requests >= last.n) this._rqSamples = [...(this._rqSamples || []), (c.modbus.requests - last.n) / (now - last.t)].slice(-SAMPLES);
@@ -960,10 +963,12 @@ export class DetailPage extends Page {
           </section>`;
     const rateCard = html`<section class="card" aria-labelledby="t-rate">
             <h2 id="t-rate">${t("dataFromDevice")}</h2>
-            <div class="big">${fmtRate(c.rate_from_device)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px 48px">
+              <div><div class="big">${fmtRate(c.rate_from_device)}</div><span class="hint">${t("dataRate")}</span></div>
+              <div><div class="big">${c.packet_rate.toLocaleString(lang)}<small>/min</small></div><span class="hint">${t(`pkt_${c.kind}`)}</span></div></div>
             ${this._sparkline()}
-            <div class="row hint" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))"><span>${t("sparkOld")}</span><span>${t("sparkPeak", { r: fmtRate(Math.max(...this._samples, 0)) })}</span><span>${t("sparkNow")}</span></div>
-            <div class="row hint"><span>${t("lastData")}: ${c.last_data ? fmtAgo(c.last_data) : t("never")}</span><span>${t("sinceStart", { b: fmtBytes(c.bytes_from_device) })}</span></div>
+            <div class="row hint" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))"><span>${t("sparkOld")}</span><span>${t("sparkPeak", { r: fmtRate(Math.max(...this._samples, 0)) })} · ${Math.max(...(this._pktSamples || []), 0).toLocaleString(lang)} ${t(`pkt_${c.kind}`)}/min</span><span>${t("sparkNow")}</span></div>
+            <div class="row hint"><span>${t("lastData")}: ${c.last_data ? fmtAgo(c.last_data) : t("never")}</span><span>${t("sinceStart", { b: `${fmtBytes(c.bytes_from_device)} · ${c.packets_from_device.toLocaleString(lang)} ${t(`pkt_${c.kind}`)}` })}</span></div>
           </section>`;
     const recentCard = html`<section class="card" id="recent" aria-labelledby="t-recent">
             <div class="row"><h2 id="t-recent">${t("recent")}</h2><a href="#/events/${c.id}" style="font-size: calc(13px * var(--fs, 1))">${t("allEventsOf", { n: c.name })}</a></div>

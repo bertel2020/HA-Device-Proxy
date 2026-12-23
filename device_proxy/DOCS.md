@@ -90,13 +90,13 @@ three show in short form, the rest behind "Show more".
 
 **The list** below shows the connections grouped by kind (serial, Modbus, EnOcean, 1-Wire,
 network). Each row has a bar on the left in the colour of its state (green running, blue fallback
-or reserved, orange waiting or with a note, red error, grey off) and shows the state, the address
-for Home Assistant (to copy), clients, the data rate from the device with its curve of the last
+or reserved, orange waiting or with a note, red error, grey off) and shows the state, clients, the packet rate (what came from the device in the last minute: telegrams with EnOcean,
+answers with Modbus and 1-Wire, data packets otherwise), the data rate from the device with its curve of the last
 minute, the last data and the switch. Beside the state stand small hints such as "recording", the
 air time for EnOcean or missing 1-Wire devices. All rows are equally high: what does not fit is
 cut short or left out and is on the connection's page, as are the counters (telegrams, requests,
 reads). On a phone and in narrow windows each connection is a short row with its state, port,
-clients, data rate and switch. The buttons above filter by kind, by **problems** or by **notes**.
+clients, data rate, packet rate and switch. The buttons above filter by kind, by **problems** or by **notes**.
 To put the kinds in an order of your own, drag a group by the grip ⠿ in its heading, or pick the
 grip with Tab and move it with the arrow keys; the app keeps the order for every browser and
 device. Within a kind, a gateway and its fallback come first, together, the fallback indented

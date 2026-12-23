@@ -4,7 +4,7 @@ import { api, url } from "../api.js";
 import { Page } from "../app.js";
 import { LANGUAGES, changesText, fieldError, lang, noteText, t, tn } from "../i18n.js";
 import { look, MODES, SCHEMES, setLook, SIZES } from "../theme.js";
-import { confirmDialog, copyText, effectsOf, effectsText, fmtAgo, fmtBytes, fmtDuration, fmtTime, icon, logo, radioKeys, radioTab, settingRow, switchRow, wholeNumber, withEffects } from "../ui.js";
+import { confirmDialog, copyText, effectsOf, effectsText, fmtAgo, fmtBytes, fmtDuration, fmtTime, icon, brand, radioKeys, radioTab, settingRow, switchRow, wholeNumber, withEffects } from "../ui.js";
 
 const REPEATS = 3; // from this many connections in a row a client counts as coming back all the time
 const ROWS_SHOWN = 8;
@@ -47,7 +47,7 @@ function lineDiff(before, after) {
 export const SETTING_DEFAULTS = {
   notify_new_clients: true, notify_stuck: true, notify_line_errors: false, notify_degraded: true, notify_ser2net: true, notify_grace: 30, no_client_minutes: 2,
   notify_dismiss: true, notify_resolved: false, mqtt_enabled: true, mqtt_tls: false, mqtt_interval: 10, enocean_discovery: true,
-  enocean_status_port: 9199, history_days: 30, trace_file_mb: 5, trace_keep: 3,
+  enocean_status_port: 9199, history_days: 30, trace_file_mb: 5, trace_keep: 10,
 };
 
 export class SettingsPage extends Page {
@@ -57,7 +57,13 @@ export class SettingsPage extends Page {
   };
 
   static styles = [...Page.styles, css`
-    .about-head { flex-direction: row; align-items: center; }
+    .about-head { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 32px; }
+    .about-head h2 { margin: 0; }
+    .brand { display: inline-flex; align-items: center; gap: 14px; }
+    .brand > span { display: flex; flex-direction: column; }
+    .brand .word { font-size: calc(30px * var(--fs, 1)); font-weight: 700; line-height: 1.1; letter-spacing: -.01em; color: var(--text); }
+    .brand .word b { color: var(--accent); }
+    .brand .claim { font-size: calc(11px * var(--fs, 1)); font-weight: 500; letter-spacing: .06em; color: var(--muted); }
     .about-head > div { min-width: 0; overflow-wrap: anywhere; }
     .about-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
     .links { display: flex; flex-direction: column; }
@@ -166,8 +172,8 @@ export class SettingsPage extends Page {
     .pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .sentence { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: calc(14px * var(--fs, 1)); }
     .sentence .num { width: 72px; text-align: center; padding: 0 8px; }
-    .grp .grid2, .expert-body .grid2 { align-items: start; }
-    .grp .fld { justify-content: flex-start; }
+    .scard .grid2 { align-items: start; }
+    .scard .fld { justify-content: flex-start; }
     .fld .hint { color: var(--muted); }
     .inp:disabled { opacity: .5; cursor: not-allowed; }
     .day { font-size: max(10.5px, calc(12px * var(--fs, 1))); font-weight: 500; color: var(--muted); margin: 14px 0 4px; }
@@ -180,6 +186,26 @@ export class SettingsPage extends Page {
     .hrow .tm { flex: none; width: 44px; font-size: calc(13px * var(--fs, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
     .hrow .tx { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
     .hbody { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 12px 69px; align-items: flex-start; }
+    .ptitle h2 { margin: 0; font-size: calc(20px * var(--fs, 1)); }
+    .ptitle p { margin: 4px 0 0; }
+    .scard { gap: 14px; }
+    .chead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .chead > i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); flex: none; }
+    .chead > div { flex: 1 1 160px; min-width: 0; }
+    .chead h3 { margin: 0; font-size: calc(16px * var(--fs, 1)); }
+    .chead p { margin: 0; font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
+    .lines { display: flex; flex-direction: column; }
+    .line-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+    .line-row:first-child { border-top: 0; padding-top: 0; }
+    .line-row > div { flex: 1 1 260px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .line-row .ctl { width: auto; min-width: 200px; }
+    .filebtn { cursor: pointer; }
+    .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .mqtt-more { display: flex; flex-direction: column; gap: 20px; }
+    .store { background: var(--surface-2); border-radius: 12px; padding: 14px 16px; }
+    .files { display: flex; gap: 3px; margin-top: 10px; }
+    .files i { flex: 1; height: 8px; border-radius: 3px; background: var(--accent); opacity: .35; }
+    .files i:first-child { opacity: 1; }
     textarea.editor { min-height: 260px; font-size: max(10.5px, calc(12px * var(--fs, 1))); line-height: 1.6; background: var(--code-bg); color: var(--code-text); border-color: var(--code-bg); }
   `];
 
@@ -765,9 +791,8 @@ export class SettingsPage extends Page {
     const give = (symbol, label, href) => html`<a class="btn btn-s" href=${href} target="_blank" rel="noopener">${icon(symbol)}${label}</a>`;
     return html`
       <section id="about" class="card about-head" aria-labelledby="t-app">
-        ${logo(56)}
+        <h2 id="t-app" aria-label=${t("appTitle")}>${brand()}</h2>
         <div>
-          <h2 id="t-app">${t("appTitle")}</h2>
           <p class="hint">Version ${s.version} · ser2net ${s.ser2net_version || "?"} (GPL-2.0) · ${t("license")}</p>
           <a href=${repo} target="_blank" rel="noopener">${t("sourceCode")}</a>
         </div>
@@ -819,16 +844,35 @@ export class SettingsPage extends Page {
     };
   }
 
+  /** A page's title with what it is about. */
+  _title(title, sub = "", id = "") {
+    return html`<div class="ptitle"><h2 id=${id}>${title}</h2>${sub ? html`<p class="hint">${sub}</p>` : ""}</div>`;
+  }
+
+  /** One card of a settings page: sign, heading, a line about it, a badge, then what is set. */
+  _card({ id, sign, title, sub = "", badge = "", anchor = "" }, body) {
+    return html`<section id=${anchor} class="card scard" aria-labelledby=${id}>
+      <div class="chead"><i>${icon(sign, 21)}</i><div><h3 id=${id}>${title}</h3>${sub ? html`<p>${sub}</p>` : ""}</div>${badge}</div>
+      ${body}</section>`;
+  }
+
+  /** A row with a button or a field at its end. */
+  _line(label, control, hint = "") {
+    return html`<div class="line-row"><div><span class="lbl">${label}</span>${hint ? html`<span class="hint">${hint}</span>` : ""}</div>${control}</div>`;
+  }
+
   /** Who may connect; saved with the bar, after asking. */
   _netPage(s, d, lan, lanSub, deviating) {
     return html`
-        <section id="net" class="card" aria-labelledby="t-net">
-          <div><h2 id="t-net">${t("sNet")}</h2><p class="hint" style="margin-top:4px">${t("sNetSub")}</p></div>
-          <div class="choices quad" role="radiogroup" aria-labelledby="t-net" @keydown=${radioKeys}>${["local", "apps", "lan", "all"].map((v) => html`<button type="button" class="choice" role="radio"
+        ${this._title(t("sNet"), t("sNetSub"), "t-net")}
+        ${this._card({ id: "t-reach", anchor: "net", sign: "lock", title: t("netCard"), sub: t("netChangeHint") }, html`
+          <div class="choices quad" role="radiogroup" aria-labelledby="t-reach" @keydown=${radioKeys}>${["local", "apps", "lan", "all"].map((v) => html`<button type="button" class="choice" role="radio"
             aria-checked=${d.listen === v ? "true" : "false"} tabindex=${radioTab(d.listen === v)} @click=${() => this._chooseListen(v)}>
             <b style="font-weight:500">${t(`net_${v}`)}${v === "lan" ? html` <span class="chip" style="min-height:20px;padding:0 8px;font-size: max(10.5px, calc(12px * var(--fs, 1)))">${t("netDefault")}</span>` : ""}</b><span class="hint">${v === "lan" ? lanSub : t(`netsub_${v}`)}</span></button>`)}</div>
-          ${d.listen === "lan" ? html`<div class="grp" style="gap:12px">
-            <div><h3>${t("lanTitle")}</h3><div class="hint" style="margin-top:2px">${t("lanSub")}</div></div>
+          ${d.listen === "all" ? html`<div class="note bad" role="alert">${t("netWarn")}</div>` : ""}
+          ${deviating ? html`<div class="hint" style="font-size: calc(13px * var(--fs, 1))">${deviating === 1 ? t("netDeviateOne") : t("netDeviateMany", { n: deviating })} <a href="#/connections">${t("netDeviateLink")}</a></div>` : ""}
+        `)}
+        ${d.listen === "lan" ? this._card({ id: "t-lan", sign: "globe", title: t("lanTitle"), sub: t("lanSub") }, html`
             <div class="pills">
               <label class="chip ${lan.own ? "info" : ""}" style="cursor:pointer;min-height:34px;gap:8px"><input type="checkbox" .checked=${lan.own} @change=${(e) => { this.lanDraft = { ...lan, own: e.target.checked }; }}>
                 <span style="font-weight:500">${t("lanOwn")}</span><span class="mono">${s.lan_net || ""}</span></label>
@@ -844,11 +888,7 @@ export class SettingsPage extends Page {
             </div>
             ${this.lanErr ? html`<div class="note bad" role="alert">${this.lanErr}</div>` : ""}
             <div><button type="button" class="btn btn-g" style="padding-left:0" @click=${() => { this.lanDraft = { own: false, nets: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] }; }}>${t("lanPrivate")}</button></div>
-          </div>` : ""}
-          ${d.listen === "all" ? html`<div class="note bad" role="alert">${t("netWarn")}</div>` : ""}
-          ${deviating ? html`<div class="hint" style="font-size: calc(13px * var(--fs, 1))">${deviating === 1 ? t("netDeviateOne") : t("netDeviateMany", { n: deviating })} <a href="#/connections">${t("netDeviateLink")}</a></div>` : ""}
-          <div class="hint">${t("netChangeHint")}</div>
-        </section>`;
+        `) : ""}`;
   }
 
   render() {
@@ -882,57 +922,46 @@ export class SettingsPage extends Page {
         <a class="back" href="#/settings">\u2039 ${t("settingsTitle")}</a>
         ${shown === "net" ? this._netPage(s, d, lan, lanSub, deviating) : ""}
         ${shown === "clients" ? html`
-        <section id="clients" class="card" aria-labelledby="t-clients">
-          <div><h2 id="t-clients">${t("sClients")}</h2><p class="hint" style="margin-top:4px">${t("sClientsSub")}</p></div>
-          ${this._clientList(s)}
-          <div class="rows">${switchRow({ label: t("notifyNewClients"), checked: d.notify_new_clients, base: SETTING_DEFAULTS.notify_new_clients, onChange: (v) => { this.draft = { ...this.draft, notify_new_clients: v }; } })}</div>
-        </section>` : ""}
+        ${this._title(t("sClients"), t("sClientsSub"))}
+        ${this._card({ id: "t-clients", anchor: "clients", sign: "users", title: t("clientsCard") }, this._clientList(s))}
+        ${this._card({ id: "t-newclients", sign: "bell", title: t("newClientsCard") }, html`
+          <div class="rows">${switchRow({ label: t("notifyNewClients"), checked: d.notify_new_clients, base: SETTING_DEFAULTS.notify_new_clients, onChange: (v) => { this.draft = { ...this.draft, notify_new_clients: v }; } })}</div>`)}` : ""}
 
         ${shown === "backup" ? html`
-        <section id="backup" class="card" aria-labelledby="t-backup">
-          <div><h2 id="t-backup">${t("sBackup")}</h2><p class="hint" style="margin-top:4px">${t("sBackupSub")}</p></div>
-          <div class="acts">
-            <a class="act" href=${url("api/backup")} download><b>${icon("download")}${t("backupMake")}</b><span>${t("backupMakeSub")}</span></a>
-            <label class="act" style="cursor:pointer"><b>${icon("upload")}${t("backupRestore")}</b><span>${t("backupRestoreSub")}</span>
-              <input type="file" class="sr" accept=".json,application/json" @change=${this._restoreFile}></label>
+        ${this._title(t("sBackup"), t("sBackupSub"))}
+        ${this._card({ id: "t-backup", anchor: "backup", sign: "download", title: t("backupCard") }, html`
+          <div class="lines">
+            ${this._line(t("backupMake"), html`<a class="btn btn-p" href=${url("api/backup")} download>${icon("download")}${t("download")}</a>`, t("backupMakeSub"))}
+            ${this._line(t("backupRestore"), html`<label class="btn btn-s filebtn">${icon("upload")}${t("chooseFile")}
+              <input type="file" class="sr" accept=".json,application/json" @change=${this._restoreFile}></label>`, t("backupRestoreSub"))}
+          </div>`)}
+        ${this._card({ id: "t-others", sign: "upload", title: t("backupOthers") }, html`
+          <div class="lines">
+            ${this._line(t("srcImport"), html`<button class="btn btn-s" @click=${() => this.dispatchEvent(new CustomEvent("dp-import-open", { bubbles: true, composed: true }))}>${icon("upload")}${t("chooseFile")}</button>`, t("srcImportSub"))}
+            ${this._line(t("srcExportYaml"), html`<a class="btn btn-s" href=${url(`api/export?disabled=${this.exportDisabled ? 1 : 0}`)} download>${icon("download")}${t("download")}</a>`, t("srcExportSub"))}
           </div>
-          <div style="border-top:1px solid var(--line-2);padding-top:14px;display:flex;flex-direction:column;gap:10px">
-            <b style="font-weight:500">${t("backupOthers")}</b>
-            <div class="acts">
-              <button class="act" @click=${() => this.dispatchEvent(new CustomEvent("dp-import-open", { bubbles: true, composed: true }))}><b>${icon("upload")}${t("srcImport")}</b><span>${t("srcImportSub")}</span></button>
-              <a class="act" href=${url(`api/export?disabled=${this.exportDisabled ? 1 : 0}`)} download><b>${icon("download")}${t("srcExportYaml")}</b><span>${t("srcExportSub")}</span></a>
-            </div>
-            <label class="chk" style="min-height:24px"><input type="checkbox" .checked=${this.exportDisabled} @change=${(e) => { this.exportDisabled = e.target.checked; }}><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("exportDisabled")}</span></label>
-          </div>
-        </section>` : ""}
+          <label class="chk" style="min-height:24px"><input type="checkbox" .checked=${this.exportDisabled} @change=${(e) => { this.exportDisabled = e.target.checked; }}><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("exportDisabled")}</span></label>`)}` : ""}
 
         ${shown === "hist" ? html`
-        <section id="hist" class="card" aria-labelledby="t-hist">
-          <div class="row"><h2 id="t-hist">${t("sHistory")}</h2><span class="hint">${t("sHistorySub")}</span></div>
-          ${this._historyRows()}
-        </section>` : ""}
+        ${this._title(t("sHistory"))}
+        ${this._card({ id: "t-hist", anchor: "hist", sign: "clock", title: t("histCard"), sub: t("sHistorySub") }, this._historyRows())}` : ""}
 
         ${shown === "notify" ? html`
-        <section id="notify" class="card" aria-labelledby="t-notify">
-          <div><h2 id="t-notify">${t("sNotify")}</h2><p class="hint" style="margin-top:4px">${t("sNotifySub")}</p></div>
-          <div class="grp">
-            <h3>${t("nWhat")}</h3>
+        ${this._title(t("sNotify"), t("sNotifySub"))}
+        ${this._card({ id: "t-nwhat", anchor: "notify", sign: "bell", title: t("nWhat") }, html`
             <div class="rows">${[["notify_stuck", "notifyStuck"], ["notify_line_errors", "notifyLine"], ["notify_degraded", "notifyDegraded"], ["notify_ser2net", "notifySer2net"]].map(([k, l]) => this._switch(k, t(l)))}</div>
             <div class="pills">${[["notify_missing", "nMissing"], ["notify_no_client", "nNoClient"], ["silence_minutes", "nNoData"]].map(([k, l]) => {
               const n = conns.filter((c) => c[k]).length;
               return html`<span class="chip ${n ? "ok" : ""}">${t(l)} · ${t("nOf", { n, m: conns.length })}</span>`;
             })}<a href="#/connections" style="font-size: calc(13px * var(--fs, 1))">${t("nPerConnection")}</a></div>
-          </div>
-          <div class="grp">
-            <h3>${t("nWhen")}</h3>
+        `)}
+        ${this._card({ id: "t-nwhen", sign: "clock", title: t("nWhen") }, html`
             <div class="rows">
               ${this._number("notify_grace", t("rowNotifyGrace"), { unit: "s", hint: t("notifyGraceHint") })}
               ${this._number("no_client_minutes", t("rowNoClient"), { unit: "min", hint: noClient ? t("noClientHint") : t("noClientOff"), disabled: !noClient })}
             </div>
-          </div>
-          <div class="grp">
-            <h3>${t("nWhere")}</h3>
-            <div class="note" style="display:flex;gap:8px;align-items:center">${icon("info")}${t("nBell")}</div>
+        `)}
+        ${this._card({ id: "t-nwhere", sign: "send", title: t("nWhere"), sub: t("nBell") }, html`
             <div class="rows">${this._switch("notify_dismiss", t("notifyDismiss"))}</div>
             <div class="grid2">
               <label class="fld"><span class="lbl">${t("notifyService")}</span><select class="inp" @change=${(e) => { this.draft = { ...d, notify_service: e.target.value }; }}>
@@ -942,19 +971,17 @@ export class SettingsPage extends Page {
                 ${LANGUAGES.map(([code, name]) => html`<option value=${code} .selected=${d.notify_language === code}>${name}</option>`)}</select><span class="hint">${t("notifyLanguageHint")}</span></label>
             </div>
             <div class="rows">${this._switch("notify_resolved", t("notifyResolved"), d.notify_service ? "" : t("notifyResolvedNeeds"), !d.notify_service)}</div>
-          </div>
-        </section>` : ""}
+        `)}` : ""}
 
         ${shown === "mqtt" ? html`
-        <section id="mqtt" class="card" aria-labelledby="t-mqtt">
-          <div class="row"><div><h2 id="t-mqtt">${t("sMqtt")}</h2><p class="hint" style="margin-top:4px">${t("sMqttSub")}</p></div>
-            ${mqttChip}</div>
+        ${this._title(t("sMqtt"), t("sMqttSub"))}
+        ${this._card({ id: "t-mqtt", anchor: "mqtt", sign: "send", title: t("mqttCard"), badge: mqttChip }, html`
+          <div class="rows">${this._switch("mqtt_enabled", t("mqttOn"))}</div>
           <details class="expert"><summary>${t("mqttWhat")}</summary>
             <ul class="hint" style="margin:8px 0 0;padding-left:18px">${["mqttWhatSerial", "mqttWhatModbus", "mqttWhatEnocean", "mqttWhatEvents"].map((k) => html`<li style="border:0;padding:0;display:list-item">${t(k)}</li>`)}</ul></details>
-          <div class="rows">${this._switch("mqtt_enabled", t("mqttOn"))}</div>
-          <div style="display:flex;flex-direction:column;gap:16px;${d.mqtt_enabled ? "" : "opacity:.5"}" ?inert=${!d.mqtt_enabled}>
-            <div class="grp">
-              <h3>${t("mqttBrokerTitle")}</h3>
+        `)}
+        <div class="mqtt-more" style=${d.mqtt_enabled ? "" : "opacity:.5"} ?inert=${!d.mqtt_enabled}>
+        ${this._card({ id: "t-broker", sign: "globe", title: t("mqttBrokerTitle") }, html`
               <div class="choices" role="radiogroup" aria-label=${t("mqttBrokerTitle")} @keydown=${radioKeys}>${[[false, "mqttAuto", "mqttAutoSub"], [true, "mqttOwn", "mqttOwnSub"]].map(([own, k, sub]) => html`
                 <button type="button" class="choice" role="radio" aria-checked=${ownBroker === own ? "true" : "false"} tabindex=${radioTab(ownBroker === own)} @click=${() => this._brokerMode(own)}>
                   <b style="font-weight:500">${t(k)}</b><span class="hint">${t(sub)}</span></button>`)}</div>
@@ -972,7 +999,6 @@ export class SettingsPage extends Page {
                   : this.mqttTest.ok ? html`<span class="chip ok">${t("mqttTestOk", { target: this.mqttTest.target })}</span>`
                   : html`<span class="chip bad" style="white-space:normal">${t("mqttTestFail", { e: this.mqttTest.error })}</span>` : ""}</div>
               ${s.mqtt.error && d.mqtt_enabled ? html`<div class="hint">${s.mqtt.error}</div>` : ""}
-            </div>
             <details class="expert" ?open=${advanced}>
               <summary>${t("mqttAdvanced")}${advanced ? html` <span class="hint">· ${t("mqttAdvancedSet")}</span>` : ""}</summary>
               <div class="expert-body">
@@ -984,19 +1010,16 @@ export class SettingsPage extends Page {
                 <p class="hint">${t("mqttNames")}</p>
               </div>
             </details>
-            <div style="display:flex;flex-direction:column;gap:10px">
-              <h3>${t("mqttIdsTitle")}</h3>
-              <p class="hint" style="margin:0">${t("mqttIdsHint")}</p>
+        `)}
+        ${this._card({ id: "t-ids", sign: "file", title: t("mqttIdsTitle"), sub: t("mqttIdsHint") }, html`
               <div><button class="btn btn-s" ?disabled=${this.mqttIds?.busy} @click=${this._checkIds}>${t("mqttIdsCheck")}</button></div>
               ${this._idsResult()}
-            </div>
-          </div>
-        </section>` : ""}
+        `)}
+        </div>` : ""}
 
         ${shown === "enocean" ? html`
-        <section id="enocean" class="card" aria-labelledby="t-enocean">
-          <div class="row"><div><h2 id="t-enocean">${t("sEnocean")}</h2><p class="hint" style="margin-top:4px">${t("sEnoceanSub")}</p></div>
-            ${gateways ? html`<span class="chip ok">${tn("eoStatusOn", gateways, { n: gateways })}</span>` : html`<span class="chip">${t("eoStatusOff")}</span>`}</div>
+        ${this._title(t("sEnocean"), t("sEnoceanSub"))}
+        ${this._card({ id: "t-enocean", anchor: "enocean", sign: "enocean", title: t("eoCard"), badge: gateways ? html`<span class="chip ok">${tn("eoStatusOn", gateways, { n: gateways })}</span>` : html`<span class="chip">${t("eoStatusOff")}</span>` }, html`
           ${gateways ? "" : html`<div class="note" style="display:flex;gap:8px;align-items:center">${icon("info")}<span>${t("eoNoGateway")} <a href="#/edit/new">${t("addConnection")}</a></span></div>`}
           ${eoStatus?.port && !eoStatus.listening ? html`<div class="note bad" role="alert">${t("eoStatusClosed", { port: eoStatus.port, e: eoStatus.error || "?" })}</div>` : ""}
           <div class="rows">${this._switch("enocean_discovery", t("eoDiscovery"), t("eoDiscoveryHint"))}</div>
@@ -1006,58 +1029,48 @@ export class SettingsPage extends Page {
               <div class="rows">${this._number("enocean_status_port", t("eoStatusPort"), { hint: t("eoStatusPortHint") })}</div>
             </div>
           </details>
-        </section>` : ""}
+        `)}` : ""}
 
         ${shown === "log" ? html`
-        <section id="log" class="card" aria-labelledby="t-log">
-          <div><h2 id="t-log">${t("sLogging")}</h2><p class="hint" style="margin-top:4px">${t("logSub")}</p></div>
-          <div class="grp" style="border-top:none;padding-top:0">
-            <h3>${t("logAddon")}</h3>
-            <label class="fld" style="max-width:280px"><span class="lbl">${t("logLevel")}</span><select class="inp" @change=${(e) => { this.draft = { ...d, log_level: e.target.value }; }}>
-              ${[["info", "logNormal"], ["debug", "logDebug"]].map(([v, k]) => html`<option value=${v} .selected=${d.log_level === v}>${t(k)}</option>`)}</select></label>
-            <p class="hint">${t("logHint")}</p>
+        ${this._title(t("sLogging"), t("logSub"))}
+        ${this._card({ id: "t-log", anchor: "log", sign: "file", title: t("logAddon") }, html`
+          <div class="lines">${this._line(t("logLevel"), html`<select class="inp ctl" aria-label=${t("logLevel")} @change=${(e) => { this.draft = { ...d, log_level: e.target.value }; }}>
+            ${[["info", "logNormal"], ["debug", "logDebug"]].map(([v, k]) => html`<option value=${v} .selected=${d.log_level === v}>${t(k)}</option>`)}</select>`, t("logHint"))}</div>`)}
+        ${this._card({ id: "t-ev", sign: "list", title: t("evTitle") }, html`
+          <div class="rows">
+            ${this._number("history_days", t("rowHistoryDays"), { unit: t("unitDays"), hint: t("historyDaysHint") })}
+            ${this._number("debounce_count", t("rowDebCount"), { hint: t("rowDebCountHint") })}
+            ${this._number("debounce_minutes", t("rowDebMinutes"), { unit: "min", hint: t("debHint") })}
+          </div>`)}
+        ${this._card({ id: "t-tr", sign: "pulse", title: t("trTitle"), sub: t("trHint") }, html`
+          <div class="rows">
+            ${this._number("trace_file_mb", t("rowTraceMb"), { unit: "MB" })}
+            ${this._number("trace_keep", t("traceKeep"))}
           </div>
-          <div class="grp">
-            <h3>${t("evTitle")}</h3>
-            <div class="rows">${this._number("history_days", t("rowHistoryDays"), { unit: t("unitDays"), hint: t("historyDaysHint") })}</div>
-            <div class="sentence">${t("debA")}<input class="inp num" inputmode="numeric" aria-label=${t("debA")} .value=${String(d.debounce_count)} @input=${(e) => { this.draft = { ...d, debounce_count: wholeNumber(e, d.debounce_count) }; }}>${t("debB")}<input class="inp num" inputmode="numeric" aria-label=${t("debB")} .value=${String(d.debounce_minutes)} @input=${(e) => { this.draft = { ...d, debounce_minutes: wholeNumber(e, d.debounce_minutes) }; }}>${t("debC")}</div>
-            <p class="hint">${t("debHint")}</p>
-          </div>
-          <div class="grp">
-            <h3>${t("trTitle")}</h3>
-            <p class="hint">${t("trHint")}</p>
-            <div class="rows">
-              ${this._number("trace_file_mb", t("rowTraceMb"), { unit: "MB" })}
-              ${this._number("trace_keep", t("traceKeep"))}
-            </div>
-            <div class="note" style="display:flex;gap:8px;align-items:center">${icon("info")}${t("traceCalc", { mb: d.trace_file_mb * (1 + d.trace_keep), size: d.trace_file_mb, files: 1 + d.trace_keep })}</div>
-          </div>
-        </section>` : ""}
+          <div class="store" role="status"><span>${t("traceCalc", { mb: d.trace_file_mb * (1 + d.trace_keep), size: d.trace_file_mb, files: 1 + d.trace_keep })}</span>
+            <div class="files" aria-hidden="true">${Array.from({ length: Math.min(1 + (d.trace_keep || 0), 21) }, () => html`<i></i>`)}</div></div>`)}` : ""}
 
         ${shown === "look" ? html`
-        <section id="look" class="card" aria-labelledby="t-look">
-          <h2 id="t-look">${t("sLook")}</h2>
-          <div style="display:grid;grid-template-columns:minmax(80px,140px) minmax(0,1fr);gap:16px">
-              <span class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("language")}</span>
-              <span><select class="inp" style="max-width:200px" aria-label=${t("language")} @change=${(e) => this.dispatchEvent(new CustomEvent("dp-lang", { detail: e.target.value, bubbles: true, composed: true }))}>
-                ${LANGUAGES.map(([code, name]) => html`<option value=${code} .selected=${lang === code}>${name}</option>`)}</select></span>
-          </div>
-          <div class="grp">
+        ${this._title(t("sLook"), t("lookHint"))}
+        ${this._card({ id: "t-look", anchor: "look", sign: "palette", title: t("lookCard") }, html`
             ${this._lookChoice("lookScheme", "scheme", SCHEMES)}
             ${this._lookChoice("lookMode", "mode", MODES)}
             ${this._lookChoice("lookSize", "size", Object.keys(SIZES))}
-            <p class="hint">${t("lookHint")}</p>
-          </div>
-        </section>` : ""}
+        `)}
+        ${this._card({ id: "t-lang", sign: "globe", title: t("language") }, html`
+          <div class="lines">${this._line(t("language"), html`<select class="inp ctl" aria-label=${t("language")} @change=${(e) => this.dispatchEvent(new CustomEvent("dp-lang", { detail: e.target.value, bubbles: true, composed: true }))}>
+                ${LANGUAGES.map(([code, name]) => html`<option value=${code} .selected=${lang === code}>${name}</option>`)}</select>`)}</div>`)}` : ""}
         ${shown === "src" ? html`
-        <section id="src" class="card" aria-labelledby="t-src">
-          <div><h2 id="t-src">${t("sSource")}</h2><p class="hint" style="margin-top:4px">${t("sSourceSub")}</p></div>
-          <div class="choices" role="radiogroup" aria-labelledby="t-src" @keydown=${radioKeys}>
+        ${this._title(t("sSource"), t("sSourceSub"), "t-src")}
+        ${this._card({ id: "t-source", anchor: "src", sign: "file", title: t("srcCard") }, html`
+          <div class="choices" role="radiogroup" aria-labelledby="t-source" @keydown=${radioKeys}>
             <button type="button" class="choice" role="radio" aria-checked=${!own ? "true" : "false"} tabindex=${radioTab(!own)} @click=${() => this._saveSettings({ source: "forms" })}>
               <b style="font-weight:500">${t("srcForms")}</b><span class="hint">${t("srcFormsSub")}</span></button>
             <button type="button" class="choice" role="radio" aria-checked=${own ? "true" : "false"} tabindex=${radioTab(own)} @click=${() => this._chooseOwn()}>
               <b style="font-weight:500">${t("srcOwn")}</b><span class="hint">${own ? t("srcOwnOn") : this.custom?.exists ? t("srcOwnSaved") : t("srcOwnNone")}</span></button>
           </div>
+        `)}
+        ${this._card({ id: "t-files", sign: "chip", title: t("filesCard") }, html`
           <div><a href="#/settings/src" @click=${(e) => { e.preventDefault(); this._toggleRuntime(); }}>${this.runtime ? t("runtimeHide") : t("srcRuntime")}</a></div>
           ${this.runtime ? html`
             <div class="row"><div style="flex:1;min-width:220px"><b style="font-weight:500">${t("runtimeTitle")}</b><p class="hint" style="margin-top:4px">${t("runtimeHint")}</p></div>
@@ -1082,7 +1095,7 @@ export class SettingsPage extends Page {
             </div>` : html`<div class="row" style="border-top:1px solid var(--line-2);padding-top:12px">
               <span class="hint">${this.custom?.exists ? t("ownEditHint") : t("ownCreateHint")}</span>
               <button class="btn btn-s" @click=${() => { this.customOpen = true; if (!this.custom?.exists) this._check(); }}>${this.custom?.exists ? t("ownEdit") : t("ownCreate")}</button></div>`}
-        </section>` : ""}
+        `)}` : ""}
 
         ${shown === "about" ? this._about(s) : ""}
         ${this._saveBar()}

@@ -10,6 +10,19 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
+## Unreleased
+
+### Geändert
+
+- **Übersicht und Seite einer Verbindung:**
+  - **Paketrate:** was in der letzten Minute vom Gerät kam (Telegramme, Antworten oder Datenpakete), in der Übersicht und auf der Karte **Daten vom Gerät**, dort auch mit Spitze und Anzahl seit dem Start.
+  - Die Übersicht hat die Spalte **Adresse für Home Assistant** nicht mehr; die Adresse steht oben auf der Seite einer Verbindung.
+  - Größere Schrift und Symbole auf den Karten der Übersicht.
+- **Einstellungen:**
+  - Jede Seite ist in Karten mit Symbol und Überschrift gegliedert, mit gleichartigen Zeilen; das Zusammenfassen von Ereignissen hat zwei eigene Felder.
+  - **Hilfe und Info** zeigt das Logo mit Schriftzug.
+  - **Ältere Dateien behalten** steht standardmäßig auf 10 (bisher 3), eine mitschneidende Verbindung kann damit bis zu 55 MB belegen; bestehende Installationen behalten ihren Wert.
+
 ## 1.20.0 - 2026-12-23
 
 ### Achtung beim Update

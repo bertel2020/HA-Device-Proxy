@@ -10,6 +10,19 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
+## Unreleased
+
+### Changed
+
+- **Overview and connection page:**
+  - **Packet rate:** what came from the device in the last minute (telegrams, answers or data packets), in the overview and on the card **Data from the device**, there also with the peak and the count since start.
+  - The overview no longer has the column **Address for Home Assistant**; the address is at the top of a connection's page.
+  - Larger text and signs on the cards of the overview.
+- **Settings:**
+  - Every page is laid out in cards with a sign and a heading, with rows of the same kind; summarizing events has two fields of their own.
+  - **Help and info** shows the logo with its name.
+  - **Older recordings to keep** is now 10 by default (was 3), so a connection that records can use up to 55 MB; an existing installation keeps its value.
+
 ## 1.20.0 - 2026-12-23
 
 ### Breaking / before updating

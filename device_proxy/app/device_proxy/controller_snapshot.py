@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import time
 from typing import Any
 
 from . import onewire
@@ -116,6 +117,8 @@ class SnapshotPart(ControllerState):
                     "rate_from_device": rate[3] if rate else 0.0,
                     "rate_to_device": rate[4] if rate else 0.0,
                     "last_data": flow.last_rx if flow else None,
+                    "packets_from_device": flow.rx_packets if flow else 0,
+                    "packet_rate": flow.rx_per_minute(time.time()) if flow else 0,
                     "line_errors": self.line_errors.get(c.id),
                     "line_errors_seen": self.line_seen.get(c.id),
                     "moved_to": self.moved_to(c),
@@ -204,6 +207,8 @@ class SnapshotPart(ControllerState):
             "rate_from_device": rate[3] if rate else 0.0,
             "rate_to_device": rate[4] if rate else 0.0,
             "last_data": flow.last_rx if flow else None,
+            "packets_from_device": flow.rx_packets if flow else 0,
+            "packet_rate": flow.rx_per_minute(time.time()) if flow else 0,
             "line_errors": None,
             "line_errors_seen": None,
             "moved_to": self.moved_to(c),
