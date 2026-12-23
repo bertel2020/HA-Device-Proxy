@@ -151,8 +151,8 @@ Reihenfolge unter **Sortieren**). Was gerade aufzeichnet, trägt einen roten Pun
 **Alle löschen** löscht nach einer Rückfrage alle fertigen Dateien; bei Fehlern
 gesicherte Ausschnitte und EnOcean-Aufzeichnungen nur, wenn du sie dort anhakst. Mit Filter oder
 Suche heißt der Knopf **Angezeigte löschen** und löscht nur die angezeigten. Laufende
-Mitschnitte werden dabei nie gelöscht. Ausgeblendete Dateien einer Auswahl bleiben unberührt.
-Dieselbe Liste, auf eine Verbindung beschränkt, steht in ihrem Reiter **Live und Mitschnitt**.
+Aufzeichnungen werden dabei nie gelöscht. Ausgeblendete Dateien einer Auswahl bleiben unberührt.
+Dieselbe Liste, auf eine Verbindung beschränkt, steht in ihrem Reiter **Live und Aufzeichnung**.
 
 Die Listen der **EnOcean-Sender**, der **1-Wire-Geräte** und der **Register als Entitäten** lassen
 sich genauso sortieren und durchsuchen.
@@ -160,7 +160,7 @@ sich genauso sortieren und durchsuchen.
 | Reiter | Inhalt |
 |---|---|
 | **Übersicht** | Zustand und Zähler, **Daten vom Gerät** mit Kurve (sobald Daten kamen), Clients, letzte Ereignisse, Adressen; bei Modbus auch **In Home Assistant verwenden** |
-| **Live und Mitschnitt** (am Handy **Live**) | die Live-Daten, **In Datei aufzeichnen**, **Mitschnitt bei Fehlern**, die Dateien dieser Verbindung |
+| **Live und Aufzeichnung** (am Handy **Live**) | die Live-Daten, **In Datei aufzeichnen**, **Aufzeichnung bei Fehlern**, die Dateien dieser Verbindung |
 | **Register** (Modbus) | Fehlerantworten, Zahlen je Unit-ID, Register lesen und schreiben, Register als Entitäten, Schreibzugriffe |
 | **Sender** (EnOcean) | wer gefunkt hat |
 | **Geräte** (1-Wire) | die Geräte am Bus, Schreibzugriffe |
@@ -367,7 +367,7 @@ Fehler ist ja nicht vorbei. Die Zahl der Fehlerantworten und der Tipp dazu sprin
 **Fehlerantworten** im Reiter **Register**, das Link-Symbol am letzten Fehler zu den letzten
 Ereignissen im Reiter **Übersicht**.
 
-Die Live-Ansicht und die Mitschnitte zeigen jede Anfrage und Antwort als Hex mit Unit, Funktion,
+Die Live-Ansicht und die Aufzeichnungen zeigen jede Anfrage und Antwort als Hex mit Unit, Funktion,
 Register und Anzahl (z. B. `unit 1 · FC03 read holding registers · @40000 ×4`).
 
 **Fehlerantworten**: die Karte listet, worauf das Gerät mit einer Ausnahme geantwortet hat, seit
@@ -431,7 +431,7 @@ wie die Dokumentation der Modbus-Integration es beschreibt (`address` und `devic
 Unit-ID).
 
 Speichern startet nur Modbus-Verbindungen neu, deren Gerät oder Proxy-Einstellungen sich
-geändert haben; ihre Clients verbinden sich neu. Name, Mitschnitt und Benachrichtigungen ändern
+geändert haben; ihre Clients verbinden sich neu. Name, Aufzeichnung und Benachrichtigungen ändern
 sich ohne Neustart.
 
 ## EnOcean-Gateways
@@ -523,8 +523,8 @@ anderen Werkzeuge im Reiter **Werkzeuge**:
   Antwort wird angezeigt.
 - **Telegramme aufzeichnen (PCT14)**: eine einzelne Aufzeichnung jedes Telegramms in beide
   Richtungen als JSON-Zeilen (Zeit, Gateway, Richtung, Art, Programm, Hex) in den
-  Mitschnitt-Ordner, höchstens 50 MB; aufgelistet, heruntergeladen und gelöscht unter
-  **Aufzeichnungen** und im Reiter **Live und Mitschnitt**. Auf Wunsch darf währenddessen nur ein Programm senden, z. B. PCT14 beim Auslesen
+  Aufzeichnungsordner, höchstens 50 MB; aufgelistet, heruntergeladen und gelöscht unter
+  **Aufzeichnungen** und im Reiter **Live und Aufzeichnung**. Auf Wunsch darf währenddessen nur ein Programm senden, z. B. PCT14 beim Auslesen
   eines FAM14: die Telegramme der anderen Programme (auch Home Assistant) werden verworfen und
   danach nicht nachgesendet, die eigenen Werkzeuge der App senden währenddessen nicht.
   Auch die Prüfung für das Ersatz-Gateway ruht dann, und die Telegramme dieses Programms gehen
@@ -603,7 +603,7 @@ sich mit dem Port der App statt mit dem owserver, mit demselben Protokoll. Vorge
 
 Jede Anfrage geht unverändert an den owserver, sein Cache, dauerhafte Verbindungen und alle
 Nachrichtenarten funktionieren also wie bisher. Unterwegs zählt die App Anfragen und Fehler, misst
-die Antwortzeit und zeigt jede Anfrage mit ihrem Pfad in den Live-Daten und im Mitschnitt (ein
+die Antwortzeit und zeigt jede Anfrage mit ihrem Pfad in den Live-Daten und in der Aufzeichnung (ein
 Lesezugriff mit dem gelesenen Wert). Alle 30 Sekunden liest sie die Geräteliste vom owserver: Das
 ist die Prüfung, ob er erreichbar ist. Antwortet der owserver nicht, steht die Verbindung auf
 **nicht erreichbar**, und die App benachrichtigt dich, wenn **Benachrichtigen, wenn das Gerät
@@ -760,7 +760,7 @@ Netzwerkgerät** mit Adresse und Port des Geräts und einem freien Port der App.
 Programm (zum Beispiel in der Integration) die Adresse von Home Assistant und diesen Port statt
 der des Geräts ein.
 
-- Mit **HTTP** (Vorgabe) zeigt der Mitschnitt je Anfrage Methode und Adresse und je Antwort
+- Mit **HTTP** (Vorgabe) zeigt die Aufzeichnung je Anfrage Methode und Adresse und je Antwort
   Status, Dauer und Größe, darunter Header und Body als Text. Mit **Nur Bytes** geht jedes
   andere TCP-Protokoll. **HTTPS** wird durchgereicht, bleibt aber unlesbar, außer **Gerät
   spricht HTTPS** ist an (siehe unten).
@@ -771,12 +771,12 @@ der des Geräts ein.
   Host einer Adresse und lange Schlüssel nach `/api/`. Ein Geheimnis unter einem anderen
   Namen oder in gepacktem Inhalt erkennt sie nicht. **In der Aufzeichnungsdatei und im pcap-Export stehen sie im Klartext:** Gib solche
   Dateien nicht ungeprüft weiter.
-- **Mitschnitt bei Fehlern** startet, wenn das Gerät nicht erreichbar ist, die Verbindung abbricht,
+- **Aufzeichnung bei Fehlern** startet, wenn das Gerät nicht erreichbar ist, die Verbindung abbricht,
   mit HTTP auch, wenn eine Antwort ausbleibt oder mit 5xx kommt.
 - Hat eine Seite alles gesendet und kommen 60 Sekunden lang keine Bytes mehr, beendet die App
   die Verbindung. Spricht das Gerät HTTPS, hat es geantwortet und das Programm seine
   Verbindung geschlossen, gibt die App die zum Gerät schon nach 5 Sekunden frei.
-- Kommt mehr, als der Mitschnitt aufnimmt (etwa bei einem großen Download), wird alles
+- Kommt mehr, als die Aufzeichnung aufnimmt (etwa bei einem großen Download), wird alles
   weitergereicht; Live-Ansicht und Aufzeichnung vermerken, wie viel dort fehlt.
 - Ob das Gerät erreichbar ist, weiß die App erst, wenn ein Programm sich verbindet: Sie fragt
   selbst nicht an. Ein Gerät, das nachts abschaltet, meldet sich deshalb täglich als nicht
@@ -787,7 +787,7 @@ der des Geräts ein.
 ### HTTPS
 
 Mit zwei Schaltern einer Verbindung nimmt die App an der Verschlüsselung teil, damit der
-Mitschnitt lesbar ist:
+Aufzeichnung lesbar ist:
 
 | Schalter | Programm zur App | App zum Gerät | Für |
 |---|---|---|---|
@@ -863,7 +863,7 @@ steht als Warnung da, höchstens einmal je Minute und Rechner.
 
 **Grenzen**
 
-- Der Mitschnitt zeigt HTTPS im Klartext, Passwörter eingeschlossen, genau wie bei HTTP (siehe
+- Die Aufzeichnung zeigt HTTPS im Klartext, Passwörter eingeschlossen, genau wie bei HTTP (siehe
   oben).
 - Ohne **Programm verbindet sich mit HTTPS** läuft zwischen Programm und App alles
   unverschlüsselt. Als `Secure` markierte Cookies schickt ein Programm über HTTP nicht zurück,
@@ -925,17 +925,17 @@ Netzwerk-Port, der schon gelauscht hat, ist ausgefallen. Ein Port, den ein ander
 Anfang an belegt, zählt nicht, denn ein Neustart gäbe ihn nicht frei; die Verbindung meldet, dass
 er nicht geöffnet werden kann.
 
-## Status, Mitschnitt und Leitungsfehler
+## Status, Aufzeichnung und Leitungsfehler
 
 - **Status**: Gerät vorhanden (und welcher Adapter es ist), Clients mit Adresse, Zeit und Bytes,
   Datenrate und die letzten Daten vom Gerät.
-- **Live-Daten und Mitschnitt**: ser2net schneidet jede Verbindung im Speicher mit und die App
+- **Live-Daten und Aufzeichnung**: ser2net hält jede Verbindung im Speicher fest und die App
   liest mit. Die Live-Ansicht geht jederzeit und belegt keinen Client-Platz. Die **Aufzeichnung**
   in Dateien (vom Gerät, zum Gerät oder beides) wird je Verbindung im Reiter **Live und
-  Mitschnitt** geschaltet, ohne ser2net anzufassen – kein Client wird getrennt. Dateien:
+  Aufzeichnung** geschaltet, ohne ser2net anzufassen – kein Client wird getrennt. Dateien:
   `/addon_configs/<…>_device_proxy/trace/<name>-<Startdatum>.log`, je Einschalten und bei Erreichen
   der Größe eine neue Datei, die ältesten über dem Limit werden gelöscht (**Einstellungen → Aufbewahrung und Protokoll**).
-- **Mitschnitt bei Fehlern** (im Reiter **Live und Mitschnitt**, je Verbindung, anfangs aus): Die App
+- **Aufzeichnung bei Fehlern** (im Reiter **Live und Aufzeichnung**, je Verbindung, anfangs aus): Die App
   hält die letzten 30 Sekunden vor und sichert sie mit den 10 Sekunden danach, wenn etwas
   schiefgeht: Gerät fehlt oder ist nicht erreichbar, eine Modbus-Anfrage bekommt keine oder eine
   fehlerhafte Antwort, Leitungsfehler, keine Daten für die Minuten bei „Warnen bei keinen
@@ -947,8 +947,8 @@ er nicht geöffnet werden kann.
   Datei, wenn er 5 Minuten lang nicht aufgetreten ist, ein dauerhaft stummes Gerät ergibt so
   eine Datei; je Verbindung bleiben höchstens 20. Wie Aufzeichnungen enthalten sie die Daten und
   die Adressen der Clients und sind nicht in den Backups von Home Assistant.
-- **Datei ansehen** (das Auge in der Dateiliste): die Aufzeichnung oder der Mitschnitt als
-  Zeitleiste aus Frames, Ereignissen der App, Kommen und Gehen der Clients und beim Mitschnitt
+- **Datei ansehen** (das Auge in der Dateiliste): eine Aufzeichnung, auch eine bei Fehlern gesicherte, als
+  Zeitleiste aus Frames, Ereignissen der App, Kommen und Gehen der Clients und bei Fehlern
   dem Auslöser. Suche nach Text, Hex, Register oder Sender-ID, Filter nach Richtung, Client,
   Unit oder Fehlern. Bei seriellen Verbindungen steht an den Daten kein Client, der Client-Filter
   zeigt dort nur die Zeilen, die ihn nennen. Ereignisse werden nach ihrem englischen Text und
@@ -1227,7 +1227,7 @@ aktuelle Konfiguration; der alte Stand bleibt in der Konfig-Historie. Die Datei 
 MQTT-Anmeldung, also nicht weitergeben. Die Namen der Clients sind dabei, die Liste der bekannten
 und blockierten Rechner nicht, ebenso wenig Zertifikate, Schlüssel und gemerkte
 Fingerabdrücke. Die Daten der App sind auch Teil der eigenen Sicherungen
-von Home Assistant, außer den aufgezeichneten Mitschnitten und EnOcean-Aufzeichnungen (der Ordner
+von Home Assistant, außer den Aufzeichnungen, auch denen von EnOcean (der Ordner
 `trace/`), die groß werden können.
 
 ## Eigene ser2net.yaml verwenden
@@ -1298,6 +1298,6 @@ bevor du es an ein öffentliches Issue hängst.
 |---|---|
 | `/addon_configs/<…>_device_proxy/ser2net.yaml` | deine eigene Konfiguration (optional) |
 | `/addon_configs/<…>_device_proxy/import/` | eine Datei zum Übernehmen beim Start (`ser2net.yaml`, `ser2net.conf`, `modbus-proxy.yaml`) |
-| `/addon_configs/<…>_device_proxy/trace/` | aufgezeichnete Mitschnitte und EnOcean-Aufzeichnungen (`.jsonl`), nicht in den Sicherungen von Home Assistant |
+| `/addon_configs/<…>_device_proxy/trace/` | Aufzeichnungen, auch die von EnOcean (`.jsonl`), nicht in den Sicherungen von Home Assistant |
 | `/ssl/` | die Zertifikate von Home Assistant, nur lesend: für Verbindungen mit **Aus /ssl** |
 | App-Daten (in der Sicherung) | Verbindungen, Einstellungen, Historie, Konfigurationsstände, bekannte und blockierte Clients, die je Verbindung gesehenen 1-Wire-Geräte, Zertifikat und Schlüssel der App, die gemerkten Zertifikate der Geräte |
