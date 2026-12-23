@@ -6,7 +6,7 @@ const load = (code) => JSON.parse(readFileSync(new URL(`../../device_proxy/app/d
 globalThis.__LOCALES__ = { de: load("de"), en: load("en") };
 globalThis.navigator ??= { language: "de" };
 Object.defineProperty(globalThis, "navigator", { value: { language: "de" }, configurable: true });
-const { changesText, configDiff, fieldName, fmtNum, plain, spanAgo, t } = await import("../src/i18n.js");
+const { changesText, configDiff, fieldName, fmtNum, plain, spanAgo, t, tn } = await import("../src/i18n.js");
 
 test("a field of a connection has a name, not its key", () => {
   assert.equal(fieldName("host_port"), "Port des Geräts");
@@ -66,4 +66,9 @@ test("how far back the curve goes", () => {
   assert.equal(spanAgo(2), "vor 2 Sekunden");
   assert.equal(spanAgo(60), "vor 1 Minute");
   assert.equal(spanAgo(178), "vor 3 Minuten");
+});
+
+test("one request per second is named in the singular", () => {
+  assert.equal(tn("mbRateNow", 1, { n: "1" }), "1 Anfrage/s");
+  assert.equal(tn("mbRateNow", 2.4, { n: "2,4" }), "2,4 Anfragen/s");
 });

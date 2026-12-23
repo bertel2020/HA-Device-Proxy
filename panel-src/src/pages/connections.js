@@ -159,6 +159,7 @@ export class ConnectionsPage extends Page {
     .under .chip { min-width: 0; min-height: 22px; }
     .data { display: flex; flex-direction: column; align-items: flex-start; }
     .data b { font-weight: 500; }
+    .data svg { max-width: 100%; height: auto; } /* a narrow column: the curve shrinks, not into the next one */
     .wide tbody tr.child th { padding-left: 40px; }
     .list li.child .row-link { padding-left: 44px; }
     .child .arrow { position: absolute; left: 20px; top: 50%; transform: translateY(-60%); color: var(--muted); font-size: calc(18px * var(--fs, 1)); }

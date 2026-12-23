@@ -10,12 +10,17 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
-## Unreleased
+## 1.21.1 - 2026-12-23
 
 ### Geändert
 
 - **Aufzeichnungen:** beim Ordner unter der Dateiliste steht jetzt, was er ist und wie man ihn erreicht.
 - **UI-Kosmetik:** allgemeine Verbesserungen am Aussehen.
+
+### Behoben
+
+- **Übersicht:** bei mittlerer Breite ragt die Datenkurve nicht mehr in die nächste Spalte.
+- **Modbus:** eine Anfrage pro Sekunde steht in der Einzahl.
 
 ## 1.21.0 - 2026-12-23
 

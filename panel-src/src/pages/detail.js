@@ -857,7 +857,7 @@ export class DetailPage extends Page {
       <div class="row"><h2 id="t-mb">${t("mbStats")}</h2><span class="chip ${reach[1]}"><span class="dot"></span>${t(reach[0])}</span></div>
       <div class="big">${(m.requests ?? 0).toLocaleString(lang)}<small>${summary}</small></div>
       ${this._sparkline(rq, t("mbRate"))}
-      <div class="row hint axis"><span>${spanAgo((this._rqSamples?.length || 1) * 2)}</span><span>${t("mbRateNow", { n: (Math.round(rate * 10) / 10).toLocaleString(lang) })}</span><span>${t("sparkNow")}</span></div>
+      <div class="row hint axis"><span>${spanAgo((this._rqSamples?.length || 1) * 2)}</span><span>${tn("mbRateNow", Math.round(rate * 10) / 10, { n: (Math.round(rate * 10) / 10).toLocaleString(lang) })}</span><span>${t("sparkNow")}</span></div>
       <div class="row hint"><span>${t("mbTime")}</span><span>${m.answered ? t("mbTimeVal", { a: m.time_avg_ms, m: m.time_max_ms }) : "–"}</span></div>
       <div class="row hint"><span>${t("mbLastAnswer")}</span><span>${m.last_answer ? fmtAgo(m.last_answer) : t("never")}</span></div>
       ${problems.length || m.cached || m.probes || (m.queue ?? 0) > 1 ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">
