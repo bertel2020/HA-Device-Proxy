@@ -206,6 +206,8 @@ export class SettingsPage extends Page {
     .files { display: flex; gap: 3px; margin-top: 10px; }
     .files i { flex: 1; height: 8px; border-radius: 3px; background: var(--accent); opacity: .35; }
     .files i:first-child { opacity: 1; }
+    /* the choices of the appearance: three fields of one width, the groups below each other alike */
+    .scard .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, calc(540px * var(--fs, 1))); }
     textarea.editor { min-height: 260px; font-size: max(10.5px, calc(12px * var(--fs, 1))); line-height: 1.6; background: var(--code-bg); color: var(--code-text); border-color: var(--code-bg); }
   `];
 
