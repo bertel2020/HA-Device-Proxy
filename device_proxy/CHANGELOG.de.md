@@ -17,10 +17,10 @@
 - **Ereignisse:** Info, Warnung und Fehler stehen als beschriftetes Feld **Stufe** neben den anderen Filtern.
 - **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich ebenso sortieren und durchsuchen.
 - **Aufzeichnungen:**
-  - Die Dateien einer Verbindung (Reiter **Live und Mitschnitt**) stehen in derselben Liste, mit Stoppen und Auswahl.
+  - Die Dateien einer Verbindung (Reiter **Live und Aufzeichnung**) stehen in derselben Liste, mit Stoppen und Auswahl.
   - **Alle löschen** behält bei Fehlern gesicherte Ausschnitte und EnOcean-Aufzeichnungen, außer du hakst sie an.
   - Eine Auswahl, die Filter oder Suche ausblenden, wird weder gelöscht noch heruntergeladen.
-  - Eine Liste mit Suche, Verbindung und **Zustand** (Alle, Läuft, Fertig); laufende Mitschnitte tragen einen roten Punkt und lassen sich dort stoppen.
+  - Eine Liste mit Suche, Verbindung und **Zustand** (Alle, Läuft, Fertig); laufende Aufzeichnungen tragen einen roten Punkt und lassen sich dort stoppen.
   - Mehrere Dateien auswählen und als ZIP herunterladen oder löschen; **Alle löschen** fragt vorher, laufende bleiben erhalten.
   - Die Liste lässt sich nach jeder Spalte sortieren und nach Dateiname oder Verbindung durchsuchen.
 - **Übersicht und Seite einer Verbindung:**
@@ -28,7 +28,7 @@
   - **Paketrate:** was in der letzten Minute vom Gerät kam (Telegramme, Antworten oder Datenpakete), in der Übersicht und auf der Karte **Daten vom Gerät**, dort auch mit Spitze und Anzahl seit dem Start.
   - Die Übersicht hat die Spalte **Adresse für Home Assistant** nicht mehr; die Adresse steht oben auf der Seite einer Verbindung.
 - **Einstellungen:**
-  - **Ältere Dateien behalten** steht standardmäßig auf 10 (bisher 3), eine mitschneidende Verbindung kann damit bis zu 55 MB belegen; bestehende Installationen behalten ihren Wert.
+  - **Ältere Dateien behalten** steht standardmäßig auf 10 (bisher 3), eine aufzeichnende Verbindung kann damit bis zu 55 MB belegen; bestehende Installationen behalten ihren Wert.
 - **UI-Kosmetik:** allgemeine Verbesserungen am Aussehen.
 
 ### Behoben

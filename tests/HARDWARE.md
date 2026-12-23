@@ -36,7 +36,7 @@ Unerwartetes steht.
 | S7 | Anderer USB-Port | Stick an einem anderen Port einstecken | Hinweis „Adapter steckt offenbar an einer anderen Stelle“, „Übernehmen“ setzt den Pfad | `test_moved.py` | |
 | S8 | Zwei gleiche Adapter | Zwei Adapter ohne Seriennummer | Beide werden unterschieden (by-path), keiner wird verwechselt | | |
 | S9 | Wartung | Detailansicht → Wartung, eigenen Rechner eintragen, mit einem Tool verbinden | Nur dieser Rechner kommt hinein, nach Ablauf wieder alle | pytest | |
-| S10 | Mitschnitt groß | Mitschnitt „beide Richtungen“, Dateigröße 50 MB, ein paar Stunden laufen lassen, dann herunterladen | Download vollständig, Panel bleibt währenddessen bedienbar | Download in Blöcken: pytest | |
+| S10 | Aufzeichnung groß | Aufzeichnung „beide Richtungen“, Dateigröße 50 MB, ein paar Stunden laufen lassen, dann herunterladen | Download vollständig, Panel bleibt währenddessen bedienbar | Download in Blöcken: pytest | |
 | S11 | Client blockieren | Einstellungen → Clients, einen Rechner blockieren, der an einem seriellen Port hängt, und neu verbinden | Er wird getrennt und kommt nicht mehr hinein, andere Clients verbinden neu; nach „Freigeben“ geht es wieder | Netzlisten: pytest | |
 
 ## Modbus
@@ -88,8 +88,8 @@ sich mit HTTPS“, das Programm benutzt `https://`.
 
 | # | Fall | Schritte | Erwartet | Automatisch | Ergebnis |
 | --- | --- | --- | --- | --- | --- |
-| H1 | Weg A | Echtes HTTPS-Gerät (Router, Wechselrichter, Drucker) anlegen, „Merken“, im Browser `http://<HA>:<Port>/` öffnen | Seite des Geräts, Anfragen und Antworten lesbar im Mitschnitt, Fingerabdruck und Ablauf in der Karte „Zertifikate“ | `test_tcp_tls.py` | |
-| H2 | Weg B | „Programm verbindet sich mit HTTPS“ dazu, „Selbst erzeugt“; vor und nach dem Import von `device-proxy.crt` `https://<HA>:<Port>/` öffnen | Erst Zertifikatswarnung, danach keine; Mitschnitt lesbar; Adresse zum Kopieren beginnt mit `https://` | `test_tcp_tls.py`, `test_web_tls.py` | |
+| H1 | Weg A | Echtes HTTPS-Gerät (Router, Wechselrichter, Drucker) anlegen, „Merken“, im Browser `http://<HA>:<Port>/` öffnen | Seite des Geräts, Anfragen und Antworten lesbar in der Aufzeichnung, Fingerabdruck und Ablauf in der Karte „Zertifikate“ | `test_tcp_tls.py` | |
+| H2 | Weg B | „Programm verbindet sich mit HTTPS“ dazu, „Selbst erzeugt“; vor und nach dem Import von `device-proxy.crt` `https://<HA>:<Port>/` öffnen | Erst Zertifikatswarnung, danach keine; Aufzeichnung lesbar; Adresse zum Kopieren beginnt mit `https://` | `test_tcp_tls.py`, `test_web_tls.py` | |
 | H3 | Import im Programm | Ein Programm ohne Browser (Integration, Skript) auf Weg B umstellen, ihm das Zertifikat geben | Werte kommen; ohne Vertrauen Warnung „TLS-Handshake … fehlgeschlagen“ bei der Verbindung | | |
 | H4 | `/ssl` | „Aus /ssl“ mit den Dateien von Home Assistant, unter dem Namen im Zertifikat öffnen; Dateien erneuern lassen | Kein Browser-Hinweis; nach der Erneuerung ohne Neustart das neue Zertifikat | `test_tcp_tls.py` (erneuerte Dateien) | |
 | H5 | Gerät wechselt sein Zertifikat | Am Gerät ein neues Zertifikat erzeugen, Programm verbinden | Abgelehnt, „Braucht Aufmerksamkeit“; „Neues Zertifikat übernehmen“ zeigt alt und neu, danach läuft es | `test_tcp_tls.py` | |
@@ -104,12 +104,12 @@ sich mit HTTPS“, das Programm benutzt `https://`.
 | A2 | HA-Neustart / Host-Neustart | Home Assistant bzw. den Host neu starten | Wie A1, USB-Geräte werden wiedergefunden | | |
 | A3 | Update der App | Update auf die neue Version einspielen | Konfiguration bleibt, keine Verbindung ändert ihr Verhalten (Modbus-Schreibzugriff alter Verbindungen bleibt „Alle“) | Migration: pytest | |
 | A4 | Backup und Wiederherstellung | Backup in den Einstellungen herunterladen, eine Verbindung ändern, Backup zurückspielen | Rückfrage nennt, was neu aufgebaut wird; danach alter Stand | pytest | |
-| A5 | HA-Backup | Vollständiges HA-Backup und Wiederherstellung | Konfiguration da; Mitschnitte und EnOcean-Aufzeichnungen sind bewusst nicht im Backup | | |
+| A5 | HA-Backup | Vollständiges HA-Backup und Wiederherstellung | Konfiguration da; Aufzeichnungen und EnOcean-Aufzeichnungen sind bewusst nicht im Backup | | |
 | A6 | „Stand davor wiederherstellen“ | Bei einer laufenden Verbindung absichtlich einen falschen Port/Host speichern | Hinweis in Übersicht und Detailansicht, ein Klick stellt her, Verbindung läuft wieder | pytest, Dev-Server | |
 | A7 | Ingress lange offen | Panel 1 h offen lassen, dann weiterbedienen | Keine Fehlermeldung, Daten aktuell (HTTP-Zeitlimit 60 s schließt nur leere Verbindungen) | pytest | |
-| A8 | Ingress und großer Download | Während eines großen Mitschnitt-Downloads Panel in zweitem Tab bedienen | Beide Tabs bleiben bedienbar | pytest | |
+| A8 | Ingress und großer Download | Während eines großen Aufzeichnungs-Downloads Panel in zweitem Tab bedienen | Beide Tabs bleiben bedienbar | pytest | |
 | A9 | Wer darf sich verbinden | Erreichbarkeit von „Heimnetz“ auf „Nur Home Assistant und Apps“ und zurück | Rückfrage nennt alle betroffenen Verbindungen; ein Rechner im LAN kommt danach nicht mehr bzw. wieder hinein | pytest | |
-| A10 | Volle Platte | (nur wenn gefahrlos möglich) `/config` fast voll | Speichern sagt „nicht gespeichert“, Verbindungen laufen weiter, Mitschnitt pausiert mit Hinweis | pytest | |
+| A10 | Volle Platte | (nur wenn gefahrlos möglich) `/config` fast voll | Speichern sagt „nicht gespeichert“, Verbindungen laufen weiter, Aufzeichnung pausiert mit Hinweis | pytest | |
 | A11 | Handy | Panel in der HA-App auf dem Handy | Alle Seiten bedienbar, nichts läuft seitlich über | Browser 375 px | |
 | A12 | Screenreader | VoiceOver oder TalkBack über Verbindungen, Bearbeiten, Einstellungen | Felder und Auswahlgruppen werden sinnvoll vorgelesen, Pfeiltasten wechseln die Auswahl | | |
 | A13 | Watchdog | Watchdog auf der Seite der App einschalten; einen Modbus-Port vorher durch ein anderes Programm belegen und die App starten | App läuft und wird nicht neu gestartet; die Verbindung meldet den belegten Port; Zustand des Containers „healthy“ | `tests/test_health.py` | |
