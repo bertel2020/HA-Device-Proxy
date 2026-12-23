@@ -43,6 +43,10 @@
 - **Home Assistant buttons:** saving MQTT settings while a button restarts a connection no longer hangs until the app is restarted.
 - **Test case:** the export works again for Modbus and 1-Wire connections.
 - **Dark mode:** the red button of the delete questions can be read again.
+- **Using the interface:**
+  - Messages no longer cover the buttons at the bottom.
+  - A setting the app refuses shows the reason at its field, and the message names the field.
+  - In the import dialog the keyboard focus stays in the dialog from step to step.
 
 ## 1.20.0 - 2026-12-23
 

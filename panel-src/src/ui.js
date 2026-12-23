@@ -404,6 +404,12 @@ export function focused() {
   return el;
 }
 
+/** How far from the bottom of the window a toast stands so as not to cover a bar there (the save
+ *  bar of the settings, the buttons of the form); null: no bar in the way. */
+export function clearOf(bar, height) {
+  return bar && bar.top > height * 0.6 && bar.top < height ? Math.round(height - bar.top + 12) : null;
+}
+
 /** Keeps Tab inside a dialog's box. */
 /** Arrow keys, Home and End in a radio group (role="radiogroup"), as with native radio
  *  buttons: the next or previous choice is focused and chosen. Tab reaches the group once,
@@ -427,7 +433,8 @@ export function trapTab(e, box) {
   const items = [...box.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled);
   if (!items.length) return;
   const first = items[0], last = items[items.length - 1], now = focused();
-  if (e.shiftKey && (now === first || !box.contains(now))) { e.preventDefault(); last.focus(); }
+  // the box itself has the focus right after it opens
+  if (e.shiftKey && (now === first || now === box || !box.contains(now))) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && (now === last || !box.contains(now))) { e.preventDefault(); first.focus(); }
 }
 

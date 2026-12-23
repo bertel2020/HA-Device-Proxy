@@ -1,4 +1,4 @@
-import { css, html } from "lit";
+import { css, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { api, url } from "../api.js";
 import { Page } from "../app.js";
@@ -22,6 +22,13 @@ const PAGES = {
 };
 // the home networks have their own draft (lanDraft), compared as one text
 const DRAFT_KEYS = Object.values(PAGES).flat().filter((k) => k !== "lan_networks");
+// what a field the app refuses is called, for the message
+const FIELD_LABELS = {
+  notify_grace: "rowNotifyGrace", no_client_minutes: "rowNoClient", mqtt_interval: "rowMqttInterval",
+  enocean_status_port: "eoStatusPort", history_days: "rowHistoryDays", debounce_count: "rowDebCount",
+  debounce_minutes: "rowDebMinutes", trace_file_mb: "rowTraceMb", trace_keep: "traceKeep",
+  mqtt_host: "mqttHost", mqtt_port: "mqttPort", mqtt_prefix: "mqttPrefix", mqtt_base: "mqttBase",
+};
 // the menu: groups of pages, the address of each is #/settings/<id>
 export const MENU = [
   ["grpAccess", [["net", "sNetNav"], ["clients", "sClients"]]],
@@ -53,7 +60,7 @@ export const SETTING_DEFAULTS = {
 export class SettingsPage extends Page {
   static properties = {
     state: { attribute: false }, section: {}, mqttIds: { state: true }, clientOpen: { state: true }, clientRange: { state: true }, clientHist: { state: true }, clientAll: { state: true }, blockAdd: { state: true }, draft: { state: true }, custom: { state: true }, customText: { state: true }, customCheck: { state: true }, customOpen: { state: true },
-    versions: { state: true }, open: { state: true }, histAll: { state: true }, runtime: { state: true }, exportDisabled: { state: true }, ownBroker: { state: true }, mqttTest: { state: true }, copied: { state: true }, lanDraft: { state: true }, lanInput: { state: true }, lanErr: { state: true }, diffs: { state: true }, services: { state: true }, saving: { state: true },
+    versions: { state: true }, open: { state: true }, histAll: { state: true }, runtime: { state: true }, exportDisabled: { state: true }, ownBroker: { state: true }, mqttTest: { state: true }, copied: { state: true }, lanDraft: { state: true }, lanInput: { state: true }, lanErr: { state: true }, diffs: { state: true }, services: { state: true }, saving: { state: true }, errors: { state: true },
   };
 
   static styles = [...Page.styles, css`
@@ -261,6 +268,7 @@ export class SettingsPage extends Page {
   _reset() {
     this.draft = { ...this.state.settings };
     this.lanDraft = null;
+    this.errors = {};
     this.lanErr = "";
     this.lanInput = "";
     this.ownBroker = undefined;
@@ -600,6 +608,7 @@ export class SettingsPage extends Page {
   }
 
   async _saveSettings(patch) {
+    this.errors = {};
     try {
       await api("api/settings", { method: "PUT", body: { settings: patch } });
       this.toast(t("saved"));
@@ -608,9 +617,35 @@ export class SettingsPage extends Page {
       await this._syncSaved(Object.keys(patch));
       return true;
     } catch (err) {
-      this.toast(err.data.errors ? Object.values(err.data.errors).map(fieldError).join("; ") : `${t("error")}: ${err.message}`);
+      if (!err.data.errors) this.toast(`${t("error")}: ${err.message}`);
+      else await this._showErrors(Object.fromEntries(Object.entries(err.data.errors).map(([k, v]) => [k, fieldError(v)])));
       return false;
     }
+  }
+
+  /** The messages at their fields; the toast says which field, the cursor goes to the first one
+   *  on this page. */
+  async _showErrors(errors) {
+    this.errors = errors;
+    this.toast(Object.entries(errors).map(([k, v]) => (FIELD_LABELS[k] ? `${t(FIELD_LABELS[k])}: ${v}` : v)).join("; "));
+    await this.updateComplete;
+    const field = this.renderRoot.querySelector('.content [aria-invalid="true"]');
+    const folded = field?.closest("details");
+    if (folded) folded.open = true;
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" }); // clear of the save bar and the toast
+  }
+
+  /** The error line under a field, and what ties the two together for a screen reader. */
+  _err(key) {
+    const message = this.errors?.[key];
+    return { invalid: !!message, describedBy: message ? `e-s-${key}` : "",
+      err: message ? html`<span class="err" id="e-s-${key}">${message}</span>` : "" };
+  }
+
+  /** A field that is typed in again has no error any more. */
+  _clearError(key) {
+    if (this.errors?.[key]) this.errors = { ...this.errors, [key]: "" };
   }
 
   /** After saving: the saved fields take the values as stored (a password comes back masked), so the card no longer shows "not saved". */
@@ -785,7 +820,8 @@ export class SettingsPage extends Page {
 
   /** A number of the draft as a row, its unit after the field; saved with its section. */
   _number(key, label, { unit = "", hint = "", disabled = false } = {}) {
-    return settingRow({ id: `s-${key}`, label, hint, unit, base: SETTING_DEFAULTS[key], disabled, value: this.draft[key], onValue: (v) => { this.draft = { ...this.draft, [key]: v }; } });
+    return settingRow({ id: `s-${key}`, label, hint, unit, base: SETTING_DEFAULTS[key], disabled, value: this.draft[key], ...this._err(key),
+      onValue: (v) => { this._clearError(key); this.draft = { ...this.draft, [key]: v }; } });
   }
 
   /** Help and info: what runs, where to get help, and how to support the project. */
@@ -992,8 +1028,8 @@ export class SettingsPage extends Page {
                   <b style="font-weight:500">${t(k)}</b><span class="hint">${t(sub)}</span></button>`)}</div>
               ${ownBroker ? html`
                 <div class="grid2">
-                  <label class="fld"><span class="lbl">${t("mqttHost")}</span><input class="inp mono" .value=${d.mqtt_host} @input=${(e) => { this.draft = { ...this.draft, mqtt_host: e.target.value.trim() }; }}></label>
-                  <label class="fld"><span class="lbl">${t("mqttPort")}</span><input class="inp" inputmode="numeric" .value=${String(d.mqtt_port)} @input=${(e) => { this.draft = { ...this.draft, mqtt_port: wholeNumber(e, d.mqtt_port) }; }}><span class="hint">${t("mqttTlsHint")}</span></label>
+                  <label class="fld"><span class="lbl">${t("mqttHost")}</span><input aria-invalid=${this._err("mqtt_host").invalid ? "true" : "false"} aria-describedby=${this._err("mqtt_host").describedBy || nothing} class="inp mono" .value=${d.mqtt_host} @input=${(e) => { this._clearError("mqtt_host"); this.draft = { ...this.draft, mqtt_host: e.target.value.trim() }; }}>${this._err("mqtt_host").err}</label>
+                  <label class="fld"><span class="lbl">${t("mqttPort")}</span><input aria-invalid=${this._err("mqtt_port").invalid ? "true" : "false"} aria-describedby=${this._err("mqtt_port").describedBy || nothing} class="inp" inputmode="numeric" .value=${String(d.mqtt_port)} @input=${(e) => { this._clearError("mqtt_port"); this.draft = { ...this.draft, mqtt_port: wholeNumber(e, d.mqtt_port) }; }}><span class="hint">${t("mqttTlsHint")}</span>${this._err("mqtt_port").err}</label>
                   <label class="fld"><span class="lbl">${t("mqttUser")}</span><input class="inp" autocomplete="off" .value=${d.mqtt_user} @input=${(e) => { this.draft = { ...this.draft, mqtt_user: e.target.value }; }}></label>
                   <label class="fld"><span class="lbl">${t("mqttPassword")}</span><input class="inp" type="password" autocomplete="new-password" .value=${d.mqtt_password} @input=${(e) => { this.draft = { ...this.draft, mqtt_password: e.target.value }; }}></label>
                 </div>
@@ -1008,8 +1044,8 @@ export class SettingsPage extends Page {
               <summary>${t("mqttAdvanced")}${advanced ? html` <span class="hint">· ${t("mqttAdvancedSet")}</span>` : ""}</summary>
               <div class="expert-body">
                 <div class="grid2">
-                  <label class="fld"><span class="lbl">${t("mqttPrefix")}</span><input class="inp mono" .value=${d.mqtt_prefix} @input=${(e) => { this.draft = { ...this.draft, mqtt_prefix: e.target.value }; }}><span class="hint">${t("mqttPrefixHint")}</span></label>
-                  <label class="fld"><span class="lbl">${t("mqttBase")}</span><input class="inp mono" .value=${d.mqtt_base} @input=${(e) => { this.draft = { ...this.draft, mqtt_base: e.target.value }; }}></label>
+                  <label class="fld"><span class="lbl">${t("mqttPrefix")}</span><input aria-invalid=${this._err("mqtt_prefix").invalid ? "true" : "false"} aria-describedby=${this._err("mqtt_prefix").describedBy || nothing} class="inp mono" .value=${d.mqtt_prefix} @input=${(e) => { this._clearError("mqtt_prefix"); this.draft = { ...this.draft, mqtt_prefix: e.target.value }; }}><span class="hint">${t("mqttPrefixHint")}</span>${this._err("mqtt_prefix").err}</label>
+                  <label class="fld"><span class="lbl">${t("mqttBase")}</span><input aria-invalid=${this._err("mqtt_base").invalid ? "true" : "false"} aria-describedby=${this._err("mqtt_base").describedBy || nothing} class="inp mono" .value=${d.mqtt_base} @input=${(e) => { this._clearError("mqtt_base"); this.draft = { ...this.draft, mqtt_base: e.target.value }; }}>${this._err("mqtt_base").err}</label>
                 </div>
                 <div class="rows">${this._number("mqtt_interval", t("rowMqttInterval"), { unit: "s" })}</div>
                 <p class="hint">${t("mqttNames")}</p>

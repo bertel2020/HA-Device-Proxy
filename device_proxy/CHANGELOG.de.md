@@ -43,6 +43,10 @@
 - **Home-Assistant-Knöpfe:** MQTT-Einstellungen speichern, während ein Knopf eine Verbindung neu startet, hängt nicht mehr bis zum Neustart der App.
 - **Testfall:** Der Export geht wieder für Modbus- und 1-Wire-Verbindungen.
 - **Dunkles Design:** Der rote Knopf beim Löschen ist wieder gut lesbar.
+- **Bedienung:**
+  - Meldungen verdecken die Knöpfe am unteren Rand nicht mehr.
+  - Lehnt die App eine Einstellung ab, steht der Grund am Feld, und die Meldung nennt das Feld.
+  - Im Import-Dialog bleibt der Tastaturfokus auch beim Wechsel der Schritte im Dialog.
 
 ## 1.20.0 - 2026-12-23
 
