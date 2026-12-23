@@ -4,7 +4,7 @@ import { linkName, names } from "../onewire.js";
 import { Page } from "../app.js";
 import { acceptButton, offered, offeredShort, offeredText } from "../tls.js";
 import { clientName, has, lang, plain, t, tn } from "../i18n.js";
-import { changeNote, confirmDialog, connectionState, copyText, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, fmtTime, icon, markSeen, navigate, proxyTarget, rateHistory, sparkline, toggle, usesDevice } from "../ui.js";
+import { changeNote, confirmDialog, connectionState, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, fmtTime, icon, markSeen, navigate, proxyTarget, rateHistory, sparkline, toggle, usesDevice } from "../ui.js";
 
 const KINDS = ["serial", "modbus", "enocean", "onewire", "tcp"];
 const FILTER_KEY = "device_proxy.filter";
@@ -55,7 +55,7 @@ function noteText(c, settings) {
 export class ConnectionsPage extends Page {
   _openImport() { this.dispatchEvent(new CustomEvent("dp-import-open", { bubbles: true, composed: true })); }
 
-  static properties = { state: { attribute: false }, busy: { state: true }, filter: { state: true }, moving: { state: true }, allAttention: { state: true }, copied: { state: true } };
+  static properties = { state: { attribute: false }, busy: { state: true }, filter: { state: true }, moving: { state: true }, allAttention: { state: true } };
 
   static styles = [...Page.styles, css`
     :host { container-type: inline-size; }
@@ -95,14 +95,19 @@ export class ConnectionsPage extends Page {
     .wide { padding: 12px; }
     .wide table { table-layout: fixed; }
     .wide th, .wide td { vertical-align: middle; }
+    .wide th { font-size: calc(15px * var(--fs, 1)); }
+    .wide td { font-size: calc(15px * var(--fs, 1)); }
+    .wide tbody th { font-size: calc(14px * var(--fs, 1)); }
+    .wide .chip, .list .chip { font-size: calc(14px * var(--fs, 1)); }
+    .num { font-weight: 500; font-variant-numeric: tabular-nums; }
     .wide tbody th { font-weight: 400; color: var(--text); font-size: inherit; border-bottom: 1px solid var(--line-2); padding: 9px 8px; }
     .wide tbody td { padding: 9px 8px; overflow-wrap: anywhere; }
     .wide tbody tr:last-child > * { border-bottom: 0; }
     .wide tbody tr { cursor: pointer; }
     .wide tbody tr:hover, .list li:hover { background: var(--surface-2); }
     .gtitle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .gtitle .name { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: calc(14px * var(--fs, 1)); }
-    .gtitle .name svg { color: var(--muted); }
+    .gtitle .name { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: calc(17px * var(--fs, 1)); }
+    .gtitle .name svg { color: var(--muted); width: calc(22px * var(--fs, 1)); height: calc(22px * var(--fs, 1)); }
     .gtitle .n { color: var(--muted); font-weight: 400; }
     .grip { display: grid; place-items: center; width: 24px; height: 28px; border-radius: var(--control-radius); color: var(--muted); opacity: .6;
       cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -110,18 +115,15 @@ export class ConnectionsPage extends Page {
     .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .grp.moving .grip { cursor: grabbing; }
     .who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-    .who a { color: var(--text); font-size: calc(15px * var(--fs, 1)); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+    .who a { color: var(--text); font-size: calc(17px * var(--fs, 1)); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
     .who a:hover { color: var(--accent-hover); text-decoration: underline; }
-    .line { display: block; margin-top: 3px; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); overflow-wrap: anywhere; }
-    .small { display: block; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); }
+    .line { display: block; margin-top: 3px; font-size: max(10.5px, calc(14px * var(--fs, 1))); color: var(--muted); overflow-wrap: anywhere; }
+    .small { display: block; font-size: max(10.5px, calc(13px * var(--fs, 1))); color: var(--muted); }
     .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .quiet { color: var(--warn); }
     .dim { color: var(--muted); }
-    .addr { display: flex; align-items: center; gap: 2px; }
-    .addr .mono { font-size: calc(13px * var(--fs, 1)); min-width: 0; overflow-wrap: anywhere; }
     .last { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
     .iconbtn { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--control-radius); cursor: pointer; color: var(--muted); }
-    .addr .iconbtn { color: var(--accent); }
     .iconbtn:hover { background: var(--line); color: var(--text); }
     .iconbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .narrow { display: none; }
@@ -131,8 +133,8 @@ export class ConnectionsPage extends Page {
     .list li:last-child { border-bottom: 0; }
     .list .row-link { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 9px 0 9px 14px; color: var(--text); text-decoration: none; }
     .list .top { display: flex; min-width: 0; }
-    .list .top b { font-weight: 500; font-size: calc(15px * var(--fs, 1)); min-width: 0; }
-    .list .line { margin: 0; font-size: calc(13px * var(--fs, 1)); }
+    .list .top b { font-weight: 500; font-size: calc(17px * var(--fs, 1)); min-width: 0; }
+    .list .line { margin: 0; font-size: calc(14px * var(--fs, 1)); }
     .off, .list li.off { background: var(--surface-2); }
     /* the state as a bar at the left of each row, in the colour of its chip, which keeps the words */
     .list li, .wide tbody th { position: relative; }
@@ -311,12 +313,6 @@ export class ConnectionsPage extends Page {
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
   }
 
-  async _copy(c, text) {
-    if (!(await copyText(text))) return;
-    this.copied = c.id;
-    this.toast(t("copied"));
-    setTimeout(() => { if (this.copied === c.id) this.copied = ""; }, 2000);
-  }
 
   async _known(host) {
     try {
@@ -432,7 +428,7 @@ export class ConnectionsPage extends Page {
     const live = c.enabled && (c.kind === "serial" ? c.present : c.present !== false) && c[c.kind]?.reachable !== false;
     if (!live) return null;
     const history = rateHistory(c.id);
-    return { rate: fmtRate(c.rate_from_device), curve: (w, h) => (history.some((v) => v) ? sparkline(history, { w, h, label: t("dataFromDevice") }) : "") };
+    return { rate: fmtRate(c.rate_from_device), packets: c.packet_rate.toLocaleString(lang), unit: t(`pkt_${c.kind}`), curve: (w, h) => (history.some((v) => v) ? sparkline(history, { w, h, label: t("dataFromDevice") }) : "") };
   }
 
   /** What is no warning but worth knowing, as small chips beside the state. */
@@ -479,9 +475,8 @@ export class ConnectionsPage extends Page {
       <th scope="row">${child ? html`<span class="arrow" aria-hidden="true">↳</span>` : ""}
         <span class="who"><a href="#/connection/${c.id}" title=${c.name}>${c.name}</a>${below ? "" : this._chip(r)}<span class="marks">${this._flags(c)}${this._hints(c)}</span></span>
         ${below ? html`<span class="under">${this._chip(r)}</span>` : html`<span class="line mono" title=${r.sub}>${r.sub}</span>`}</th>
-      <td>${r.address ? html`<span class="addr"><span class="mono">${r.address.split(/(?<=:\/\/)/).map((part, i) => [i ? html`<wbr>` : "", part])}</span><button class="iconbtn" aria-label=${t("ovCopy", { n: c.name })} title=${t("copy")}
-        @click=${() => this._copy(c, r.address)}>${icon(this.copied === c.id ? "check" : "copy")}</button></span>` : html`<span class="dim">–</span>`}</td>
       <td>${c.clients.length}<span class="dim"> / ${c.max_clients}</span>${who.length ? html`<span class="small one" title=${who.map((w) => w.long).join("\n")}>${who.map((w) => w.short).join(", ")}</span>` : ""}</td>
+      <td>${data ? html`<b class="num">${data.packets}</b><span class="dim"> /min</span><span class="small one">${data.unit}</span>` : html`<span class="dim">–</span>`}</td>
       <td>${data ? html`<span class="data"><b>${data.rate}</b>${data.curve(104, 22)}</span>` : html`<span class="dim">–</span>`}</td>
       <td class=${r.quiet ? "quiet" : c.last_data ? "" : "dim"}>${c.last_data ? fmtAgo(c.last_data) : t("never")}</td>
       <td><div class="last">${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
@@ -501,7 +496,7 @@ export class ConnectionsPage extends Page {
         <span class="marks">${this._chip(r, r.key === "stRunningNote" ? t("stNoteShort") : r.label)}${this._flags(c)}${this._hints(c)}</span>
         <span class="line ${r.quiet ? "quiet" : ""}">${facts}</span></a>
       <div class="side">${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
-        ${data ? html`${data.curve(56, 18)}<span>${data.rate}</span>` : ""}</div>
+        ${data ? html`${data.curve(56, 18)}<span>${data.rate}</span><span title=${data.unit}>${data.packets} /min</span>` : ""}</div>
     </li>`;
   }
 
@@ -514,10 +509,10 @@ export class ConnectionsPage extends Page {
     const rowsOwn = kind === "serial" && own; // the app's own proxies work with an own ser2net.yaml too
     const heading = html`<span class="gtitle">${shownKinds.length > 1 ? html`<span class="grip" role="button" tabindex="0" title=${t("kindMove", { n: title })} aria-label=${t("kindMove", { n: title })}
       @pointerdown=${(e) => this._grab(e, kind)} @keydown=${(e) => this._key(e, kind, shownKinds)}>${GRIP}</span>` : ""}
-      <span class="name" role="heading" aria-level="2">${icon(kind)}${title}</span><span class="n">${list.length}</span></span>`;
+      <span class="name" role="heading" aria-level="2">${icon(kind, 22)}${title}</span><span class="n">${list.length}</span></span>`;
     return html`<div class="grp ${this.moving === kind ? "moving" : ""}" data-kind=${kind}>
-      <section class="card wide" aria-label=${title}><table><colgroup><col style="width:36%"><col style="width:18%"><col style="width:11%"><col><col style="width:13%"><col style="width:120px"></colgroup>
-        <thead><tr><th scope="col">${heading}</th><th scope="col">${t("headAddress")}</th><th scope="col">${t("tileClients")}</th><th scope="col">${t("ovData")}</th><th scope="col">${t("tileLast")}</th><th scope="col" style="text-align:right">${t("ovActive")}</th></tr></thead>
+      <section class="card wide" aria-label=${title}><table><colgroup><col style="width:40%"><col style="width:12%"><col style="width:12%"><col><col style="width:13%"><col style="width:120px"></colgroup>
+        <thead><tr><th scope="col">${heading}</th><th scope="col">${t("tileClients")}</th><th scope="col">${t("ovPackets")}</th><th scope="col">${t("ovData")}</th><th scope="col">${t("tileLast")}</th><th scope="col" style="text-align:right">${t("ovActive")}</th></tr></thead>
         <tbody>${list.map((c, i) => this._tableRow(c, s, rowsOwn, place(c, i)))}</tbody></table></section>
       <div class="narrow">${heading}<section class="card list" aria-label=${title}><ul>${list.map((c, i) => this._listRow(c, s, rowsOwn, place(c, i)))}</ul></section></div>
     </div>`;

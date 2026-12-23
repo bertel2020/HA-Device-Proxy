@@ -9,7 +9,24 @@ export const logo = (size = 36) => html`<svg width=${size} height=${size} viewBo
     <path d="M16 46H70L64 82H22Z"></path><path d="M67 64H84M84 64L104 40M84 64H108M84 64L104 88"></path></g>
   <g fill="#FFFFFF"><circle cx="104" cy="40" r="11"></circle><circle cx="108" cy="64" r="11"></circle><circle cx="104" cy="88" r="11"></circle></g></svg>`;
 
+/** The logo with its wordmark, as device_proxy/logo.png, in the colours of the scheme shown. */
+export const brand = () => html`<span class="brand">
+  <svg width="72" height="72" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#0A6AA8"></rect>
+    <g fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16 46H70L64 82H22Z"></path><path d="M67 64H84M84 64L104 40M84 64H108M84 64L104 88"></path></g>
+    <g fill="#FFFFFF"><circle cx="104" cy="40" r="8.5"></circle><circle cx="108" cy="64" r="8.5"></circle><circle cx="104" cy="88" r="8.5"></circle>
+      ${[[31, 58], [43, 58], [55, 58], [37, 70], [49, 70]].map(([x, y]) => svg`<circle cx=${x} cy=${y} r="3.5"></circle>`)}</g></svg>
+  <span><span class="word">Device<b>Proxy</b></span><span class="claim">SERIAL · MODBUS · NETWORK</span></span></span>`;
+
 const ICONS = {
+  lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
+  globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+  users: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 11a3 3 0 0 0 0-6M17 14a5 5 0 0 1 4 6",
+  bell: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+  send: "M4 12l16-8-6 16-3-7z",
+  chip: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+  palette: "M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12zM8 10h.01M12 7h.01M16 10h.01",
   plus: "M12 5v14M5 12h14",
   book: "M12 6v15M12 6C10 4.5 7 4 3 4v15c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2z",
   bug: "M9 9V7a3 3 0 0 1 6 0v2M7 10h10v4a5 5 0 0 1-10 0zM12 12v7M3 13h4M17 13h4M4 20l4-3M20 20l-4-3M4 7l4 4M20 7l-4 4",

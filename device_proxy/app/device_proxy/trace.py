@@ -25,7 +25,7 @@ import re
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -376,6 +376,27 @@ class Flow:
     last_rx: float = 0.0
     last_tx: float = 0.0
     seq: int = 0
+    # what came from the device, one per chunk: a telegram, an answer or a data block
+    rx_packets: int = 0
+    rx_recent: deque[list[int]] = field(default_factory=deque)  # [second, packets]
+
+    def count_rx(self, ts: float) -> None:
+        self.rx_packets += 1
+        second = int(ts)
+        if self.rx_recent and self.rx_recent[-1][0] == second:
+            self.rx_recent[-1][1] += 1
+        else:
+            self.rx_recent.append([second, 1])
+        self._forget(ts)
+
+    def rx_per_minute(self, now: float) -> int:
+        """Packets of the last 60 seconds."""
+        self._forget(now)
+        return sum(n for _, n in self.rx_recent)
+
+    def _forget(self, now: float) -> None:
+        while self.rx_recent and self.rx_recent[0][0] <= now - 60:
+            self.rx_recent.popleft()
 
 
 class TraceHub:
@@ -425,6 +446,7 @@ class TraceHub:
                 if c.direction == "rx":
                     flow.rx_bytes += len(c.data)
                     flow.last_rx = c.ts
+                    flow.count_rx(c.ts)
                 elif c.direction == "tx":
                     flow.tx_bytes += len(c.data)
                     flow.last_tx = c.ts

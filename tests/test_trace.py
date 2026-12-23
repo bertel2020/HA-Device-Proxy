@@ -306,3 +306,22 @@ def test_incident_files_are_written_cleaned_up_and_kept_apart(tmp_path: Path) ->
     assert recording_stem(written[-1].name) == "pump"
     recorder = Recorder(tmp_path, "pump", max_bytes=1000, keep=0)
     assert recorder.files() == [recording]  # an incident is not the running recording
+
+
+async def test_packets_from_the_device_are_counted_with_a_rate_of_the_last_minute(
+    tmp_path: Path,
+) -> None:
+    hub = TraceHub(tmp_path / "rec", tmp_path / "shm")
+    for ts, direction in ((900.0, "rx"), (990.0, "rx"), (990.5, "rx"), (995.0, "tx")):
+        hub.feed("a", Chunk(ts, direction, b"x"))
+    hub.feed("a", Chunk(996.0, "open", text="(ipv4,127.0.0.1,1)"))
+    await hub.poll({"a": ("a", "off")}, 1 << 20, 1)
+    flow = hub.flow["a"]
+    assert flow.rx_packets == 3  # neither what went to the device nor the open mark
+    assert flow.rx_per_minute(1000.0) == 2
+    assert flow.rx_per_minute(1100.0) == 0 and flow.rx_packets == 3
+
+
+def test_ten_older_recordings_are_kept_unless_set_otherwise() -> None:
+    assert AppConfig().settings.trace_keep == 10
+    assert AppConfig.from_dict({"settings": {"trace_keep": 3}}).settings.trace_keep == 3

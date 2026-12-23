@@ -792,7 +792,7 @@ class Settings:
     source: str = "forms"  # "custom": the user's own ser2net.yaml is used as it is
     history_days: int = 30
     trace_file_mb: int = 5
-    trace_keep: int = 3
+    trace_keep: int = 10
     debounce_count: int = 3  # this many of one event within debounce_minutes ...
     debounce_minutes: int = 5  # ... are summed up into one
     # notifications in Home Assistant
