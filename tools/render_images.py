@@ -12,20 +12,31 @@ MUTED = (91, 98, 112, 255)
 SS = 8  # supersampling
 
 
-def draw_icon(
-    size: int, *, pins: bool = True, stroke: float = 6.0, node: float = 8.0
-) -> Image.Image:
+def curve(
+    start: tuple[float, float], control: tuple[float, float], end: tuple[float, float]
+) -> list[tuple[float, float]]:
+    """A rounded corner of the socket: a quadratic Bezier curve as points."""
+    points = []
+    for step in range(9):
+        t = step / 8
+        x, y = (
+            (1 - t) ** 2 * a + 2 * (1 - t) * t * b + t**2 * c
+            for a, b, c in zip(start, control, end, strict=True)
+        )
+        points.append((x, y))
+    return points
+
+
+def draw_icon(size: int) -> Image.Image:
     big = size * SS
     k = big / 128
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle((0, 0, big - 1, big - 1), radius=28 * k, fill=ACCENT)
-    w = stroke * k
+    w = 7.5 * k
 
-    def line(points: list[tuple[float, float]], closed: bool = False) -> None:
+    def line(points: list[tuple[float, float]]) -> None:
         pts = [(x * k, y * k) for x, y in points]
-        if closed:
-            pts.append(pts[0])
         d.line(pts, fill=WHITE, width=round(w))
         for x, y in pts:
             d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=WHITE)
@@ -33,14 +44,19 @@ def draw_icon(
     def dot(x: float, y: float, r: float) -> None:
         d.ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), fill=WHITE)
 
-    line([(16, 46), (70, 46), (64, 82), (22, 82)], closed=True)
-    line([(67, 64), (84, 64)])
-    for end in [(104, 40), (108, 64), (104, 88)]:
-        line([(84, 64), end])
-        dot(*end, node)
-    if pins:
-        for x, y in [(31, 58), (43, 58), (55, 58), (37, 70), (49, 70)]:
-            dot(x, y, 3.5)
+    socket = (
+        curve((18.6, 49), (18, 45), (22, 45))
+        + curve((66, 45), (70, 45), (69.4, 49))
+        + curve((65.1, 79), (64.5, 83), (60.5, 83))
+        + curve((27.5, 83), (23.5, 83), (22.9, 79))
+    )
+    line([*socket, socket[0]])
+    line([(67.3, 64), (103, 64)])
+    line([(98, 36), (79, 64), (98, 92)])
+    for x, y in [(98, 36), (103.5, 64), (98, 92)]:
+        dot(x, y, 9.5)
+    for x, y in [(31, 57.5), (44, 57.5), (57, 57.5), (37.5, 70.5), (50.5, 70.5)]:
+        dot(x, y, 4)
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -73,7 +89,7 @@ def draw_logo(width: int, height: int) -> Image.Image:
     W, H = width * scale, height * scale
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     icon_px = round(height * 0.72)
-    icon = draw_icon(icon_px * scale, stroke=6.5, node=8.5)
+    icon = draw_icon(icon_px * scale)
     top = (H - icon.height) // 2
     img.alpha_composite(icon, (0, top))
     d = ImageDraw.Draw(img)
