@@ -964,7 +964,7 @@ export class SettingsPage extends Page {
     const check = this.customCheck;
     const ready = !!check && !check.errors.length && !!(this.customText || "").trim();
     const summaries = this._summaries(lanSub, gateways);
-    return html`<h1 style="margin:0 0 16px">${t("settingsTitle")}</h1>
+    return html`<h1 class="sr">${t("settingsTitle")}</h1>
       <div class="layout ${page ? "" : "index"}">
       <nav class="side" aria-label=${t("settingsTitle")}>${MENU.map(([group, pages]) => html`<div class="sgrp"><span class="label">${t(group)}</span>
         ${pages.map(([id, k]) => html`<a href="#/settings/${id}" class=${id === "net" ? "first" : ""} aria-current=${page === id ? "page" : "false"}>

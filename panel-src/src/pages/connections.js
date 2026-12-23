@@ -95,10 +95,6 @@ export class ConnectionsPage extends Page {
     .wide { padding: 12px; }
     .wide table { table-layout: fixed; }
     .wide th, .wide td { vertical-align: middle; }
-    .wide th { font-size: calc(15px * var(--fs, 1)); }
-    .wide td { font-size: calc(15px * var(--fs, 1)); }
-    .wide tbody th { font-size: calc(14px * var(--fs, 1)); }
-    .wide .chip, .list .chip { font-size: calc(14px * var(--fs, 1)); }
     .num { font-weight: 500; font-variant-numeric: tabular-nums; }
     .wide tbody th { font-weight: 400; color: var(--text); font-size: inherit; border-bottom: 1px solid var(--line-2); padding: 9px 8px; }
     .wide tbody td { padding: 9px 8px; overflow-wrap: anywhere; }
@@ -115,10 +111,10 @@ export class ConnectionsPage extends Page {
     .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .grp.moving .grip { cursor: grabbing; }
     .who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-    .who a { color: var(--text); font-size: calc(17px * var(--fs, 1)); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+    .who a { color: var(--text); font-size: calc(15px * var(--fs, 1)); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
     .who a:hover { color: var(--accent-hover); text-decoration: underline; }
-    .line { display: block; margin-top: 3px; font-size: max(10.5px, calc(14px * var(--fs, 1))); color: var(--muted); overflow-wrap: anywhere; }
-    .small { display: block; font-size: max(10.5px, calc(13px * var(--fs, 1))); color: var(--muted); }
+    .line { display: block; margin-top: 3px; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); overflow-wrap: anywhere; }
+    .small { display: block; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); }
     .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .quiet { color: var(--warn); }
     .dim { color: var(--muted); }
@@ -133,8 +129,8 @@ export class ConnectionsPage extends Page {
     .list li:last-child { border-bottom: 0; }
     .list .row-link { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 9px 0 9px 14px; color: var(--text); text-decoration: none; }
     .list .top { display: flex; min-width: 0; }
-    .list .top b { font-weight: 500; font-size: calc(17px * var(--fs, 1)); min-width: 0; }
-    .list .line { margin: 0; font-size: calc(14px * var(--fs, 1)); }
+    .list .top b { font-weight: 500; font-size: calc(15px * var(--fs, 1)); min-width: 0; }
+    .list .line { margin: 0; font-size: calc(13px * var(--fs, 1)); }
     .off, .list li.off { background: var(--surface-2); }
     /* the state as a bar at the left of each row, in the colour of its chip, which keeps the words */
     .list li, .wide tbody th { position: relative; }
