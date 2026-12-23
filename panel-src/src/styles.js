@@ -182,6 +182,8 @@ ${CARDS("table.cards.wide")}  }
   .unit { display: flex; align-items: center; gap: 8px; }
   .unit input { width: 96px; text-align: right; }
   .unit span { width: calc(34px * var(--fs, 1)); color: var(--muted); font-size: calc(13px * var(--fs, 1)); }
+  .unit.wide input { flex: 1; min-width: 0; width: auto; text-align: left; }
+  .unit.wide span { width: auto; min-width: calc(20px * var(--fs, 1)); }
   .reset { all: unset; cursor: pointer; color: var(--accent); white-space: nowrap; }
   .reset:hover { text-decoration: underline; }
   .reset:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }

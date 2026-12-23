@@ -7,7 +7,7 @@ import { PROFILES } from "../modbus.js";
 import { DEFAULTS as ONEWIRE, LINK_PORT, OWSERVER_PORT } from "../onewire.js";
 import { deviceName, uniqueName } from "../names.js";
 import { pickDevice, usbKind } from "../usb.js";
-import { confirmDialog, copyText, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber } from "../ui.js";
+import { confirmDialog, copyText, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber, withUnit } from "../ui.js";
 
 const DEFAULTS = {
   name: "", device: "", port: 3333, enabled: true, template: "generic", baud: 9600, data_bits: 8, parity: "n", stop_bits: 1,
@@ -464,12 +464,12 @@ export class EditPage extends Page {
     return w ? html`<span class="hint" id="e-${key}" style="color:var(--warn)">${t("portWarn", { w: fieldError(w) })}</span>` : "";
   }
 
-  _input(key, label, { type = "text", hint = "", mono = false, number = false, disabled = false } = {}) {
+  _input(key, label, { type = "text", hint = "", mono = false, number = false, disabled = false, unit = "" } = {}) {
     const value = this.draft[key];
     return html`<label class="fld"><span class="lbl">${label}</span>
-      <input class="inp ${mono ? "mono" : ""}" type=${type} .value=${String(value ?? "")} inputmode=${number ? "numeric" : "text"} ?disabled=${disabled}
+      ${withUnit(html`<input class="inp ${mono ? "mono" : ""}" type=${type} .value=${String(value ?? "")} inputmode=${number ? "numeric" : "text"} ?disabled=${disabled}
         aria-invalid=${this._shown()[key] ? "true" : "false"} aria-describedby="e-${key}"
-        @input=${(e) => this._set({ [key]: number ? wholeNumber(e, value) : e.target.value })}>
+        @input=${(e) => this._set({ [key]: number ? wholeNumber(e, value) : e.target.value })}>`, unit)}
       <span class="fx">${this._err(key)}${hint ? html`<span class="hint">${hint}</span>` : ""}</span></label>`;
   }
 
@@ -710,8 +710,8 @@ export class EditPage extends Page {
           ${live ? this._mbTarget(chosen) : ""}
           ${onBus(d) && c?.tty ? this._fact(t("resolved"), c.tty) : ""}`),
         this._sec("pace", t("secPace"), pace, html`
-          ${listen ? html`<div class="grid2">${this._input("listen_max_age_s", t("mbListenAge"), { number: true, hint: t("mbListenAgeHint") })}</div>` : html`<div class="grid2">
-            ${this._input("request_timeout_ms", t("mbTimeout"), { number: true, hint: t("mbTimeoutHint") })}
+          ${listen ? html`<div class="grid2">${this._input("listen_max_age_s", t("mbListenAge"), { number: true, unit: "s", hint: t("mbListenAgeHint") })}</div>` : html`<div class="grid2">
+            ${this._input("request_timeout_ms", t("mbTimeout"), { number: true, unit: "ms", hint: t("mbTimeoutHint") })}
             ${this._input("retries", t("mbRetries"), { number: true, hint: t("mbRetriesHint") })}</div>`}
           <div class="rows">
             ${this._row("connect_delay_ms", t("rowConnectDelay"), { unit: "ms", hint: onBus(d) ? "" : t("mbConnectDelayHint") })}
@@ -841,7 +841,7 @@ export class EditPage extends Page {
           ${serial ? html`<label class="fld"><span class="lbl">${t("baud")}</span><select class="inp" @change=${(e) => this._set({ baud: Number(e.target.value) })}>
               ${[...new Set([...ENOCEAN_BAUDS, d.baud])].sort((a, b) => a - b).map((b) => html`<option value=${b} .selected=${b === d.baud}>${b}</option>`)}</select>
               ${this._err("baud")}</label>` : ""}
-          <div class="grid2">${this._input("send_gap_ms", t("eoGap"), { number: true, hint: t("eoGapHint") })}</div>
+          <div class="grid2">${this._input("send_gap_ms", t("eoGap"), { number: true, unit: "ms", hint: t("eoGapHint") })}</div>
           ${serial && c?.tty ? this._fact(t("resolved"), c.tty) : ""}`),
         this._sec("fallback", t("fbTitle"), main ? t("fbIsFallback", { a: main.name }) : fallback ? fallback.name : t("fbNone"), this._fallbackFields()),
         this._sec("replay", t("eoReplay"), t("eoReplaySum", { n: d.replay_size, m: Math.round(d.replay_max_age_s / 60), p: d.replay_persist ? t("eoReplayDisk") : t("eoReplayMem") }), html`
@@ -998,7 +998,7 @@ export class EditPage extends Page {
           <div class="fld"><span class="lbl" id="l-decode">${t("tcpDecode")}</span>
             <div class="seg" role="group" aria-labelledby="l-decode">${[["http", "HTTP"], ["", t("tcpDecodeNone")]].map(([v, l]) => html`<button type="button" aria-pressed=${d.tcp_decode === v ? "true" : "false"} @click=${() => this._set({ tcp_decode: v })}>${l}</button>`)}</div>
             <span class="hint">${t(d.tcp_decode === "http" ? "tcpDecodeHttpHint" : "tcpDecodeNoneHint")}</span>${this._err("tcp_decode")}</div>
-          ${d.tcp_decode === "http" ? this._input("request_timeout_ms", t("tcpTimeout"), { number: true, hint: t("tcpTimeoutHint") }) : ""}`))}
+          ${d.tcp_decode === "http" ? this._input("request_timeout_ms", t("tcpTimeout"), { number: true, unit: "ms", hint: t("tcpTimeoutHint") }) : ""}`))}
 
       ${this._group(t("grpAccess"),
         this._sec("net", t("secNet"), this._netSummary(d), html`<p class="hint">${t("ifNetSub")}</p>

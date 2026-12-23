@@ -240,6 +240,9 @@ export const toggle = (checked, label, onChange, disabled = false) => html`<butt
 /** After a change that redraws a row: the focus back to its field, or to its switch when the field is gone. */
 const refocus = (row) => requestAnimationFrame(() => row?.querySelector("input, .switch")?.focus());
 
+/** A full-width field with its unit beside it; used inside a label, so the unit is part of the field's name. */
+export const withUnit = (input, unit) => unit ? html`<span class="unit wide">${input}<span>${unit}</span></span>` : input;
+
 /** One setting as a row: name and explanation left, a narrow field with its unit (and a switch) right.
  * on: 0 means off, the switch sets this value or 0. base: the default; a value that differs is marked,
  * with a link back to it. err: the field's error line (its id is describedBy). An emptied field changes
