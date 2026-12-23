@@ -344,6 +344,8 @@ html, body { background: var(--bg); }`}function Et(){let o={};try{o=JSON.parse(l
     /* search and settings at the right end of the header, as in fritzbox-network */
     .header-end { flex: none; display: flex; align-items: center; gap: 4px; margin-right: -8px; }
     .header-end svg { display: block; width: 24px; height: 24px; }
+    /* beside the tabs the icons follow as closely as each other, not at the bar's gap */
+    @media (min-width: 961px) { .header-end { margin-left: -20px; } }
     @media (max-width: 600px), (pointer: coarse) {
       .header-end .iconbtn { width: 44px; height: 44px; }
       .header-end svg { width: 20px; height: 20px; }
