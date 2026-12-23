@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { lang, setClientNames, setLang, t } from "./i18n.js";
 import { base, tokens } from "./styles.js";
 import { applyTheme } from "./theme.js";
-import { confirmDialog, connectionState, focused, icon, logo, recordRates, sk, skeleton, trapTab } from "./ui.js";
+import { confirmDialog, clearOf, connectionState, focused, icon, logo, recordRates, sk, skeleton, trapTab } from "./ui.js";
 
 const POLL_MS = 2000;
 const POLL_TIMEOUT_MS = 10000;
@@ -64,7 +64,7 @@ export class DeviceProxyApp extends LitElement {
     main > dp-edit, main > dp-settings { display: block; max-width: 1152px; }
     .offline { max-width: var(--page-max); margin: 12px auto 0; padding: 0 24px; }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--surface);
-      padding: 12px 18px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: min(560px, calc(100vw - 32px)); z-index: 10; }
+      padding: 12px 18px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); width: max-content; max-width: min(560px, calc(100vw - 32px)); box-sizing: border-box; z-index: 10; }
     /* the sections need about 900 px beside the title; below that the tabs get a row of their own */
     @media (max-width: 960px) { nav { order: 3; flex: 1 1 100%; } nav a { min-height: 44px; } }
     @media (max-width: 600px) {
@@ -290,6 +290,23 @@ export class DeviceProxyApp extends LitElement {
     this.toast = text;
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => { this.toast = ""; }, 4500);
+  }
+
+  /** Once the toast is drawn: above a save bar or a form's buttons, also in a page of a page. */
+  async updated(changed) {
+    if (!changed.has("toast") || !this.toast) return;
+    const bar = (root) => {
+      for (const el of root.querySelectorAll("*")) {
+        if (el.matches(".actions, .savebar") && getComputedStyle(el).position === "sticky") return el;
+        const inside = el.shadowRoot && bar(el.shadowRoot);
+        if (inside) return inside;
+      }
+      return null;
+    };
+    await new Promise(requestAnimationFrame); // the page draws what came with the toast
+    const above = clearOf(bar(this.renderRoot)?.getBoundingClientRect(), window.innerHeight);
+    const toast = this.renderRoot.querySelector(".toast");
+    if (toast) toast.style.bottom = above === null ? "" : `${above}px`;
   }
 
   _page() {

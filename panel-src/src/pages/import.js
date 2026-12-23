@@ -239,6 +239,14 @@ export class ImportDialog extends Page {
     this.renderRoot.querySelector(".box").focus();
   }
 
+  /** A new step, or a button that was busy, leaves the focus on the page, where neither Esc nor
+   *  the Tab trap reaches: back to the dialog. */
+  updated(changed) {
+    if (!["preview", "done", "busy"].some((k) => changed.has(k))) return;
+    const box = this.renderRoot.querySelector(".box");
+    if (!this.busy && !box.matches(":focus-within, :focus")) box.focus();
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
     this._before?.focus?.();
