@@ -14,6 +14,7 @@
 
 ### Changed
 
+- **Recordings:** the folder shown below the file list now says what it is and how to reach it.
 - **UI polish:** general improvements to the look.
 
 ## 1.21.0 - 2026-12-23
