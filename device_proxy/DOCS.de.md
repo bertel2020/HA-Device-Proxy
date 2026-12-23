@@ -143,10 +143,13 @@ Oben stehen Name, Zustand, die Adresse für Home Assistant und der Ein-/Aus-Scha
 Reiter. Jeder Reiter hat eine eigene Adresse, Neuladen bleibt also darauf, und „Zurück“ verlässt
 die Verbindung.
 
-Unter **Aufzeichnungen** stehen die Dateien aller Verbindungen: oben, was gerade aufzeichnet,
-darunter die abgeschlossenen, mit Filter nach Verbindung und einer Suche nach Dateiname oder
-Verbindung. Ein Klick auf eine Spaltenüberschrift sortiert, ein zweiter dreht die Richtung (am
-Handy wählst du die Reihenfolge unter **Sortieren**).
+Unter **Aufzeichnungen** stehen die Dateien aller Verbindungen in einer Liste. Du filterst nach
+Verbindung, nach **Zustand** (Alle, Läuft, Fertig) und suchst nach Dateiname oder Verbindung; ein
+Klick auf eine Spaltenüberschrift sortiert, ein zweiter dreht die Richtung (am Handy wählst du die
+Reihenfolge unter **Sortieren**). Was gerade aufzeichnet, trägt einen roten Punkt und lässt sich mit
+**Stoppen** beenden. Ausgewählte Dateien lädst du zusammen als ZIP herunter oder löschst sie;
+**Alle löschen** löscht nach einer Rückfrage alle fertigen Dateien, auch ausgeblendete. Laufende
+Mitschnitte werden dabei nie gelöscht.
 
 Die Listen der **EnOcean-Sender**, der **1-Wire-Geräte** und der **Register als Entitäten** lassen
 sich genauso sortieren und durchsuchen.

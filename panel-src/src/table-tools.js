@@ -6,7 +6,7 @@ import { turn } from "./list.js";
 
 export const sortHead = (columns, sort, onSort) => columns.map((c) => {
   const on = sort.key === c.key;
-  return html`<th aria-sort=${on ? (sort.dir > 0 ? "ascending" : "descending") : nothing} style=${c.num ? "text-align:right" : ""}>
+  return html`<th aria-sort=${on ? (sort.dir > 0 ? "ascending" : "descending") : nothing} style=${c.num ? "text-align:right" : ""}>${c.lead || ""}
     <button type="button" @click=${() => onSort(turn(sort, c.key, c.dir))}>${c.label}<i aria-hidden="true">${on ? (sort.dir > 0 ? "▲" : "▼") : "↕"}</i></button></th>`;
 });
 

@@ -5,6 +5,22 @@ const base = new URL(".", location.href.split("#")[0]);
 
 export const url = (path) => new URL(path, base).href;
 
+/** A file the server puts together for this request, offered to the user as a download. */
+export async function download(path, body) {
+  let response;
+  try {
+    response = await fetch(url(path), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, { error: "network error" });
+  }
+  if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => null));
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") || "")?.[1] || "download";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
 export class ApiError extends Error {
   constructor(status, data) {
     super(fieldError((data && data.error) || `HTTP ${status}`));

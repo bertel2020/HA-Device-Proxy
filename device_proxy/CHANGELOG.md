@@ -17,6 +17,8 @@
 - **Events:** info, warning and error are a labelled field **Level** beside the other filters.
 - **More lists:** EnOcean senders, 1-Wire devices and **Registers as entities** can be sorted and searched the same way.
 - **Recordings:**
+  - One list with search, connection and **State** (all, running, finished); running recordings carry a red dot and can be stopped there.
+  - Select several files to download them as a ZIP or delete them; **Delete all** asks first, running ones are kept.
   - The list can be sorted by every column and searched by file name or connection.
   - The column headings stand out from the rows.
 - **Overview and connection page:**

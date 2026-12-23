@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrangeFiles, nextSort } from "../src/file-list.js";
+import { arrangeFiles, forDeletion, nextSort } from "../src/file-list.js";
 
 const names = { a: "Zähler", b: "Heizung" };
 const name = (id) => names[id];
@@ -29,4 +29,8 @@ test("a column starts in its natural direction and turns on the second click", (
   assert.deepEqual(nextSort({ key: "modified", dir: -1 }, "name"), { key: "name", dir: 1 });
   assert.deepEqual(nextSort({ key: "name", dir: 1 }, "name"), { key: "name", dir: -1 });
   assert.deepEqual(nextSort({ key: "name", dir: 1 }, "size"), { key: "size", dir: -1 });
+});
+
+test("what is being written is never deleted with others", () => {
+  assert.deepEqual(forDeletion(files, new Set(["a-2.log"])), { names: ["b-10.log", "b-9.log"], kept: 1 });
 });

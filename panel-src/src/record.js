@@ -41,12 +41,12 @@ async function deleteFile(page, name) {
 }
 
 /** View, download and delete of one file; the running EnOcean recording is kept. */
-export const fileActions = (page, f) => {
-  const capturing = page.state.capture?.file === f.name;
+export const fileActions = (page, f, { keep = "" } = {}) => {
+  const why = page.state.capture?.file === f.name ? t("eoI_capture") : keep; // why it cannot be deleted now
   return html`<div class="acts">
     ${f.name.includes(".log") ? html`<a class="iconbtn" href="#/trace/${f.connection || "-"}/${encodeURIComponent(f.name)}" title=${t("tfView")} aria-label="${f.name} ${t("tfView")}">${icon("eye", 18)}</a>` : ""}
     <a class="iconbtn" href=${url(`api/trace/${encodeURIComponent(f.name)}`)} download title=${t("download")} aria-label="${f.name} ${t("download")}">${icon("download", 18)}</a>
-    <button class="iconbtn del" ?disabled=${capturing} title=${capturing ? t("eoI_capture") : t("delete")} aria-label="${f.name} ${t("delete")}" @click=${() => deleteFile(page, f.name)}>${icon("trash", 18)}</button></div>`;
+    <button class="iconbtn del" ?disabled=${!!why} title=${why || t("delete")} aria-label="${f.name} ${t("delete")}" @click=${() => deleteFile(page, f.name)}>${icon("trash", 18)}</button></div>`;
 };
 
 export const fileStyles = css`

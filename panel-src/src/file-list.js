@@ -13,3 +13,9 @@ export function arrangeFiles(files, { query = "", key, dir }, connectionName) {
   return files.filter((f) => words.every((w) => text(f).includes(w)))
     .sort((a, b) => dir * compare(value(a), value(b)) || b.modified - a.modified);
 }
+
+/** Of these files the ones that may go, and how many stay as they are still written. */
+export function forDeletion(files, writing) {
+  const names = files.filter((f) => !writing.has(f.name)).map((f) => f.name);
+  return { names, kept: files.length - names.length };
+}

@@ -137,10 +137,12 @@ At the top are the name, the state, the address for Home Assistant and the on/of
 them the tabs. Every tab has its own address, so reloading stays on it, and "back" leaves the
 connection.
 
-**Recordings** holds the files of all connections: what is recording now at the top, the finished
-ones below, with a filter by connection and a search for file name or connection. A click on a
-column heading sorts, a second one turns the order round (on a phone choose the order under
-**Sort**).
+**Recordings** holds the files of all connections in one list. Filter by connection and **State**
+(all, running, finished) and search for file name or connection; a click on a column heading sorts,
+a second one turns the order round (on a phone choose the order under **Sort**). What is recording
+now carries a red dot and can be ended with **Stop**. Download selected files together as a ZIP or
+delete them; **Delete all** deletes, after asking, every finished file, hidden ones too. Running
+recordings are never deleted that way.
 
 The lists of **EnOcean senders**, **1-Wire devices** and **Registers as entities** can be sorted
 and searched the same way.

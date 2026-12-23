@@ -15,7 +15,9 @@ import logging
 import os
 import re
 import struct
+import tempfile
 import time
+import zipfile
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
 from importlib import resources
@@ -148,6 +150,7 @@ class Response:
     # a file sent after the head in blocks, its first length bytes (body stays empty)
     file: Path | None = None
     length: int = 0
+    temporary: bool = False  # made for this answer: removed after it
 
 
 def ok(data: Any = None, status: int = 200) -> Response:
@@ -155,6 +158,20 @@ def ok(data: Any = None, status: int = 200) -> Response:
 
 
 Handler = Callable[[Request], Awaitable[Response]]
+
+
+def _zip_files(paths: list[Path]) -> Path:
+    """The files in a new ZIP among the temporary files; one still recorded as far as it is."""
+    handle, name = tempfile.mkstemp(prefix="recordings-", suffix=".zip")
+    archive = Path(name)
+    try:
+        with os.fdopen(handle, "wb") as out, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for path in paths:
+                z.write(path, path.name)
+    except BaseException:
+        archive.unlink(missing_ok=True)
+        raise
+    return archive
 
 
 def _own_certificate() -> dict[str, object] | None:
@@ -250,6 +267,8 @@ class WebServer:
         self._route("POST", r"api/versions/(?P<id>\d{1,15})/restore", self.restore)
         self._route("GET", r"api/versions/(?P<id>\d{1,15})/effects", self.restore_effects)
         self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/incident", self.incident)
+        self._route("POST", r"api/traces/zip", self.trace_zip)
+        self._route("POST", r"api/traces/delete", self.delete_traces)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/view", self.trace_view)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/pcap", self.trace_pcap)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/compare", self.trace_compare)
@@ -338,7 +357,11 @@ class WebServer:
                 self._write(writer, response)
                 await writer.drain()
                 if response.file is not None:
-                    await self._send_file(writer, response.file, response.length)
+                    try:
+                        await self._send_file(writer, response.file, response.length)
+                    finally:
+                        if response.temporary:
+                            response.file.unlink(missing_ok=True)
         except (ConnectionError, asyncio.IncompleteReadError):
             pass
         except HttpError as err:
@@ -931,6 +954,50 @@ class WebServer:
             file=path,
             length=path.stat().st_size,  # one still recorded: as far as it is now
         )
+
+    def _chosen_traces(self, request: Request) -> tuple[list[Path], list[str]]:
+        """The files of the body's names, and the names that are gone; a wrong name refuses all."""
+        names = request.json().get("names")
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+            raise HttpError(400, "names: a list of file names")
+        paths, gone = [], []
+        for name in dict.fromkeys(names):
+            try:
+                paths.append(self._trace_path(name))
+            except HttpError as err:
+                if err.status != 404:
+                    raise
+                gone.append(name)
+        return paths, gone
+
+    async def trace_zip(self, request: Request) -> Response:
+        """Several recordings as one file, written to the disk: they can be hundreds of MB."""
+        paths, gone = self._chosen_traces(request)
+        if gone:
+            raise HttpError(404, f"no such file: {gone[0]}")
+        archive = await asyncio.to_thread(_zip_files, paths)
+        stamp = time.strftime("%Y%m%d-%H%M")
+        return Response(
+            200,
+            b"",
+            "application/zip",
+            {"Content-Disposition": f'attachment; filename="device-proxy-recordings-{stamp}.zip"'},
+            file=archive,
+            length=archive.stat().st_size,
+            temporary=True,
+        )
+
+    async def delete_traces(self, request: Request) -> Response:
+        paths, gone = self._chosen_traces(request)
+        capture = self.c.captures.current
+        deleted, kept = [], gone
+        for path in paths:
+            if capture is not None and capture.path.name == path.name:
+                kept.append(path.name)  # still being written
+                continue
+            os.unlink(path)
+            deleted.append(path.name)
+        return ok({"deleted": deleted, "kept": kept})
 
     async def trace_view(self, request: Request) -> Response:
         """A recorded file as a timeline, one page of what matches."""

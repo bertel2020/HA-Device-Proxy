@@ -17,6 +17,8 @@
 - **Ereignisse:** Info, Warnung und Fehler stehen als beschriftetes Feld **Stufe** neben den anderen Filtern.
 - **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich ebenso sortieren und durchsuchen.
 - **Aufzeichnungen:**
+  - Eine Liste mit Suche, Verbindung und **Zustand** (Alle, Läuft, Fertig); laufende Mitschnitte tragen einen roten Punkt und lassen sich dort stoppen.
+  - Mehrere Dateien auswählen und als ZIP herunterladen oder löschen; **Alle löschen** fragt vorher, laufende bleiben erhalten.
   - Die Liste lässt sich nach jeder Spalte sortieren und nach Dateiname oder Verbindung durchsuchen.
   - Die Spaltenüberschriften heben sich von den Zeilen ab.
 - **Übersicht und Seite einer Verbindung:**
