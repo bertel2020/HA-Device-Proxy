@@ -14,7 +14,15 @@
 
 ### Changed
 
+- **Events:** info, warning and error are a labelled field **Level** beside the other filters.
+- **More lists:** EnOcean senders, 1-Wire devices and **Registers as entities** can be sorted and searched the same way.
+- **Recordings:**
+  - One list with search, connection and **State** (all, running, finished); running recordings carry a red dot and can be stopped there.
+  - Select several files to download them as a ZIP or delete them; **Delete all** asks first, running ones are kept.
+  - The list can be sorted by every column and searched by file name or connection.
+  - The column headings stand out from the rows.
 - **Overview and connection page:**
+  - The data rate is the mean of the last minute and so fits the packet rate.
   - **Packet rate:** what came from the device in the last minute (telegrams, answers or data packets), in the overview and on the card **Data from the device**, there also with the peak and the count since start.
   - The overview no longer has the column **Address for Home Assistant**; the address is at the top of a connection's page.
   - Larger text and signs on the cards of the overview.
@@ -22,6 +30,10 @@
   - Every page is laid out in cards with a sign and a heading, with rows of the same kind; summarizing events has two fields of their own.
   - **Help and info** shows the logo with its name.
   - **Older recordings to keep** is now 10 by default (was 3), so a connection that records can use up to 55 MB; an existing installation keeps its value.
+
+### Fixed
+
+- **Stability:** the figures on the cards stand on one line, and the percentage no longer wraps.
 
 ## 1.20.0 - 2026-12-23
 

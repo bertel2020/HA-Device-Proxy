@@ -97,8 +97,7 @@ ist. Am Handy stehen die ersten drei in Kurzform da, der Rest hinter „weitere 
 1-Wire, Netzwerk). Jede Zeile hat links einen Balken in der Farbe ihres Status (grün läuft, blau
 Ersatz oder reserviert, orange wartet oder mit Hinweis, rot Fehler, grau aus) und zeigt Zustand,
 Clients, die Paketrate (was vom Gerät in der letzten Minute kam: Telegramme bei EnOcean,
-Antworten bei Modbus und 1-Wire, sonst Datenpakete), die Datenrate vom Gerät mit ihrer Kurve
-der letzten Minute, die letzten Daten und den Schalter. Neben dem Zustand stehen kleine Hinweise
+Antworten bei Modbus und 1-Wire, sonst Datenpakete), die Datenrate vom Gerät (Mittel der letzten Minute) mit ihrer Kurve, die letzten Daten und den Schalter. Neben dem Zustand stehen kleine Hinweise
 wie „zeichnet auf“, die Funkzeit bei EnOcean oder fehlende 1-Wire-Geräte. Alle Zeilen sind gleich
 hoch: was nicht passt, wird gekürzt oder weggelassen und steht auf der Seite der Verbindung, wie
 auch die Zähler (Telegramme, Anfragen, Lesezugriffe). Am Handy und in schmalen Fenstern hat jede
@@ -144,8 +143,16 @@ Oben stehen Name, Zustand, die Adresse für Home Assistant und der Ein-/Aus-Scha
 Reiter. Jeder Reiter hat eine eigene Adresse, Neuladen bleibt also darauf, und „Zurück“ verlässt
 die Verbindung.
 
-Unter **Aufzeichnungen** stehen die Dateien aller Verbindungen: oben, was gerade aufzeichnet,
-darunter die abgeschlossenen, mit Filter nach Verbindung.
+Unter **Aufzeichnungen** stehen die Dateien aller Verbindungen in einer Liste. Du filterst nach
+Verbindung, nach **Zustand** (Alle, Läuft, Fertig) und suchst nach Dateiname oder Verbindung; ein
+Klick auf eine Spaltenüberschrift sortiert, ein zweiter dreht die Richtung (am Handy wählst du die
+Reihenfolge unter **Sortieren**). Was gerade aufzeichnet, trägt einen roten Punkt und lässt sich mit
+**Stoppen** beenden. Ausgewählte Dateien lädst du zusammen als ZIP herunter oder löschst sie;
+**Alle löschen** löscht nach einer Rückfrage alle fertigen Dateien, auch ausgeblendete. Laufende
+Mitschnitte werden dabei nie gelöscht.
+
+Die Listen der **EnOcean-Sender**, der **1-Wire-Geräte** und der **Register als Entitäten** lassen
+sich genauso sortieren und durchsuchen.
 
 | Reiter | Inhalt |
 |---|---|

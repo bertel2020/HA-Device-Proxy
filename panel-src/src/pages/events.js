@@ -21,13 +21,17 @@ export class EventsPage extends Page {
     .short { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
     .short li { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); min-width: 0; overflow-wrap: anywhere; }
     .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 20px; }
-    .lv { min-height: 40px; padding: 0 14px; border-radius: var(--control-radius); cursor: pointer; font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 500; border: 1px solid var(--input-line); background: var(--surface); color: var(--muted); }
-    .lv[aria-pressed="true"].info { background: var(--accent-soft); color: var(--accent-hover); border-color: var(--accent); }
-    .lv[aria-pressed="true"].warning { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
-    .lv[aria-pressed="true"].error { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); }
+    /* one field like the others: as high, with a label; a dot says the level, the tint that it shows */
+    .lvfld .seg { min-height: 42px; flex-wrap: nowrap; }
+    .lvfld .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; white-space: nowrap; color: var(--muted); }
+    .lvfld .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 700; }
+    .lvfld .seg button .dot { color: var(--accent); }
+    .lvfld .seg button.warning .dot { color: var(--warn); }
+    .lvfld .seg button.error .dot { color: var(--bad); }
+    .lvfld .seg button[aria-pressed="false"] .dot { opacity: .35; }
+    .lvfld .seg button[aria-pressed="true"]:focus-visible { outline-color: var(--accent); }
     .log { max-height: max(320px, calc(100vh - 330px)); overflow: auto; }
     .dayrow { padding: 6px 16px; font-size: max(10.5px, calc(12px * var(--fs, 1))); font-weight: 500; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line-2); position: sticky; top: 0; }
-    .lv { display: inline-flex; align-items: center; gap: 6px; }
     .name { font-weight: 500; color: inherit; text-decoration: none; }
     a.name:hover { text-decoration: underline; }
     .line { display: grid; grid-template-columns: 130px 78px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 16px; border-bottom: 1px solid var(--line-2); }
@@ -35,9 +39,14 @@ export class EventsPage extends Page {
     .statcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; }
     .statcards .card { border: 1px solid var(--line-2); box-shadow: none; }
     .fig { font-size: calc(var(--num-l) * var(--fs, 1)); font-weight: 300; letter-spacing: -.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+    /* label above, figure below: the figures stand on one line however the labels wrap */
+    .figs { display: flex; gap: 20px; }
+    .figs > div { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+    .figs > div:last-child { flex: none; }
+    .fig { white-space: nowrap; }
     .bars { display: flex; align-items: flex-end; gap: 2px; height: 36px; }
     .bars span { flex: 1; min-width: 2px; border-radius: 2px; background: var(--line); }
-    @media (max-width: 600px) { .lv, .filters .inp, .card .btn { min-height: 44px; } }
+    @media (max-width: 600px) { .lvfld { width: 100%; } .lvfld .seg { align-self: stretch; } .lvfld .seg button, .filters .inp, .card .btn { min-height: 44px; } }
   `];
 
   constructor() {
@@ -134,7 +143,7 @@ export class EventsPage extends Page {
   }
 
   _figures(st, days) {
-    return html`<div style="display:flex;gap:20px">
+    return html`<div class="figs">
       <div><div class="label">${tn("drops", days, { d: days })}</div><div class="fig">${st.drops}</div></div>
       <div><div class="label">${t("availability")}</div><div class="fig">${this._percent(st)} %</div></div></div>`;
   }
@@ -193,8 +202,8 @@ export class EventsPage extends Page {
             ${periods.map(([days, label]) => html`<option value=${days} .selected=${this.range === days}>${label}</option>`)}</select></label>
         <label class="fld" style="flex:1 1 220px"><span class="lbl">${t("search")}</span>
           <input class="inp" type="search" .value=${this.query} placeholder=${t("searchPh")} @input=${(e) => this._search(e.target.value)}></label>
-        <div role="group" aria-label=${t("levelGroup")} style="display:flex;flex-wrap:wrap;gap:6px">${LEVELS.map((lv) => html`<button class="lv ${lv}" aria-pressed=${this.levels.has(lv) ? "true" : "false"}
-          @click=${() => { const s = new Set(this.levels); s.has(lv) ? s.delete(lv) : s.add(lv); this.levels = s; }}>${this.levels.has(lv) ? icon("check", 14) : ""}${t(`lv_${lv}`)}${counts[lv] ? html` <span style="opacity:.8">${counts[lv]}</span>` : ""}</button>`)}</div>
+        <div class="fld lvfld"><span class="lbl">${t("levelGroup")}</span><div class="seg" role="group" aria-label=${t("levelGroup")}>${LEVELS.map((lv) => html`<button type="button" class=${lv} aria-pressed=${this.levels.has(lv) ? "true" : "false"}
+          @click=${() => { const s = new Set(this.levels); s.has(lv) ? s.delete(lv) : s.add(lv); this.levels = s; }}><i class="dot"></i>${t(`lv_${lv}`)}${counts[lv] ? html` <span>${counts[lv]}</span>` : ""}</button>`)}</div></div>
       </div>
       <section class="card" style="padding:0;gap:0;overflow:hidden" aria-label=${t("eventsTitle")}>
         <div class="row" style="padding:12px 16px;border-bottom:1px solid var(--line)">

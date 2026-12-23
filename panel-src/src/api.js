@@ -5,6 +5,22 @@ const base = new URL(".", location.href.split("#")[0]);
 
 export const url = (path) => new URL(path, base).href;
 
+/** A file the server puts together for this request, offered to the user as a download. */
+export async function download(path, body) {
+  let response;
+  try {
+    response = await fetch(url(path), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, { error: "network error" });
+  }
+  if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => null));
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") || "")?.[1] || "download";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
 export class ApiError extends Error {
   constructor(status, data) {
     super(fieldError((data && data.error) || `HTTP ${status}`));
@@ -40,7 +56,7 @@ export async function api(path, { method = "GET", body, timeout } = {}) {
 
 // What the status adds to a connection; dropped before the connection is saved again.
 const STATUS_KEYS = ["alias", "present", "tty", "usb", "running", "pending", "clients", "kept_open", "bytes_from_device",
-  "bytes_to_device", "rate_from_device", "rate_to_device", "last_data", "line_errors", "line_errors_seen", "moved_to", "exclusive", "latency", "addresses", "modbus", "enocean"];
+  "bytes_to_device", "rate_from_device", "rate_to_device", "data_rate", "bytes_seen", "packet_rate", "packets_from_device", "last_data", "line_errors", "line_errors_seen", "moved_to", "exclusive", "latency", "addresses", "modbus", "enocean"];
 
 export const toConnection = (status) => Object.fromEntries(Object.entries(status).filter(([k]) => !STATUS_KEYS.includes(k)));
 

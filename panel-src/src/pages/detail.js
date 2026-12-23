@@ -7,6 +7,8 @@ import { clientsTable as owClients, oneWireCard, writesCard as owWrites } from "
 import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, rows as decodeRows, sensorYaml, swapsFor, timingTips, width } from "../modbus.js";
 import { clientName, eventText, has, lang, t, tn } from "../i18n.js";
 import { modeLabel } from "../record.js";
+import { arrange } from "../list.js";
+import { searchField, sortHead, tableStyles } from "../table-tools.js";
 import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber } from "../ui.js";
 import { certificatesCard, offered } from "../tls.js";
 
@@ -21,12 +23,12 @@ const LINE_ERRORS = [["frame", "frame"], ["parity", "parity"], ["overrun", "over
 export class DetailPage extends Page {
   static properties = {
     state: { attribute: false }, events: { attribute: false }, connectionId: {}, tab: { attribute: false }, sub: { attribute: false },
-    chunks: { state: true }, paused: { state: true }, ascii: { state: true }, copied: { state: true },
+    chunks: { state: true }, regQuery: { state: true }, regSort: { state: true }, paused: { state: true }, ascii: { state: true }, copied: { state: true },
     meter: { state: true }, job: { state: true }, search: { state: true }, dir: { state: true },
     mbForm: { state: true }, mbResult: { state: true }, acForm: { state: true }, acResult: { state: true }, wrForm: { state: true }, wrResult: { state: true }, scan: { state: true }, scanForm: { state: true }, mbDecode: { state: true }, mbEntity: { state: true }, maint: { state: true }, restarting: { state: true },
   };
 
-  static styles = [...Page.styles, css`
+  static styles = [...Page.styles, tableStyles, css`
     .quiet { padding: 16px 20px; }
     .quiet .note-s { font-size: calc(13px * var(--fs, 1)); color: var(--muted); line-height: 1.35; padding-top: 4px; }
     .kv { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); gap: 10px 16px; }
@@ -93,6 +95,8 @@ export class DetailPage extends Page {
   constructor() {
     super();
     this.chunks = [];
+    this.regQuery = "";
+    this.regSort = { key: "name", dir: 1 };
     this.paused = false;
     this.ascii = true;
     this.search = "";
@@ -230,7 +234,7 @@ export class DetailPage extends Page {
 
   willUpdate(changed) {
     if (changed.has("connectionId")) {
-      this.chunks = []; this._after = 0; this._samples = []; this._pktSamples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
+      this.regQuery = ""; this.chunks = []; this._after = 0; this._samples = []; this._pktSamples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
       this.job = this.scan = this.meter = this.mbResult = this.wrResult = null; this.copied = false;
       this._stopJobs();
       this._visited.clear();
@@ -243,7 +247,7 @@ export class DetailPage extends Page {
     if (changed.has("state")) {
       const c = this.connection(this.connectionId);
       if (c) {
-        this._samples = [...this._samples, c.rate_from_device].slice(-SAMPLES);
+        this._samples = [...this._samples, c.data_rate].slice(-SAMPLES);
         this._pktSamples = [...(this._pktSamples || []), c.packet_rate].slice(-SAMPLES);
       }
       if (c && c.kind === "modbus" && c.modbus && typeof c.modbus.requests === "number") {
@@ -538,10 +542,17 @@ export class DetailPage extends Page {
     const rows = (c.register_entities || "").split("\n").map((l) => l.trim().split(/\s+/)).filter((p) => p.length >= 9);
     if (!rows.length) return html`<section class="card" aria-labelledby="t-mbent"><h2 id="t-mbent">${t("mbEntities")}</h2><p class="hint">${t("mbEntitiesNone")}</p></section>`;
     const values = (c.modbus || {}).entity_values || {};
+    const all = rows.map((p) => ({ name: p.slice(8).join(" "), unit: p[0], address: p[2], uom: p[6], value: values[`reg_${p[0]}_${p[1]}_${p[2]}`] }));
+    const columns = [{ key: "name", label: "Name", dir: 1 }, { key: "unit", label: "Unit", dir: 1 }, { key: "address", label: t("mbAddress"), dir: 1 }, { key: "value", label: t("mbValue"), dir: -1, num: true }];
+    const { key, dir } = this.regSort;
+    const shown = arrange(all, { query: this.regQuery, dir, text: (r) => `${r.name} ${r.address}`, value: (r) => (key === "unit" || key === "address" ? Number(r[key]) : r[key]) });
     return foldCard("device_proxy.mbentities", "t-mbent", t("mbEntities"), tn("mbEntitiesCard", rows.length, { n: rows.length, s: c.entity_seconds }), html`
-      <div class="scroll"><table><thead><tr><th>Name</th><th>Unit</th><th>${t("mbAddress")}</th><th style="text-align:right">${t("mbValue")}</th></tr></thead>
-        <tbody>${rows.map((p) => { const v = values[`reg_${p[0]}_${p[1]}_${p[2]}`]; return html`<tr><td>${p.slice(8).join(" ")}</td><td class="mono">${p[0]}</td><td class="mono">${p[2]}</td>
-          <td style="text-align:right">${v === null || v === undefined ? "–" : html`${fmtValue(v)}${p[6] !== "-" ? ` ${p[6]}` : ""}`}</td></tr>`; })}</tbody></table></div>`, false, "", true);
+      <div class="filters">${searchField(this.regQuery, t("mbEntitiesSearch"), (q) => { this.regQuery = q; })}
+        <span class="hint count" role="status">${t("shownOf", { n: shown.length, m: all.length })}</span></div>
+      ${shown.length ? html`<div class="scroll"><table class="sorted"><thead><tr>${sortHead(columns, this.regSort, (sort) => { this.regSort = sort; })}</tr></thead>
+        <tbody>${shown.map((r) => html`<tr><td>${r.name}</td><td class="mono">${r.unit}</td><td class="mono">${r.address}</td>
+          <td style="text-align:right">${r.value === null || r.value === undefined ? "–" : html`${fmtValue(r.value)}${r.uom !== "-" ? ` ${r.uom}` : ""}`}</td></tr>`)}</tbody></table></div>`
+        : html`<p class="hint">${t("listNoMatch")}</p>`}`, false, "", true);
   }
 
   /** The decoded register as an entity: one more line in the connection's register_entities. */
@@ -964,11 +975,11 @@ export class DetailPage extends Page {
     const rateCard = html`<section class="card" aria-labelledby="t-rate">
             <h2 id="t-rate">${t("dataFromDevice")}</h2>
             <div style="display:flex;flex-wrap:wrap;gap:8px 48px">
-              <div><div class="big">${fmtRate(c.rate_from_device)}</div><span class="hint">${t("dataRate")}</span></div>
-              <div><div class="big">${c.packet_rate.toLocaleString(lang)}<small>/min</small></div><span class="hint">${t(`pkt_${c.kind}`)}</span></div></div>
+              <div><div class="big">${fmtRate(c.data_rate)}</div><span class="hint">${t("dataRate")}</span></div>
+              <div><div class="big">${c.packet_rate.toLocaleString(lang)}<small>/min</small></div><span class="hint">${tn(`pkt_${c.kind}`, c.packet_rate)}</span></div></div>
             ${this._sparkline()}
-            <div class="row hint" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))"><span>${t("sparkOld")}</span><span>${t("sparkPeak", { r: fmtRate(Math.max(...this._samples, 0)) })} · ${Math.max(...(this._pktSamples || []), 0).toLocaleString(lang)} ${t(`pkt_${c.kind}`)}/min</span><span>${t("sparkNow")}</span></div>
-            <div class="row hint"><span>${t("lastData")}: ${c.last_data ? fmtAgo(c.last_data) : t("never")}</span><span>${t("sinceStart", { b: `${fmtBytes(c.bytes_from_device)} · ${c.packets_from_device.toLocaleString(lang)} ${t(`pkt_${c.kind}`)}` })}</span></div>
+            <div class="row hint" style="font-size: max(10.5px, calc(12px * var(--fs, 1)))"><span>${t("sparkOld")}</span><span>${t("sparkPeak", { r: fmtRate(Math.max(...this._samples, 0)) })} · ${Math.max(...(this._pktSamples || []), 0).toLocaleString(lang)} ${tn(`pkt_${c.kind}`, Math.max(...(this._pktSamples || []), 0))}/min</span><span>${t("sparkNow")}</span></div>
+            <div class="row hint"><span>${t("lastData")}: ${c.last_data ? fmtAgo(c.last_data) : t("never")}</span><span>${t("sinceStart", { b: `${fmtBytes(c.bytes_seen)} · ${c.packets_from_device.toLocaleString(lang)} ${tn(`pkt_${c.kind}`, c.packets_from_device)}` })}</span></div>
           </section>`;
     const recentCard = html`<section class="card" id="recent" aria-labelledby="t-recent">
             <div class="row"><h2 id="t-recent">${t("recent")}</h2><a href="#/events/${c.id}" style="font-size: calc(13px * var(--fs, 1))">${t("allEventsOf", { n: c.name })}</a></div>
@@ -980,7 +991,7 @@ export class DetailPage extends Page {
     const quiet = !c.last_data && !le;
     const quietCard = html`<section class="card quiet" aria-label=${t("dataFromDevice")}>
             <div class="counters">
-              <div class="well"><span class="hint">${t("dataFromDevice")}</span><b>${fmtRate(c.rate_from_device)}</b></div>
+              <div class="well"><span class="hint">${t("dataFromDevice")}</span><b>${fmtRate(c.data_rate)}</b></div>
               <div class="well"><span class="hint">${t("tileLast")}</span><b>${t("never")}</b></div>
               <div class="well"><span class="hint">${t("line")}</span><span class="note-s">${!c.clients.length || c.line_errors !== null ? t("lineClosed") : t("lineUnsupported")}</span></div>
             </div></section>`;
