@@ -12,55 +12,54 @@
 
 ## Unreleased
 
+### New
+
+- **Recordings:**
+  - One list with search, connection and **State** (all, running, finished), sortable by every column; it is also on a connection's **Live and recording** tab.
+  - Running recordings carry a red dot and can be stopped there.
+  - Select several files to download them as a ZIP or delete them.
+  - **Delete all** (with a filter or search **Delete shown**) asks first; running ones are kept, excerpts saved on problems and EnOcean captures go only if ticked.
+- **Packet rate:** what came from the device in the last minute (telegrams, answers or data packets), in the overview and on the card **Data from the device**, there also with the peak and the count since start.
+- **More lists:** EnOcean senders, 1-Wire devices and **Registers as entities** can be sorted and searched.
+
 ### Changed
 
-- **More lists:** EnOcean senders, 1-Wire devices and **Registers as entities** can be sorted and searched the same way.
-- **Recordings:**
-  - The files of a connection (tab **Live and recording**) are in the same list, with stop and selection.
-  - **Delete all** keeps excerpts saved on problems and EnOcean captures unless you tick them.
-  - A selection hidden by a filter or the search is neither deleted nor downloaded.
-  - One list with search, connection and **State** (all, running, finished); running recordings carry a red dot and can be stopped there.
-  - Select several files to download them as a ZIP or delete them; **Delete all** asks first, running ones are kept.
-  - The list can be sorted by every column and searched by file name or connection.
-- **Overview and connection page:**
+- **Overview:**
   - The data rate is the mean of the last minute and so fits the packet rate.
-  - **Packet rate:** what came from the device in the last minute (telegrams, answers or data packets), in the overview and on the card **Data from the device**, there also with the peak and the count since start.
-  - The overview no longer has the column **Address for Home Assistant**; the address is at the top of a connection's page.
-- **Settings:**
-  - **Older recordings to keep** is now 10 by default (was 3), so a connection that records can use up to 55 MB; an existing installation keeps its value.
+  - The column **Address for Home Assistant** is gone; the address is at the top of a connection's page.
+- **Older recordings to keep:** now 10 by default (was 3), so a connection that records can use up to 55 MB; an existing installation keeps its value.
 - **UI polish:** general improvements to the look.
 
 ### Fixed
 
-- **EnOcean fallback:** swapping the hardware no longer sometimes gives "fallback lost" as the reason for switching back.
-- **Home Assistant buttons:** saving MQTT settings while a button restarts a connection no longer hangs until the app is restarted.
-- **Test case:** the export works again for Modbus and 1-Wire connections.
-- **Using the interface:**
-  - Messages no longer cover the buttons at the bottom.
-  - A setting the app refuses shows the reason at its field, and the message names the field.
-  - In the import dialog the keyboard focus stays in the dialog from step to step.
-- **Network devices:**
-  - With HTTPS devices, programs that closed no longer keep a connection to the device open, and new ones are no longer turned away.
-  - Large downloads no longer fill the memory and the recording; what is missing is noted.
-  - Passwords and tokens in XML, more headers, numbers, nested JSON and encoded forms are hidden too.
-- **Deleting recordings:**
-  - With a filter or search the button reads **Delete shown** and deletes only what you see; saved excerpts go only if ticked.
-  - Open questions close when you change page; files the app kept are reported.
-  - Foreign files in the recording folder no longer block **Delete all** and the ZIP download.
-  - Deleting the running recording starts a new file, and a connection no longer takes over the files of a deleted namesake.
-- **Nothing gets lost any more:**
-  - What you type while saving and ticks set in quick succession are kept; a double click imports once.
-  - The app asks before going back to the forms and warns when restoring over unsaved changes.
-  - Late answers of tools no longer show at the wrong connection.
-- **Clearer display:** config history with old and new values, technical errors translated in German, the real time span on the curves.
-- **Search:** devices are also found by connection name and by IDs without separators.
 - **Restarts and switches:**
+  - Saving MQTT settings while a button in Home Assistant restarts a connection no longer hangs until the app is restarted.
   - A power cycle without a reachable Home Assistant is made up for, and a device left off is switched on again.
   - Restarts of one connection at the same time no longer disturb each other; **Disconnect clients** does not count the app's own.
   - On a full disk, blocks and the end of maintenance take effect later.
 - **Home Assistant:** changed MQTT credentials are picked up without a restart, and EnOcean discovery no longer stays after a gateway is deleted.
+- **EnOcean fallback:** swapping the hardware no longer sometimes gives "fallback lost" as the reason for switching back.
+- **Network devices:**
+  - With HTTPS devices, programs that closed no longer keep a connection to the device open, and new ones are no longer turned away.
+  - Large downloads no longer fill the memory and the recording; what is missing is noted.
+  - Passwords and tokens in XML, more headers, numbers, nested JSON and encoded forms are hidden too.
+  - A broken address in a request no longer ends the connection.
+- **Recordings:**
+  - Deleting the running recording starts a new file.
+  - A connection no longer takes over the files of a deleted namesake.
+- **Input:**
+  - What you type while saving and ticks set in quick succession are kept; a double click imports once.
+  - The app asks before going back to the forms and warns when restoring over unsaved changes.
+  - A setting the app refuses shows the reason at its field, and the message names the field.
+- **Using the interface:**
+  - Messages no longer cover the buttons at the bottom.
+  - Open questions close when you change page, and late answers no longer show at the wrong connection.
+  - In the import dialog the keyboard focus stays in the dialog from step to step.
+  - The search also finds devices by connection name and by IDs without separators.
+- **Display:** config history with old and new values, technical errors in your language, the real time span on the curves.
 - **Security:** blocked computers no longer reach the playback, and the diagnostics hold no host names of earlier devices.
-- **Rare crashes:** an import file that cannot be renamed, a broken address in a request, an aborted ZIP download.
+- **Test case:** the export works again for Modbus and 1-Wire connections.
+- **App start:** an import file that cannot be renamed no longer leads to a restart loop.
 
 ## 1.20.0 - 2026-12-23
 

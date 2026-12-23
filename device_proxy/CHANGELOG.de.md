@@ -12,55 +12,54 @@
 
 ## Unreleased
 
+### Neu
+
+- **Aufzeichnungen:**
+  - Eine Liste mit Suche, Verbindung und **Zustand** (Alle, Läuft, Fertig), nach jeder Spalte sortierbar; sie steht auch im Reiter **Live und Aufzeichnung** einer Verbindung.
+  - Laufende Aufzeichnungen tragen einen roten Punkt und lassen sich dort stoppen.
+  - Mehrere Dateien auswählen und als ZIP herunterladen oder löschen.
+  - **Alle löschen** (bei Filter oder Suche **Angezeigte löschen**) fragt vorher; laufende bleiben erhalten, bei Fehlern gesicherte Ausschnitte und EnOcean-Aufzeichnungen gehen nur mit Häkchen.
+- **Paketrate:** was in der letzten Minute vom Gerät kam (Telegramme, Antworten oder Datenpakete), in der Übersicht und auf der Karte **Daten vom Gerät**, dort auch mit Spitze und Anzahl seit dem Start.
+- **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich sortieren und durchsuchen.
+
 ### Geändert
 
-- **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich ebenso sortieren und durchsuchen.
-- **Aufzeichnungen:**
-  - Die Dateien einer Verbindung (Reiter **Live und Aufzeichnung**) stehen in derselben Liste, mit Stoppen und Auswahl.
-  - **Alle löschen** behält bei Fehlern gesicherte Ausschnitte und EnOcean-Aufzeichnungen, außer du hakst sie an.
-  - Eine Auswahl, die Filter oder Suche ausblenden, wird weder gelöscht noch heruntergeladen.
-  - Eine Liste mit Suche, Verbindung und **Zustand** (Alle, Läuft, Fertig); laufende Aufzeichnungen tragen einen roten Punkt und lassen sich dort stoppen.
-  - Mehrere Dateien auswählen und als ZIP herunterladen oder löschen; **Alle löschen** fragt vorher, laufende bleiben erhalten.
-  - Die Liste lässt sich nach jeder Spalte sortieren und nach Dateiname oder Verbindung durchsuchen.
-- **Übersicht und Seite einer Verbindung:**
+- **Übersicht:**
   - Die Datenrate ist das Mittel der letzten Minute und passt damit zur Paketrate.
-  - **Paketrate:** was in der letzten Minute vom Gerät kam (Telegramme, Antworten oder Datenpakete), in der Übersicht und auf der Karte **Daten vom Gerät**, dort auch mit Spitze und Anzahl seit dem Start.
-  - Die Übersicht hat die Spalte **Adresse für Home Assistant** nicht mehr; die Adresse steht oben auf der Seite einer Verbindung.
-- **Einstellungen:**
-  - **Ältere Dateien behalten** steht standardmäßig auf 10 (bisher 3), eine aufzeichnende Verbindung kann damit bis zu 55 MB belegen; bestehende Installationen behalten ihren Wert.
+  - Die Spalte **Adresse für Home Assistant** entfällt; die Adresse steht oben auf der Seite einer Verbindung.
+- **Ältere Dateien behalten:** steht standardmäßig auf 10 (bisher 3), eine aufzeichnende Verbindung kann damit bis zu 55 MB belegen; bestehende Installationen behalten ihren Wert.
 - **UI-Kosmetik:** allgemeine Verbesserungen am Aussehen.
 
 ### Behoben
 
-- **EnOcean-Ersatz:** Beim Tausch der Hardware steht nicht mehr gelegentlich „Ersatz verloren“ als Grund des Zurückschaltens.
-- **Home-Assistant-Knöpfe:** MQTT-Einstellungen speichern, während ein Knopf eine Verbindung neu startet, hängt nicht mehr bis zum Neustart der App.
-- **Testfall:** Der Export geht wieder für Modbus- und 1-Wire-Verbindungen.
-- **Bedienung:**
-  - Meldungen verdecken die Knöpfe am unteren Rand nicht mehr.
-  - Lehnt die App eine Einstellung ab, steht der Grund am Feld, und die Meldung nennt das Feld.
-  - Im Import-Dialog bleibt der Tastaturfokus auch beim Wechsel der Schritte im Dialog.
-- **Netzwerkgeräte:**
-  - Bei HTTPS-Geräten halten geschlossene Programme keine Verbindung zum Gerät mehr offen, neue werden nicht mehr abgewiesen.
-  - Große Downloads füllen den Speicher und die Aufzeichnung nicht mehr; was fehlt, ist vermerkt.
-  - Passwörter und Tokens in XML, weiteren Headern, Zahlen, verschachteltem JSON und kodierten Formularen werden ebenfalls verdeckt.
-- **Löschen von Aufzeichnungen:**
-  - Bei Filter oder Suche heißt der Knopf **Angezeigte löschen** und löscht nur das Sichtbare; gesicherte Ausschnitte gehen nur mit Häkchen.
-  - Offene Rückfragen schließen beim Seitenwechsel; vom Server behaltene Dateien werden gemeldet.
-  - Fremde Dateien im Aufzeichnungsordner blockieren **Alle löschen** und den ZIP-Download nicht mehr.
-  - Nach dem Löschen der laufenden Aufzeichnung beginnt eine neue Datei, und eine Verbindung übernimmt nicht mehr die Dateien einer gelöschten, gleichnamigen.
-- **Nichts geht mehr verloren:**
-  - Während des Speicherns Getipptes und schnell nacheinander gesetzte Häkchen bleiben erhalten; ein Doppelklick importiert nur einmal.
-  - Vor dem Wechsel zurück zu den Formularen und beim Wiederherstellen mit offenen Änderungen fragt bzw. warnt die App.
-  - Späte Antworten von Werkzeugen erscheinen nicht mehr bei der falschen Verbindung.
-- **Verständlichere Anzeige:** Konfig-Historie mit alten und neuen Werten, technische Fehler auf Deutsch, Dezimalkomma, echte Zeitspanne an den Kurven.
-- **Suche:** Geräte werden auch über den Verbindungsnamen und IDs ohne Trennzeichen gefunden.
 - **Neustart und Schalter:**
+  - MQTT-Einstellungen speichern, während ein Knopf in Home Assistant eine Verbindung neu startet, hängt nicht mehr bis zum Neustart der App.
   - Ein Power-Cycle ohne erreichbares Home Assistant wird nachgeholt, ein ausgeschaltet gebliebenes Gerät wieder eingeschaltet.
   - Gleichzeitige Neustarts derselben Verbindung stören sich nicht mehr; **Clients trennen** zählt den eigenen Client nicht mit.
   - Bei voller Disk werden Sperren und Wartungsende nachträglich wirksam.
 - **Home Assistant:** Geänderte MQTT-Zugangsdaten werden ohne Neustart übernommen, die EnOcean-Discovery bleibt nach dem Löschen eines Gateways nicht stehen.
+- **EnOcean-Ersatz:** Beim Tausch der Hardware steht nicht mehr gelegentlich „Ersatz verloren“ als Grund des Zurückschaltens.
+- **Netzwerkgeräte:**
+  - Bei HTTPS-Geräten halten geschlossene Programme keine Verbindung zum Gerät mehr offen, neue werden nicht mehr abgewiesen.
+  - Große Downloads füllen den Speicher und die Aufzeichnung nicht mehr; was fehlt, ist vermerkt.
+  - Passwörter und Tokens in XML, weiteren Headern, Zahlen, verschachteltem JSON und kodierten Formularen werden ebenfalls verdeckt.
+  - Eine kaputte Adresse in einer Anfrage beendet die Verbindung nicht mehr.
+- **Aufzeichnungen:**
+  - Nach dem Löschen der laufenden Aufzeichnung beginnt eine neue Datei.
+  - Eine Verbindung übernimmt nicht mehr die Dateien einer gelöschten, gleichnamigen.
+- **Eingaben:**
+  - Während des Speicherns Getipptes und schnell nacheinander gesetzte Häkchen bleiben erhalten; ein Doppelklick importiert nur einmal.
+  - Vor dem Wechsel zurück zu den Formularen fragt die App, beim Wiederherstellen mit offenen Änderungen warnt sie.
+  - Lehnt die App eine Einstellung ab, steht der Grund am Feld, und die Meldung nennt das Feld.
+- **Bedienung:**
+  - Meldungen verdecken die Knöpfe am unteren Rand nicht mehr.
+  - Offene Rückfragen schließen beim Seitenwechsel, und späte Antworten erscheinen nicht mehr bei der falschen Verbindung.
+  - Im Import-Dialog bleibt der Tastaturfokus auch beim Wechsel der Schritte im Dialog.
+  - Die Suche findet Geräte auch über den Verbindungsnamen und IDs ohne Trennzeichen.
+- **Anzeige:** Konfig-Historie mit alten und neuen Werten, technische Fehler auf Deutsch, Dezimalkomma, echte Zeitspanne an den Kurven.
 - **Sicherheit:** Gesperrte Rechner erreichen die Wiedergabe nicht mehr, und das Diagnose-Paket enthält keine Hostnamen früherer Geräte.
-- **Seltene Abbrüche:** eine nicht umbenennbare Importdatei, eine kaputte Adresse in einer Anfrage, ein abgebrochener ZIP-Download.
+- **Testfall:** Der Export geht wieder für Modbus- und 1-Wire-Verbindungen.
+- **App-Start:** Eine nicht umbenennbare Importdatei führt nicht mehr zur Neustartschleife.
 
 ## 1.20.0 - 2026-12-23
 
