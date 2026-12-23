@@ -259,8 +259,8 @@ export function settingRow({ id, label, hint = "", value, onValue, unit = "", on
       ${err}</div>
     <div class="sctl">
       ${off ? "" : html`<span class="unit"><input class="inp" id=${id} .value=${String(value ?? "")} inputmode="numeric" ?disabled=${disabled}
-        aria-invalid=${invalid ? "true" : "false"} aria-describedby=${describedBy || nothing} @input=${input}
-        @blur=${(e) => { if (!e.target.value.trim()) e.target.value = String(value ?? ""); }}>${unit ? html`<span aria-hidden="true">${unit}</span>` : ""}</span>`}
+        aria-invalid=${invalid ? "true" : "false"} aria-describedby=${[unit ? `${id}-unit` : "", describedBy].filter(Boolean).join(" ") || nothing} @input=${input}
+        @blur=${(e) => { if (!e.target.value.trim()) e.target.value = String(value ?? ""); }}><span id=${`${id}-unit`}>${unit}</span></span>`}
       ${on !== null ? toggle(!off, off ? label : t("rowSwitchOf", { n: label }), (v) => onValue(v ? on : 0), disabled) : ""}
     </div></div>`;
 }

@@ -178,12 +178,10 @@ ${CARDS("table.cards.wide")}  }
   .srow .unit { grid-column: 2; grid-row: 1; justify-self: end; }
   .srow .switch { grid-column: -2; grid-row: 1; }
   .srow.off .lbl, .srow.off .unit { opacity: .5; }  /* the text under it says why: it stays readable */
-  .unit { display: flex; align-items: stretch; border: 1px solid var(--input-line); border-radius: var(--control-radius); overflow: hidden; background: var(--surface); min-height: 42px; }
-  .unit:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
-  .unit input { width: 96px; border: none; border-radius: 0; text-align: right; min-height: 40px; padding: 0 10px; background: transparent; }
-  .unit input:focus-visible { outline: none; }
-  .unit:has(input[aria-invalid="true"]) { border-color: var(--bad); }
-  .unit span { display: flex; align-items: center; padding: 0 10px; border-left: 1px solid var(--input-line); background: var(--surface-2); color: var(--muted); font-size: calc(13px * var(--fs, 1)); min-width: 22px; justify-content: center; }
+  /* the unit stands beside the box, not in it; its column is kept without a unit too, so the fields line up */
+  .unit { display: flex; align-items: center; gap: 8px; }
+  .unit input { width: 96px; text-align: right; }
+  .unit span { width: calc(34px * var(--fs, 1)); color: var(--muted); font-size: calc(13px * var(--fs, 1)); }
   .reset { all: unset; cursor: pointer; color: var(--accent); white-space: nowrap; }
   .reset:hover { text-decoration: underline; }
   .reset:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
