@@ -63,9 +63,10 @@ async def test_proxies_start_from_the_table(tmp_path: Path) -> None:
         assert "modbus" not in rows["0000000a"]
         # both ways of running a connection report the packets from the device
         for connection in config.connections:
-            controller.trace.flow.setdefault(connection.alias, Flow()).count_rx(time.time())
+            controller.trace.flow.setdefault(connection.alias, Flow()).count_rx(time.time(), 30)
         for row in controller.snapshot()["connections"]:  # type: ignore[attr-defined]
-            assert (row["packets_from_device"], row["packet_rate"]) == (1, 1)
+            assert (row["packets_from_device"], row["packet_rate"], row["data_rate"]) == (1, 1, 0.5)
+            assert row["bytes_seen"] == 0
         topics = controller.mqtt.configs()
         assert any(t.endswith("device_proxy_0000000b/answer_time/config") for t in topics)
         assert any(t.endswith("device_proxy_0000000a/line_errors/config") for t in topics)

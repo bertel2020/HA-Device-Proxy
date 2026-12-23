@@ -91,8 +91,8 @@ three show in short form, the rest behind "Show more".
 **The list** below shows the connections grouped by kind (serial, Modbus, EnOcean, 1-Wire,
 network). Each row has a bar on the left in the colour of its state (green running, blue fallback
 or reserved, orange waiting or with a note, red error, grey off) and shows the state, clients, the packet rate (what came from the device in the last minute: telegrams with EnOcean,
-answers with Modbus and 1-Wire, data packets otherwise), the data rate from the device with its curve of the last
-minute, the last data and the switch. Beside the state stand small hints such as "recording", the
+answers with Modbus and 1-Wire, data packets otherwise), the data rate from the device (mean of the last minute) with
+its curve, the last data and the switch. Beside the state stand small hints such as "recording", the
 air time for EnOcean or missing 1-Wire devices. All rows are equally high: what does not fit is
 cut short or left out and is on the connection's page, as are the counters (telegrams, requests,
 reads). On a phone and in narrow windows each connection is a short row with its state, port,
@@ -138,7 +138,12 @@ them the tabs. Every tab has its own address, so reloading stays on it, and "bac
 connection.
 
 **Recordings** holds the files of all connections: what is recording now at the top, the finished
-ones below, with a filter by connection.
+ones below, with a filter by connection and a search for file name or connection. A click on a
+column heading sorts, a second one turns the order round (on a phone choose the order under
+**Sort**).
+
+The lists of **EnOcean senders**, **1-Wire devices** and **Registers as entities** can be sorted
+and searched the same way.
 
 | Tab | What it holds |
 |---|---|

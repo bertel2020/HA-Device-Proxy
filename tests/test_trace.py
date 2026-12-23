@@ -325,3 +325,16 @@ async def test_packets_from_the_device_are_counted_with_a_rate_of_the_last_minut
 def test_ten_older_recordings_are_kept_unless_set_otherwise() -> None:
     assert AppConfig().settings.trace_keep == 10
     assert AppConfig.from_dict({"settings": {"trace_keep": 3}}).settings.trace_keep == 3
+
+
+async def test_the_data_rate_is_the_mean_of_the_last_minute(tmp_path: Path) -> None:
+    hub = TraceHub(tmp_path / "rec", tmp_path / "shm")
+    hub.feed("a", Chunk(900.0, "rx", b"x" * 600))
+    hub.feed("a", Chunk(990.0, "rx", b"x" * 90))
+    hub.feed("a", Chunk(990.5, "rx", b"x" * 30))
+    hub.feed("a", Chunk(995.0, "tx", b"x" * 600))
+    await hub.poll({"a": ("a", "off")}, 1 << 20, 1)
+    flow = hub.flow["a"]
+    assert flow.rx_bytes == 720
+    assert flow.rx_bytes_per_second(1000.0) == 2.0  # 120 bytes in 60 s, not what went before
+    assert flow.rx_bytes_per_second(1100.0) == 0.0

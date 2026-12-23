@@ -5,6 +5,8 @@ import { repeat } from "lit/directives/repeat.js";
 import { api } from "./api.js";
 import { fieldError, lang, t } from "./i18n.js";
 import { base, tokens } from "./styles.js";
+import { arrange, keepOrder } from "./list.js";
+import { searchField, sortHead, sortPick, tableStyles } from "./table-tools.js";
 import { confirmDialog, flashRow, fmtAgo, fmtBytes, fmtSince, fmtTime, lastErrorNote, proxyTarget, seenButton } from "./ui.js";
 
 export const OWSERVER_PORT = 4304;
@@ -106,10 +108,10 @@ function main(d) {
 
 /** The devices on the bus: also the known ones that are missing now, with names of your own. */
 export class OneWireDevices extends LitElement {
-  static properties = { connection: { attribute: false }, settings: { attribute: false }, find: { attribute: false }, edit: { state: true }, error: { state: true }, open: { state: true },
+  static properties = { connection: { attribute: false }, settings: { attribute: false }, find: { attribute: false }, edit: { state: true }, error: { state: true }, open: { state: true }, query: { state: true }, sort: { state: true },
     scanning: { state: true }, scanned: { state: true } };
 
-  static styles = [tokens, base, css`
+  static styles = [tokens, base, tableStyles, css`
     :host { display: block; }
     td, th { font-size: calc(13px * var(--fs, 1)); vertical-align: top; }
     .id { font-family: "Roboto Mono", ui-monospace, Menlo, monospace; white-space: nowrap; }
@@ -119,9 +121,28 @@ export class OneWireDevices extends LitElement {
     .all { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 12px; font-size: max(10.5px, calc(12px * var(--fs, 1))); }
   `];
 
+  constructor() {
+    super();
+    this.query = "";
+    this.sort = { key: "name", dir: 1 };
+  }
+
+  _columns(named) {
+    return [
+      { key: "name", label: t("owName"), dir: 1, value: (d) => named[d.id] },
+      { key: "id", label: t("owId"), dir: 1, value: (d) => d.id },
+      { key: "chip", label: t("owChip"), dir: 1, value: (d) => d.chip || d.type || d.family },
+      { key: "value", label: t("owValue"), dir: -1, value: (d) => (d.present && main(d) ? Number(main(d)[1].value) : null) },
+      // what needs a look first: missing, then with a hint
+      { key: "state", label: t("owState"), dir: -1, value: (d) => (d.missing_since ? 2 : this._chips(d).length ? 1 : 0) },
+    ];
+  }
+
   /** The device the search asked for; one that is gone meanwhile just leaves the list shown. */
-  updated(changed) {
+  async updated(changed) {
     if (!changed.has("find") || !this.find) return;
+    this.query = "";
+    await this.updateComplete;
     flashRow(this.renderRoot, this.find);
     this.dispatchEvent(new CustomEvent("dp-found", { bubbles: true, composed: true }));
   }
@@ -184,17 +205,27 @@ export class OneWireDevices extends LitElement {
     const o = this.connection.onewire || {};
     const devices = o.devices || [];
     const named = names(this.settings?.onewire_names);
+    const columns = this._columns(named);
+    let rows = arrange(devices, { query: this.query, dir: this.sort.dir, value: columns.find((c) => c.key === this.sort.key).value,
+      text: (d) => `${named[d.id] || ""} ${d.id} ${d.chip || d.type || d.family}`, tie: (a, b) => a.id.localeCompare(b.id) });
+    if (this.edit) rows = keepOrder(rows, this._order || [], (d) => d.id);
+    const setSort = (sort) => { this.sort = sort; this._order = arrange(rows, { dir: sort.dir, value: columns.find((c) => c.key === sort.key).value }).map((d) => d.id); };
     return html`<section class="card" aria-labelledby="t-owdev">
       <div class="row"><h2 id="t-owdev">${t("owDevicesTitle")}</h2><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("owDevicesSub")}</span></div>
       ${devices.length ? html`<div style="display:flex;flex-wrap:wrap;gap:8px">
         ${this.edit ? html`<button class="btn btn-s" @click=${() => this._save()}>${t("eoSendersSave")}</button>
           <button class="btn btn-g" @click=${() => { this.edit = undefined; this.error = ""; }}>${t("cancel")}</button>`
-        : html`<button class="btn btn-g" @click=${() => { this.edit = {}; }}>${t("owNamesEdit")}</button>
+        : html`<button class="btn btn-g" @click=${() => { this._order = rows.map((d) => d.id); this.edit = {}; }}>${t("owNamesEdit")}</button>
           <button class="btn btn-g" ?disabled=${this.scanning} title=${t("owScanHint")} @click=${() => this._scan()}>${this.scanning ? t("owScanning") : t("owScan")}</button>`}</div>
         ${this.scanned ? html`<div class="note ok" role="status">${this.scanned}</div>` : ""}
         ${this.error ? html`<div class="note bad" role="alert">${this.error}</div>` : ""}
-        <div class="scroll"><table class="cards wide"><thead><tr><th>${t("owName")}</th><th>${t("owId")}</th><th>${t("owChip")}</th><th>${t("owValue")}</th><th>${t("owState")}</th><th></th></tr></thead>
-        <tbody>${repeat(devices, (d) => d.id, (d) => {
+        <div class="listbox">
+        <div class="filters">${searchField(this.query, t("owSearch"), (q) => { this.query = q; })}
+          ${sortPick(columns, this.sort, setSort)}
+          <span class="hint count" role="status">${t("shownOf", { n: rows.length, m: devices.length })}</span></div>
+        ${rows.length ? "" : html`<p class="hint">${t("listNoMatch")}</p>`}
+        <div class="scroll" ?hidden=${!rows.length}><table class="sorted cards wide"><thead><tr>${sortHead(columns, this.sort, setSort)}<th></th></tr></thead>
+        <tbody>${repeat(rows, (d) => d.id, (d) => {
           const label = named[d.id] ? `${named[d.id]} (${d.id})` : d.id;
           return html`<tr data-find=${d.id}>
             <td>${this.edit ? html`<input class="inp" style="min-width:140px" maxlength="64" aria-label="${t("owName")} ${d.id}" .value=${this.edit[d.id] ?? named[d.id] ?? ""}
@@ -206,7 +237,7 @@ export class OneWireDevices extends LitElement {
             <td>${d.missing_since || (d.transient && !d.present) ? html`<button class="btn btn-g" style="min-height:28px" @click=${() => this._forget(d, label)}>${t("owForget")}</button>` : ""}</td></tr>
             ${this.open?.has(d.id) ? html`<tr class="values"><td></td><td colspan="5"><div class="all">${Object.entries(d.values || {}).sort(([a], [b]) => a.localeCompare(b))
               .map(([prop, v]) => html`<span class="mono">${prop}</span><span>${formatted(prop, v)}</span><span class="hint">${fmtAgo(v.at)}</span>`)}</div></td></tr>` : ""}`;
-        })}</tbody></table></div>
+        })}</tbody></table></div></div>
         <p class="hint" style="margin:0">${t("owValuesHint")}</p>`
         : html`<p class="hint" style="font-size: calc(14px * var(--fs, 1))">${o.reachable === false ? t("owNoList") : o.devices_at ? t("owNoDevices") : t("owNotRead")}</p>`}
     </section>`;

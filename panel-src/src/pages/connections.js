@@ -428,7 +428,7 @@ export class ConnectionsPage extends Page {
     const live = c.enabled && (c.kind === "serial" ? c.present : c.present !== false) && c[c.kind]?.reachable !== false;
     if (!live) return null;
     const history = rateHistory(c.id);
-    return { rate: fmtRate(c.rate_from_device), packets: c.packet_rate.toLocaleString(lang), unit: t(`pkt_${c.kind}`), curve: (w, h) => (history.some((v) => v) ? sparkline(history, { w, h, label: t("dataFromDevice") }) : "") };
+    return { rate: fmtRate(c.data_rate), packets: c.packet_rate.toLocaleString(lang), unit: tn(`pkt_${c.kind}`, c.packet_rate), curve: (w, h) => (history.some((v) => v) ? sparkline(history, { w, h, label: t("dataFromDevice") }) : "") };
   }
 
   /** What is no warning but worth knowing, as small chips beside the state. */

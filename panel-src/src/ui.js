@@ -101,7 +101,7 @@ const rates = new Map();
 export function recordRates(connections) {
   const ids = new Set(connections.map((c) => c.id));
   for (const id of rates.keys()) if (!ids.has(id)) rates.delete(id);
-  for (const c of connections) rates.set(c.id, [...(rates.get(c.id) || []), c.rate_from_device || 0].slice(-RATE_KEPT));
+  for (const c of connections) rates.set(c.id, [...(rates.get(c.id) || []), c.data_rate || 0].slice(-RATE_KEPT));
 }
 
 export const rateHistory = (id) => rates.get(id) || [];
@@ -116,7 +116,8 @@ export function sparkline(values, { w = 84, h = 26, label = "" } = {}) {
     <path d="M${points}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round"></path>`}</svg>`;
 }
 
-export const fmtRate = (bytesPerSecond) => `${fmtBytes(Math.round(bytesPerSecond || 0))}/s`;
+// something that came must not read as nothing beside its packets
+export const fmtRate = (bytesPerSecond) => (bytesPerSecond > 0 && bytesPerSecond < 1 ? "< 1 B/s" : `${fmtBytes(Math.round(bytesPerSecond || 0))}/s`);
 
 /** What saving does to the running connections, in one line ("" when nothing). */
 export function effectsText(list) {

@@ -1,0 +1,15 @@
+// Which recorded files a list shows and in what order.
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+// text reads from A on, times and sizes from the newest and largest
+export const FIRST_DIR = { name: 1, connection: 1, modified: -1, size: -1 };
+
+export const nextSort = (now, key) => ({ key, dir: now.key === key ? -now.dir : FIRST_DIR[key] });
+
+export function arrangeFiles(files, { query = "", key, dir }, connectionName) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = (f) => `${f.name} ${connectionName(f.connection) || ""}`.toLowerCase();
+  const value = { name: (f) => f.name, connection: (f) => connectionName(f.connection) || "", modified: (f) => f.modified, size: (f) => f.size }[key];
+  const compare = (a, b) => (typeof a === "number" ? a - b : collator.compare(a, b));
+  return files.filter((f) => words.every((w) => text(f).includes(w)))
+    .sort((a, b) => dir * compare(value(a), value(b)) || b.modified - a.modified);
+}

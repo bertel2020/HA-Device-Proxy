@@ -5,6 +5,8 @@ import { repeat } from "lit/directives/repeat.js";
 import { api, url } from "./api.js";
 import { fieldError, lang, t, tn } from "./i18n.js";
 import { base, tokens } from "./styles.js";
+import { arrange, keepOrder } from "./list.js";
+import { searchField, sortHead, sortPick, tableStyles } from "./table-tools.js";
 import { confirmDialog, flashRow, fmtAgo, fmtSince, fmtTime, foldCard, icon, jumpTo, proxyTarget, toolsCard } from "./ui.js";
 
 export const TEMPLATES = {
@@ -272,13 +274,39 @@ export function issuesCard(list) {
 /** The tools card of one gateway; its own element, so typing does not wait for the state poll. */
 /** The sender IDs the gateway heard: for placing repeaters and finding a new switch's ID. */
 export class EnOceanSenders extends LitElement {
-  static properties = { connection: { attribute: false }, active: { attribute: false }, find: { attribute: false }, rows: { state: true }, copied: { state: true }, onlyNew: { state: true }, names: { state: true }, nameError: { state: true } };
+  static properties = { connection: { attribute: false }, active: { attribute: false }, find: { attribute: false }, rows: { state: true }, copied: { state: true }, onlyNew: { state: true }, names: { state: true }, nameError: { state: true }, query: { state: true }, sort: { state: true } };
 
-  static styles = [tokens, base, css`
+  static styles = [tokens, base, tableStyles, css`
     :host { display: block; }
     td, th { font-size: calc(13px * var(--fs, 1)); }
     .id { font-family: "Roboto Mono", ui-monospace, Menlo, monospace; white-space: nowrap; }
   `];
+
+  constructor() {
+    super();
+    this.query = "";
+    this.sort = { key: "last", dir: -1 };
+  }
+
+  _columns(esp3, both) {
+    const heard = (r) => [...r.heard].sort().reverse().map((h) => t(h === "main" ? "eoHeardMain" : "eoHeardFallback")).join(" + ");
+    return [
+      { key: "id", label: "ID", dir: 1, value: (r) => r.id },
+      { key: "name", label: t("eoSendersName"), dir: 1, value: (r) => r.name },
+      { key: "rorg", label: t("eoSendersType"), dir: 1, value: (r) => r.rorg },
+      { key: "count", label: t("eoSendersCount"), dir: -1, num: true, value: (r) => r.count },
+      { key: "last", label: t("eoSendersLast"), dir: -1, value: (r) => r.last },
+      esp3 && { key: "dbm", label: t("eoSendersSignal"), dir: -1, num: true, value: (r) => r.dbm },
+      { key: "hops", label: t("eoSendersHops"), dir: 1, num: true, value: (r) => r.hops },
+      both && { key: "heard", label: t("eoSendersHeard"), dir: 1, value: heard },
+    ].filter(Boolean);
+  }
+
+  /** The names fields open: the rows stay where they are while the gateway goes on hearing. */
+  _editNames(shown) {
+    this._order = shown.map((r) => r.id);
+    this.names = {};
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -293,6 +321,7 @@ export class EnOceanSenders extends LitElement {
     // .find goes would undo the jump), and read anew, as it may have been heard only just now
     if (changed.has("find") && this.find) {
       this.onlyNew = false;
+      this.query = "";
       this._keepOpen = true;
       this._load();
     }
@@ -349,20 +378,30 @@ export class EnOceanSenders extends LitElement {
   }
 
   render() {
-    const c = this.connection, rows = (this.rows || []).filter((r) => !this.onlyNew || r.new);
+    const c = this.connection, all = this.rows || [];
     const both = !!c.fallback, esp3 = c.esp_protocol === "esp3";
     const bars = (dbm) => (dbm == null ? "–" : html`<span title="${dbm} dBm" style="color:${dbm >= -75 ? "var(--ok)" : dbm >= -88 ? "var(--warn)" : "var(--bad)"}">${dbm} dBm</span>`);
+    const columns = this._columns(esp3, both);
+    const column = columns.find((x) => x.key === this.sort.key) || columns[0];
+    let rows = arrange(all.filter((r) => !this.onlyNew || r.new), { query: this.query, dir: this.sort.dir, value: column.value,
+      text: (r) => `${r.id} ${r.name || ""} ${r.rorg}`, tie: (a, b) => b.last - a.last });
+    if (this.names) rows = keepOrder(rows, this._order, (r) => r.id);
+    const setSort = (sort) => { this.sort = sort; this._order = arrange(rows, { dir: sort.dir, value: columns.find((x) => x.key === sort.key).value }).map((r) => r.id); };
     return foldCard("device_proxy.eo.senders", "t-senders", t("eoSenders"), t("eoSendersSub"), html`
       <p class="hint" style="margin:0">${t(esp3 ? "eoSendersText3" : "eoSendersText2")}</p>
-      <label class="chk"><input type="checkbox" .checked=${!!this.onlyNew} @change=${(e) => { this.onlyNew = e.target.checked; }}><span>${t("eoSendersNew")}</span></label>
-      ${rows.length ? html`<div style="display:flex;flex-wrap:wrap;gap:8px">
+      <div class="listbox">
+      <div class="filters" ?hidden=${!all.length}>
+        ${searchField(this.query, t("eoSendersSearch"), (q) => { this.query = q; })}
+        <label class="chk"><input type="checkbox" .checked=${!!this.onlyNew} @change=${(e) => { this.onlyNew = e.target.checked; }}><span>${t("eoSendersNew")}</span></label>
+        ${sortPick(columns, this.sort, setSort)}
+        <span class="hint count" role="status">${t("shownOf", { n: rows.length, m: all.length })}</span></div>
+      ${all.length ? html`<div style="display:flex;flex-wrap:wrap;gap:8px">
         ${this.names ? html`<button class="btn btn-s" @click=${() => this._saveNames()}>${t("eoSendersSave")}</button>
           <button class="btn btn-g" @click=${() => { this.names = undefined; this.nameError = ""; }}>${t("cancel")}</button>`
-        : html`<button class="btn btn-g" @click=${() => { this.names = {}; }}>${t("eoSendersEdit")}</button>
+        : html`<button class="btn btn-g" @click=${() => this._editNames(rows)}>${t("eoSendersEdit")}</button>
           <a class="btn btn-g" style="text-decoration:none" download href=${url(`api/tools/${c.id}/enocean/senders.csv`)}>${t("eoSendersCsv")}</a>`}</div>
         ${this.nameError ? html`<div class="note bad" role="alert">${this.nameError}</div>` : ""}` : ""}
-      ${rows.length ? html`<div class="scroll"><table class="cards wide"><thead><tr><th>ID</th><th>${t("eoSendersName")}</th><th>${t("eoSendersType")}</th><th style="text-align:right">${t("eoSendersCount")}</th>
-          <th>${t("eoSendersLast")}</th>${esp3 ? html`<th style="text-align:right">${t("eoSendersSignal")}</th>` : ""}<th style="text-align:right">${t("eoSendersHops")}</th>${both ? html`<th>${t("eoSendersHeard")}</th>` : ""}</tr></thead>
+      ${rows.length ? html`<div class="scroll"><table class="sorted cards wide"><thead><tr>${sortHead(columns, this.sort, setSort)}</tr></thead>
         <tbody>${repeat(rows, (r) => r.id, (r) => html`<tr data-find=${r.id}><td><span class="id">${r.id}</span>
             <button class="btn btn-g tap" style="min-height:24px;padding:0 6px;font-size: max(10.5px, calc(12px * var(--fs, 1)))" @click=${() => this._copy(r.id)}>${this.copied === r.id ? t("copied") : t("copy")}</button>
             ${r.own ? html`<span class="chip">${t("eoSendersOwn")}</span>` : r.new ? html`<span class="chip info">${t("eoSendersNewChip")}</span>` : ""}</td>
@@ -370,7 +409,7 @@ export class EnOceanSenders extends LitElement {
           <td data-l=${t("eoSendersType")}>${r.rorg}</td><td data-l=${t("eoSendersCount")} style="text-align:right">${r.count.toLocaleString(lang)}</td><td data-l=${t("eoSendersLast")}>${fmtAgo(r.last)}</td>
           ${esp3 ? html`<td data-l=${t("eoSendersSignal")} style="text-align:right">${bars(r.dbm)}</td>` : ""}<td data-l=${t("eoSendersHops")} style="text-align:right">${r.hops}</td>
           ${both ? html`<td data-l=${t("eoSendersHeard")}>${[...r.heard].sort().reverse().map((h) => t(h === "main" ? "eoHeardMain" : "eoHeardFallback")).join(" + ")}</td>` : ""}</tr>`)}</tbody></table></div>`
-        : html`<p class="hint">${t(this.rows ? "eoSendersNone" : "eoSendersOpen")}</p>`}`, !!this._keepOpen, "", true);
+        : html`<p class="hint">${t(all.length ? "listNoMatch" : this.rows ? "eoSendersNone" : "eoSendersOpen")}</p>`}</div>`, !!this._keepOpen, "", true);
   }
 }
 

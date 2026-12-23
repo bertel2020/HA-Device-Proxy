@@ -14,7 +14,13 @@
 
 ### Geändert
 
+- **Ereignisse:** Info, Warnung und Fehler stehen als beschriftetes Feld **Stufe** neben den anderen Filtern.
+- **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich ebenso sortieren und durchsuchen.
+- **Aufzeichnungen:**
+  - Die Liste lässt sich nach jeder Spalte sortieren und nach Dateiname oder Verbindung durchsuchen.
+  - Die Spaltenüberschriften heben sich von den Zeilen ab.
 - **Übersicht und Seite einer Verbindung:**
+  - Die Datenrate ist das Mittel der letzten Minute und passt damit zur Paketrate.
   - **Paketrate:** was in der letzten Minute vom Gerät kam (Telegramme, Antworten oder Datenpakete), in der Übersicht und auf der Karte **Daten vom Gerät**, dort auch mit Spitze und Anzahl seit dem Start.
   - Die Übersicht hat die Spalte **Adresse für Home Assistant** nicht mehr; die Adresse steht oben auf der Seite einer Verbindung.
   - Größere Schrift und Symbole auf den Karten der Übersicht.
@@ -22,6 +28,10 @@
   - Jede Seite ist in Karten mit Symbol und Überschrift gegliedert, mit gleichartigen Zeilen; das Zusammenfassen von Ereignissen hat zwei eigene Felder.
   - **Hilfe und Info** zeigt das Logo mit Schriftzug.
   - **Ältere Dateien behalten** steht standardmäßig auf 10 (bisher 3), eine mitschneidende Verbindung kann damit bis zu 55 MB belegen; bestehende Installationen behalten ihren Wert.
+
+### Behoben
+
+- **Stabilität:** Die Zahlen auf den Karten stehen auf einer Höhe, die Prozentzahl bricht nicht mehr um.
 
 ## 1.20.0 - 2026-12-23
 

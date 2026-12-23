@@ -378,21 +378,27 @@ class Flow:
     seq: int = 0
     # what came from the device, one per chunk: a telegram, an answer or a data block
     rx_packets: int = 0
-    rx_recent: deque[list[int]] = field(default_factory=deque)  # [second, packets]
+    rx_recent: deque[list[int]] = field(default_factory=deque)  # [second, packets, bytes]
 
-    def count_rx(self, ts: float) -> None:
+    def count_rx(self, ts: float, size: int) -> None:
         self.rx_packets += 1
         second = int(ts)
         if self.rx_recent and self.rx_recent[-1][0] == second:
             self.rx_recent[-1][1] += 1
+            self.rx_recent[-1][2] += size
         else:
-            self.rx_recent.append([second, 1])
+            self.rx_recent.append([second, 1, size])
         self._forget(ts)
 
     def rx_per_minute(self, now: float) -> int:
         """Packets of the last 60 seconds."""
         self._forget(now)
-        return sum(n for _, n in self.rx_recent)
+        return sum(n for _, n, _ in self.rx_recent)
+
+    def rx_bytes_per_second(self, now: float) -> float:
+        """The data rate as a mean of the last 60 seconds, over the same time as the packets."""
+        self._forget(now)
+        return sum(size for _, _, size in self.rx_recent) / 60
 
     def _forget(self, now: float) -> None:
         while self.rx_recent and self.rx_recent[0][0] <= now - 60:
@@ -446,7 +452,7 @@ class TraceHub:
                 if c.direction == "rx":
                     flow.rx_bytes += len(c.data)
                     flow.last_rx = c.ts
-                    flow.count_rx(c.ts)
+                    flow.count_rx(c.ts, len(c.data))
                 elif c.direction == "tx":
                     flow.tx_bytes += len(c.data)
                     flow.last_tx = c.ts
