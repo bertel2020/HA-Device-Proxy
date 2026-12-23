@@ -9,7 +9,7 @@ import { clientName, eventText, has, lang, t, tn, plain, fmtNum, spanAgo } from 
 import { modeLabel } from "../record.js";
 import { arrange } from "../list.js";
 import { searchField, sortHead, tableStyles } from "../table-tools.js";
-import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber } from "../ui.js";
+import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber, withUnit } from "../ui.js";
 import { certificatesCard, offered } from "../tls.js";
 
 const LIVE_MS = 1000;
@@ -531,9 +531,9 @@ export class DetailPage extends Page {
     return html`<div class="note warn">${t(`ac_${r.why}`, { by: r.by, r: r.route })}${own}${r.why === "no_route" ? "" : route}</div>`;
   }
 
-  _num(form, key, label, prop) {
-    return html`<label class="fld"><span class="lbl">${label}</span><input class="inp" inputmode="numeric" .value=${String(form[key])}
-      @input=${(e) => { this[prop] = { ...this[prop], [key]: wholeNumber(e, this[prop][key]) }; }}></label>`;
+  _num(form, key, label, prop, unit = "") {
+    return html`<label class="fld"><span class="lbl">${label}</span>${withUnit(html`<input class="inp" inputmode="numeric" .value=${String(form[key])}
+      @input=${(e) => { this[prop] = { ...this[prop], [key]: wholeNumber(e, this[prop][key]) }; }}>`, unit)}</label>`;
   }
 
   /** The timing of the vendor the scan found; the port stays, the device answers on it. */
@@ -668,7 +668,7 @@ export class DetailPage extends Page {
       <div class="grid5">
         ${this._num(this.scanForm, "first", t("mbFirst"), "scanForm")}
         ${this._num(this.scanForm, "last", t("mbLast"), "scanForm")}
-        ${this._num(this.scanForm, "timeout_ms", t("mbScanTimeout"), "scanForm")}
+        ${this._num(this.scanForm, "timeout_ms", t("mbScanTimeout"), "scanForm", "ms")}
         <button class="btn btn-s" ?disabled=${!c.enabled || (sc && sc.state === "running")} @click=${this._mbScan}>${t("start")}</button>
       </div>
       ${sc ? html`${sc.state === "running" ? html`<p class="hint" role="status">${sc.phase === "identify" ? t("mbIdentifying") : t("detecting", { d: sc.done, t: sc.total })}</p>` : ""}

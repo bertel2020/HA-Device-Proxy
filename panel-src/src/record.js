@@ -5,7 +5,7 @@ import { api, saveConnection, toConnection, url } from "./api.js";
 import { stillPending } from "./drafts.js";
 import { Page } from "./app.js";
 import { t } from "./i18n.js";
-import { confirmDialog, fmtBytes, icon, toggle } from "./ui.js";
+import { confirmDialog, fmtBytes, icon, toggle, withUnit } from "./ui.js";
 
 const MODES = ["off", "rx", "tx", "both"];
 // what can start an incident, per kind of connection (model.py INCIDENT_TRIGGERS)
@@ -130,8 +130,8 @@ export class RecordPanel extends Page {
 
   _incidents(c, locked) {
     const number = (key, label, max) => html`<label class="fld"><span class="lbl">${t(label)}</span>
-      <input class="inp" type="number" min="1" max=${max} ?disabled=${locked} .value=${String(c[key])}
-        @change=${(e) => this._save(c, { [key]: Math.min(max, Math.max(1, Math.round(Number(e.target.value)) || c[key])) })}></label>`;
+      ${withUnit(html`<input class="inp" type="number" min="1" max=${max} ?disabled=${locked} .value=${String(c[key])}
+        @change=${(e) => this._save(c, { [key]: Math.min(max, Math.max(1, Math.round(Number(e.target.value)) || c[key])) })}>`, "s")}</label>`;
     const chosen = this._chosen(c);
     return html`<section class="card" aria-labelledby="t-inc">
       <div class="row" style="flex-wrap:nowrap"><div><h2 id="t-inc">${t("incTitle")}</h2><p class="hint" style="margin:4px 0 0">${t("incSub")}</p></div>
