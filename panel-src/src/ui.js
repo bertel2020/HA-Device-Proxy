@@ -3,19 +3,18 @@ import { html, nothing, svg } from "lit";
 import { api } from "./api.js";
 import { autoClientName, clientHost, clientName, connectionClientName, lang, ownClientName, t } from "./i18n.js";
 
-export const logo = (size = 36) => html`<svg width=${size} height=${size} viewBox="0 0 128 128" aria-hidden="true" style="flex:none">
-  <rect width="128" height="128" rx="28" fill="#0A6AA8"></rect>
-  <g fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M16 46H70L64 82H22Z"></path><path d="M67 64H84M84 64L104 40M84 64H108M84 64L104 88"></path></g>
-  <g fill="#FFFFFF"><circle cx="104" cy="40" r="11"></circle><circle cx="108" cy="64" r="11"></circle><circle cx="104" cy="88" r="11"></circle></g></svg>`;
+/** The mark of device_proxy/icon.png (tools/render_images.py): a D-sub socket fanning out to three clients. */
+const mark = () => svg`<rect width="128" height="128" rx="28" fill="#0A6AA8"></rect>
+  <path fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"
+    d="M18.6 49Q18 45 22 45H66Q70 45 69.4 49L65.1 79Q64.5 83 60.5 83H27.5Q23.5 83 22.9 79ZM67.3 64H103M79 64L98 36M79 64L98 92"></path>
+  <g fill="#FFFFFF">${[[98, 36], [103.5, 64], [98, 92]].map(([x, y]) => svg`<circle cx=${x} cy=${y} r="9.5"></circle>`)}
+    ${[[31, 57.5], [44, 57.5], [57, 57.5], [37.5, 70.5], [50.5, 70.5]].map(([x, y]) => svg`<circle cx=${x} cy=${y} r="4"></circle>`)}</g>`;
+
+export const logo = (size = 36) => html`<svg width=${size} height=${size} viewBox="0 0 128 128" aria-hidden="true" style="flex:none">${mark()}</svg>`;
 
 /** The logo with its wordmark, as device_proxy/logo.png, in the colours of the scheme shown. */
 export const brand = () => html`<span class="brand">
-  <svg width="72" height="72" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#0A6AA8"></rect>
-    <g fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M16 46H70L64 82H22Z"></path><path d="M67 64H84M84 64L104 40M84 64H108M84 64L104 88"></path></g>
-    <g fill="#FFFFFF"><circle cx="104" cy="40" r="8.5"></circle><circle cx="108" cy="64" r="8.5"></circle><circle cx="104" cy="88" r="8.5"></circle>
-      ${[[31, 58], [43, 58], [55, 58], [37, 70], [49, 70]].map(([x, y]) => svg`<circle cx=${x} cy=${y} r="3.5"></circle>`)}</g></svg>
+  <svg width="72" height="72" viewBox="0 0 128 128" aria-hidden="true">${mark()}</svg>
   <span><span class="word">Device<b>Proxy</b></span><span class="claim">SERIAL · MODBUS · NETWORK</span></span></span>`;
 
 const ICONS = {
