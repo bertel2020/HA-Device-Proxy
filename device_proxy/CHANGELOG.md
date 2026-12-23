@@ -14,7 +14,6 @@
 
 ### Changed
 
-- **Events:** info, warning and error are a labelled field **Level** beside the other filters.
 - **More lists:** EnOcean senders, 1-Wire devices and **Registers as entities** can be sorted and searched the same way.
 - **Recordings:**
   - The files of a connection (tab **Live and recording**) are in the same list, with stop and selection.
