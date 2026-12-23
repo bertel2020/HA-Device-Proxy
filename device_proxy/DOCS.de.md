@@ -764,15 +764,19 @@ der des Geräts ein.
   andere TCP-Protokoll. **HTTPS** wird durchgereicht, bleibt aber unlesbar, außer **Gerät
   spricht HTTPS** ist an (siehe unten).
 - **Passwörter und Tokens** zeigt die App als Sternchen: in den Headern Authorization, Cookie
-  und API-Key sowie unter den üblichen Namen (`password`, `pwd`, `pass`, `token`, `apikey`,
-  Sitzungs-IDs und ähnliche) in Adresse, Formular und JSON; außerdem Benutzer und Passwort vor dem
+  und solchen mit Token, API-Key, Secret oder Auth im Namen sowie unter den üblichen Namen
+  (`password`, `pwd`, `pass`, `token`, `apikey`, Sitzungs-IDs und ähnliche) in Adresse, Formular,
+  JSON und XML; außerdem Benutzer und Passwort vor dem
   Host einer Adresse und lange Schlüssel nach `/api/`. Ein Geheimnis unter einem anderen
   Namen oder in gepacktem Inhalt erkennt sie nicht. **In der Aufzeichnungsdatei und im pcap-Export stehen sie im Klartext:** Gib solche
   Dateien nicht ungeprüft weiter.
 - **Mitschnitt bei Fehlern** startet, wenn das Gerät nicht erreichbar ist, die Verbindung abbricht,
   mit HTTP auch, wenn eine Antwort ausbleibt oder mit 5xx kommt.
 - Hat eine Seite alles gesendet und kommen 60 Sekunden lang keine Bytes mehr, beendet die App
-  die Verbindung.
+  die Verbindung. Spricht das Gerät HTTPS, hat es geantwortet und das Programm seine
+  Verbindung geschlossen, gibt die App die zum Gerät schon nach 5 Sekunden frei.
+- Kommt mehr, als der Mitschnitt aufnimmt (etwa bei einem großen Download), wird alles
+  weitergereicht; Live-Ansicht und Aufzeichnung vermerken, wie viel dort fehlt.
 - Ob das Gerät erreichbar ist, weiß die App erst, wenn ein Programm sich verbindet: Sie fragt
   selbst nicht an. Ein Gerät, das nachts abschaltet, meldet sich deshalb täglich als nicht
   erreichbar.

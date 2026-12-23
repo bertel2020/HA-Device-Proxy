@@ -350,3 +350,16 @@ def test_a_test_case_of_every_kind_leaves_out_the_client(kind: str) -> None:
     case = testcase.build(c, [chunk], base_id=None, anonymised=False)
     assert "192.168.1.5" not in case["frames"][0]["info"]
     assert case["frames"][0]["info"] == ("unit 1" if kind in ("modbus", "onewire", "tcp") else "")
+
+
+async def test_more_than_the_trace_takes_is_noted_and_still_counted(tmp_path: Path) -> None:
+    hub = TraceHub(tmp_path / "rec", tmp_path / "shm")
+    piece = b"x" * 16384
+    for _ in range(1000):  # 16 MB between two polls
+        hub.feed("a", Chunk(100.0, "rx", piece))
+    read = await hub.poll({"a": ("cam", "both")}, 5 << 20, 2)
+    assert sum(len(c.data) for c in read["a"]) <= 1 << 20
+    assert hub.flow["a"].rx_bytes == 1000 * len(piece)  # the rate is of all of it
+    (file,) = (tmp_path / "rec").iterdir()
+    assert file.stat().st_size < 5 << 20
+    assert "not recorded" in file.read_text().splitlines()[-1]

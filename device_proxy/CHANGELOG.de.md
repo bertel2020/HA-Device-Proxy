@@ -47,6 +47,10 @@
   - Meldungen verdecken die Knöpfe am unteren Rand nicht mehr.
   - Lehnt die App eine Einstellung ab, steht der Grund am Feld, und die Meldung nennt das Feld.
   - Im Import-Dialog bleibt der Tastaturfokus auch beim Wechsel der Schritte im Dialog.
+- **Netzwerkgeräte:**
+  - Bei HTTPS-Geräten halten geschlossene Programme keine Verbindung zum Gerät mehr offen, neue werden nicht mehr abgewiesen.
+  - Große Downloads füllen den Speicher und die Aufzeichnung nicht mehr; was fehlt, ist vermerkt.
+  - Passwörter und Tokens in XML, weiteren Headern, Zahlen, verschachteltem JSON und kodierten Formularen werden ebenfalls verdeckt.
 
 ## 1.20.0 - 2026-12-23
 

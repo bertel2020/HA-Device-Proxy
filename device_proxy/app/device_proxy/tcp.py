@@ -50,6 +50,9 @@ CONNECTIONS_PER_HOST = 32
 # s without bytes after which a connection ends once one side has sent all it had: a client
 # that closed looks the same as one that only ended its direction, and a device may stay silent
 HALF_CLOSED_IDLE = 60.0
+# TLS cannot end one direction, so a device behind it is not told that the program closed: once
+# it has answered, its connection is not held that long (CONNECTIONS_PER_HOST would fill up)
+ANSWERED_IDLE = 5.0
 REJECT_REPORT_EVERY = 60.0  # s between two events about one host's failed TLS handshakes
 BLOCK = 16384
 MARK = "tcp "  # before the client in a trace line (traceview.is_tcp)
@@ -97,6 +100,7 @@ class _Link:
     timer: asyncio.TimerHandle | None = None  # for the answer to the last request
     active: float = 0.0  # loop time of the last bytes in either direction, for the idle limit
     asked: str = ""  # the request line waiting for its answer
+    answered: bool = False  # the device said something after the program's last bytes
 
 
 def _load_server(
@@ -416,12 +420,15 @@ class TcpProxy:
             pending = set(pumps)
             while pending:
                 left = None
+                untold = len(pending) == 1 and pumps[0].done() and not upstream.can_write_eof()
                 if len(pending) == 1:  # half closed
-                    left = max(link.active + HALF_CLOSED_IDLE - loop.time(), 0)
+                    left = max(link.active + self._half_closed(link, untold) - loop.time(), 0)
+                    if untold:  # the answer may still come: look again then
+                        left = min(left, ANSWERED_IDLE)
                 done, pending = await asyncio.wait(
                     pending, timeout=left, return_when=asyncio.FIRST_COMPLETED
                 )
-                if not done and loop.time() - link.active >= HALF_CLOSED_IDLE:
+                if not done and loop.time() - link.active >= self._half_closed(link, untold):
                     break
                 if any(not task.result() for task in done):  # broken, not just ended
                     break
@@ -430,6 +437,12 @@ class TcpProxy:
                 pump.cancel()
             upstream.close()  # first: cancelled again, the wait below would not come back
             await asyncio.gather(*pumps, return_exceptions=True)
+
+    def _half_closed(self, link: _Link, untold: bool) -> float:
+        """s without bytes after which a half closed connection ends; untold: the program
+        closed and the device could not be told."""
+        answered = link.answered and not (link.http and link.http.waiting)
+        return ANSWERED_IDLE if untold and answered else HALF_CLOSED_IDLE
 
     async def _connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         reader, upstream = await asyncio.open_connection(self.c.host, self.c.host_port)
@@ -573,8 +586,9 @@ class TcpProxy:
                     self._fault(link, "tcp_error", f"the device broke the connection: {err}")
                 return False
             if not data:
-                # TLS cannot end one direction: a program is told the device is done by closing
-                if not to_device and not writer.can_write_eof():
+                # TLS cannot end one direction: a program is told the device is done by
+                # closing, and one that closed its TLS gets no answer any more
+                if not writer.can_write_eof() if not to_device else self.c.tls_app:
                     return False
                 with contextlib.suppress(OSError):
                     if writer.can_write_eof():
@@ -595,6 +609,7 @@ class TcpProxy:
     def _from_client(self, link: _Link, data: bytes) -> None:
         now = time.time()
         client = link.client
+        link.answered = False
         client.bytes_in += len(data)
         self.stats.bytes_to_device += len(data)
         line = link.http.request(data, now) if link.http else ""
@@ -623,6 +638,7 @@ class TcpProxy:
         self._fault(link, "tcp_timeout", f"no answer within {seconds} s: {request}")
 
     def _from_device(self, link: _Link, data: bytes) -> None:
+        link.answered = True
         link.client.bytes_out += len(data)
         self.stats.bytes_from_device += len(data)
         line = link.http.answer(data, time.time()) if link.http else ""

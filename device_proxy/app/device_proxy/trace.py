@@ -34,6 +34,9 @@ _LOGGER = logging.getLogger(__name__)
 SHM_DIR = Path("/dev/shm/ser2net-trace")
 RECORD_DIR = Path("/config/trace")
 LIVE_LINES = 400  # per connection, for the live view and the tools
+# bytes of one connection taken between two polls: more (a download through a forwarder) would
+# fill the memory and write recordings far above their size
+FED_MAX = 1 << 20
 READ_MAX = 1 << 20  # bytes per read
 FALLBACK_LIMIT = 8 << 20  # without hole punching: start the file over above this size
 # incidents: what went over a connection before and after something went wrong
@@ -415,6 +418,8 @@ class TraceHub:
         self.live: dict[str, deque[Chunk]] = {}
         self.flow: dict[str, Flow] = {}
         self.fed: dict[str, list[Chunk]] = {}  # from the Modbus proxy, until the next poll
+        self._fed_bytes: dict[str, int] = {}
+        self._left_out: dict[str, dict[str, int]] = {}  # alias → direction → bytes over FED_MAX
         self._not_recorded: set[str] = set()  # recordings that failed (the thread's own)
         self._switched_off: set[str] = set()  # the next recording begins a file (the thread's own)
         # incident file → (mtime, trigger): files() runs with every status request
@@ -425,8 +430,13 @@ class TraceHub:
 
     def feed(self, alias: str, chunk: Chunk) -> None:
         pending = self.fed.setdefault(alias, [])
-        if len(pending) < LIVE_LINES * 10:
+        taken = self._fed_bytes.get(alias, 0) + len(chunk.data)
+        if len(pending) < LIVE_LINES * 10 and (taken <= FED_MAX or not chunk.data):
             pending.append(chunk)
+            self._fed_bytes[alias] = taken
+        elif chunk.data:
+            out = self._left_out.setdefault(alias, {})
+            out[chunk.direction] = out.get(chunk.direction, 0) + len(chunk.data)
 
     async def poll(
         self, aliases: dict[str, tuple[str, str]], max_bytes: int, keep: int
@@ -436,9 +446,15 @@ class TraceHub:
         The files are read and the recordings written in a thread; everything the rest of
         the app reads (live lines, flows) is only touched here in the event loop."""
         jobs: list[tuple[str, str, str, TraceTail | None, list[Chunk]]] = []
+        left_out = self._left_out
+        self._left_out, self._fed_bytes = {}, {}
         for alias, (file_name, mode) in aliases.items():
             if alias in self.fed:
-                jobs.append((alias, file_name, mode, None, self.fed.pop(alias)))
+                chunks = self.fed.pop(alias)
+                for direction, size in left_out.get(alias, {}).items():
+                    note = f"{size / 1e6:.1f} MB not recorded: more than the trace takes"
+                    chunks.append(Chunk(chunks[-1].ts, direction, info=note))
+                jobs.append((alias, file_name, mode, None, chunks))
             else:
                 tail = self.tails.setdefault(alias, TraceTail(self.shm_dir / f"{alias}.trace"))
                 jobs.append((alias, file_name, mode, tail, []))
@@ -456,6 +472,12 @@ class TraceHub:
                 elif c.direction == "tx":
                     flow.tx_bytes += len(c.data)
                     flow.last_tx = c.ts
+            for direction, size in left_out.get(alias, {}).items():  # counted all the same
+                if direction == "rx":
+                    flow.rx_bytes += size
+                    flow.count_rx(chunks[-1].ts, size)
+                elif direction == "tx":
+                    flow.tx_bytes += size
             self.live.setdefault(alias, deque(maxlen=LIVE_LINES)).extend(chunks)
             new[alias] = chunks
         for alias in {*self.tails, *self.live, *self.fed}:
