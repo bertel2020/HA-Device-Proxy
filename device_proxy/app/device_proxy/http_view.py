@@ -16,8 +16,8 @@ STATUS = re.compile(rb"HTTP/1\.[01] (\d{3})[^\r\n]*\r?\n")
 HEAD_END = re.compile(rb"\r?\n\r?\n")
 # header lines whose value is a password or a session
 SECRET_HEADER = re.compile(
-    rb"(?im)^((?:proxy-)?authorization|cookie|set-cookie|x-api-key|x-auth-token):"
-    rb"([ \t]*)([^\r\n]*)"
+    rb"(?im)^((?:proxy-)?authorization|cookie|set-cookie|x-[\w-]{0,40}auth[\w-]{0,40}"
+    rb"|[\w-]{0,40}?(?:token|api-?key|secret)[\w-]{0,40}):([ \t]*)([^\r\n]*)"
 )
 # names under which an address, a form or JSON carries one
 LONG_NAME = (
@@ -30,6 +30,22 @@ SECRET_NAME = rb"(?:" + LONG_NAME + rb"|key|pin)"
 SECRET_PARAM = re.compile(rb"(?im)((?:^|[?&;])" + SECRET_NAME + rb"=)([^&\s#]+)")
 # "name": "value" in JSON; the closing quote may still be to come
 SECRET_JSON = re.compile(rb'(?i)("(?:' + LONG_NAME + rb')"\s*:\s*")((?:[^"\\\r\n]|\\.)+)')
+# the same as a number, in JSON written into a JSON text, in an element of XML (FRITZ!Box,
+# TR-064) and in a form that is itself URL encoded
+SECRET_NUMBER = re.compile(rb'(?i)("(?:' + LONG_NAME + rb')"\s*:\s*)(-?\d[\d.eE+-]*)')
+SECRET_NESTED = re.compile(rb'(?i)(\\"(?:' + LONG_NAME + rb')\\"\s*:\s*\\")((?:[^"\\\r\n]|\\\\)+)')
+# the names of LONG_NAME with a bounded start: after "<" it may be any long run of letters
+XML_NAME = (
+    rb"(?:[\w.-]{0,60}?(?:token|password|passwd|secret|api_?key|pwd|sessionid|session_id|auth)"
+    rb"|pw|pass|sid|session)"
+)
+SECRET_XML = re.compile(
+    rb"(?i)(<(?:[\w-]{1,20}:)?" + XML_NAME + rb"(?:\s[^<>\r\n]{0,200})?>)([^<\r\n]+)"
+)
+SECRET_ENCODED = re.compile(
+    rb"(?i)((?:^|[?&;=]|%26|%3F)(?:password|passwd|pwd|token|secret|api_?key|sid|pin)%3D)"
+    rb'((?:(?!%26)[^&\s#"])+)'
+)
 # what follows the first line of a piece that starts inside a header block
 HEADER_TAIL = re.compile(rb"(?:[\w-]+:[^\n]*\n)*(?:\r?\n|[\w-]+:[^\n]*\Z)")
 # of a line that is not finished yet, this much of its start and end is kept
@@ -46,7 +62,16 @@ def redact(data: bytes) -> bytes:
     the headers above, the names in SECRET_NAME, a user and password in an address and a long
     key after /api/."""
     data = SECRET_HEADER.sub(lambda m: m[1] + b":" + m[2] + b"*" * len(m[3]), data)
-    for pattern in (SECRET_PARAM, SECRET_JSON, SECRET_URL, SECRET_PATH):
+    for pattern in (
+        SECRET_PARAM,
+        SECRET_JSON,
+        SECRET_NUMBER,
+        SECRET_NESTED,
+        SECRET_XML,
+        SECRET_ENCODED,
+        SECRET_URL,
+        SECRET_PATH,
+    ):
         data = pattern.sub(lambda m: m[1] + b"*" * len(m[2]), data)
     return data
 

@@ -1051,3 +1051,40 @@ async def test_what_is_left_to_send_after_the_device_closed_can_be_cut_off(
             # Linux takes the whole megabyte into its own buffers: nothing is left here to drop.
             # That the rest is dropped where there is one: test_a_program_that_does_not_read_...
             assert sys.platform == "linux" or len(got) < 1_000_000
+
+
+@pytest.mark.parametrize("tls_app", [False, True])
+async def test_a_closed_program_does_not_keep_a_connection_to_the_device(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext],
+    monkeypatch: pytest.MonkeyPatch,
+    own: Path,
+    tls_app: bool,
+) -> None:
+    """TLS cannot end one direction: a device that keeps the connection open is not told."""
+    monkeypatch.setattr(tcp, "ANSWERED_IDLE", 0.2, raising=False)
+
+    class KeepAlive(Device):
+        ended = 0
+
+        async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            self._writers.append(writer)
+            with contextlib.suppress(OSError):
+                while data := await reader.read(65536):
+                    self.got += data
+                    writer.write(self.answer)
+                    await writer.drain()
+            type(self).ended += 1
+            writer.close()
+
+    device = KeepAlive(contexts[0])
+    client: dict[str, Any] = {"ssl": program(own)} if tls_app else {}
+    async with forwarder(device, tls_app=tls_app) as (proxy, _seen):
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port, **client)
+        writer.write(REQUEST)
+        assert await asyncio.wait_for(reader.read(len(ANSWER)), 5) == ANSWER
+        writer.close()
+        for _ in range(100):
+            if KeepAlive.ended and not proxy.state()["connections"]:
+                break
+            await asyncio.sleep(0.02)
+        assert (KeepAlive.ended, proxy.state()["connections"]) == (1, 0)

@@ -47,6 +47,10 @@
   - Messages no longer cover the buttons at the bottom.
   - A setting the app refuses shows the reason at its field, and the message names the field.
   - In the import dialog the keyboard focus stays in the dialog from step to step.
+- **Network devices:**
+  - With HTTPS devices, programs that closed no longer keep a connection to the device open, and new ones are no longer turned away.
+  - Large downloads no longer fill the memory and the recording; what is missing is noted.
+  - Passwords and tokens in XML, more headers, numbers, nested JSON and encoded forms are hidden too.
 
 ## 1.20.0 - 2026-12-23
 

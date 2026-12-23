@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from typing import Any
@@ -339,3 +340,31 @@ def test_a_test_case_is_without_the_client() -> None:
     chunks = [Chunk(1.0, "tx", b"x", info=i) for i in ("GET /a · tcp 1.2.3.4:5", "tcp 1.2.3.4:5")]
     case = testcase.build(c, chunks, base_id=None, anonymised=True)
     assert [f["info"] for f in case["frames"]] == ["GET /a", ""]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        b"<SessionInfo><SID>0123456789abcdef</SID>",
+        b'<u:NewPassword xmlns="x">hunter2</u:NewPassword>',
+        b"apikey: hunter2\r\n",
+        b"X-Plex-Token: hunter2\r\n",
+        b"Private-Token: hunter2\r\n",
+        b'{"password":123456789}',
+        b'{"body":"{\\"password\\":\\"hunter2\\"}"}',
+        b"data=user%3Dx%26password%3Dhunter2",
+    ],
+)
+def test_more_shapes_of_a_secret_are_hidden(text: bytes) -> None:
+    hidden = http_view.redact(text)
+    assert len(hidden) == len(text) and b"*" in hidden
+    for secret in (b"hunter2", b"0123456789abcdef", b"123456789"):
+        assert secret not in hidden
+
+
+def test_a_long_line_is_redacted_quickly() -> None:
+    for start in (b"", b"<", b'"', b"x-"):
+        data = start + b"a" * 16384
+        began = time.perf_counter()
+        assert http_view.redact(data) == data
+        assert time.perf_counter() - began < 0.5, start
