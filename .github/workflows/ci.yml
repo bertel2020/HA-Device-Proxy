@@ -197,8 +197,9 @@ jobs:
 
   release:
     # The GitHub release of a version, once its images are out: the notes are its section in
-    # device_proxy/CHANGELOG.md plus .github/release-footer.md, the tag goes on the commit that
-    # set the version in config.yaml (not on a later one with unreleased changes).
+    # device_proxy/CHANGELOG.md plus .github/release-footer.md, the tag goes on the commit of this
+    # run, the one tested here. Not on an older one: a version is often set some commits before
+    # it is pushed, and GitHub refuses (403) a target whose workflows differ from main's.
     name: GitHub release
     if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     needs: [tests, panel, lint, build, integration, publish]
@@ -207,8 +208,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
       - name: Release notes
         id: notes
         env:
@@ -231,15 +230,13 @@ jobs:
           fi
           printf '\n' >> release-notes.md
           cat .github/release-footer.md >> release-notes.md
-          commit=$(git log -1 --format=%H -S"version: \"$version\"" -- device_proxy/config.yaml)
-          echo "commit=${commit:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
       - name: Create release
         if: steps.notes.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v${{ steps.notes.outputs.version }}" \
-            --target "${{ steps.notes.outputs.commit }}" \
+            --target "$GITHUB_SHA" \
             --title "${{ steps.notes.outputs.version }}" \
             --notes-file release-notes.md \
             --latest
