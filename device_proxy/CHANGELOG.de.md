@@ -14,6 +14,7 @@
 
 ### Geändert
 
+- **Hilfe und Info:** Am Handy gehen die Buttons unter **Unterstützen** über die volle Breite.
 - **Icon:** dasselbe Zeichen, feiner ausgearbeitet; die Pins sind jetzt auch im Kopf der Weboberfläche zu sehen.
 - **Ereignisse:** Info, Warnung und Fehler stehen als beschriftetes Feld **Stufe** neben den anderen Filtern.
 - **Weitere Listen:** EnOcean-Sender, 1-Wire-Geräte und **Register als Entitäten** lassen sich ebenso sortieren und durchsuchen.
