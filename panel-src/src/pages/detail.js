@@ -1,4 +1,4 @@
-import { css, html, nothing, svg } from "lit";
+import { css, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { api, saveConnection, toConnection, url, useMovedDevice } from "../api.js";
 import { Page } from "../app.js";
@@ -9,13 +9,16 @@ import { clientName, eventText, has, lang, t, tn, plain, fmtNum, spanAgo } from 
 import { modeLabel } from "../record.js";
 import { arrange } from "../list.js";
 import { searchField, sortHead, tableStyles } from "../table-tools.js";
-import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber, withUnit } from "../ui.js";
+import { changeNote, clientLabel, clientLimit, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber, withUnit } from "../ui.js";
 import { certificatesCard, offered } from "../tls.js";
 
 const LIVE_MS = 1000;
 // the proxy's words for frames that are no radio telegram
 const eoInfo = (info) => info.replace(/^(answer|bus|command)\b/, (w) => t(`eoKind_${w}`));
 const SAMPLES = 90; // 3 minutes of state polls
+
+const perSecond = (rate) => tn("mbRateNow", Math.round(rate * 10) / 10, { n: (Math.round(rate * 10) / 10).toLocaleString(lang) });
+const perMinute = (kind, n) => `${n.toLocaleString(lang)} ${tn(`pkt_${kind}`, n)}/min`;
 
 /** The line counters shown: [text key, field of line_errors]. */
 const LINE_ERRORS = [["frame", "frame"], ["parity", "parity"], ["overrun", "overrun"], ["brk", "break"], ["bufOverrun", "buffer_overrun"]];
@@ -242,7 +245,7 @@ export class DetailPage extends Page {
 
   willUpdate(changed) {
     if (changed.has("connectionId")) {
-      this.regQuery = ""; this.chunks = []; this._after = 0; this._samples = []; this._pktSamples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
+      this.regQuery = ""; this.chunks = []; this._after = 0; this._samples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
       this.job = this.scan = this.meter = this.mbResult = this.wrResult = null; this.copied = false;
       this._stopJobs();
       this._visited.clear();
@@ -254,13 +257,11 @@ export class DetailPage extends Page {
     }
     if (changed.has("state") || changed.has("connectionId")) {  // another connection: its first value at once
       const c = this.connection(this.connectionId);
-      if (c) {
-        this._samples = [...this._samples, c.data_rate].slice(-SAMPLES);
-        this._pktSamples = [...(this._pktSamples || []), c.packet_rate].slice(-SAMPLES);
-      }
+      const now = Date.now() / 1000;
+      if (c) this._samples = [...this._samples, { t: now, v: c.data_rate || 0, packets: c.packet_rate || 0 }].slice(-SAMPLES);
       if (c && c.kind === "modbus" && c.modbus && typeof c.modbus.requests === "number") {
-        const now = Date.now() / 1000, last = this._rq;
-        if (last && now > last.t && c.modbus.requests >= last.n) this._rqSamples = [...(this._rqSamples || []), (c.modbus.requests - last.n) / (now - last.t)].slice(-SAMPLES);
+        const last = this._rq;
+        if (last && now > last.t && c.modbus.requests >= last.n) this._rqSamples = [...(this._rqSamples || []), { t: now, v: (c.modbus.requests - last.n) / (now - last.t) }].slice(-SAMPLES);
         this._rq = { t: now, n: c.modbus.requests };
       }
     }
@@ -854,12 +855,12 @@ export class DetailPage extends Page {
       .map(([f, k]) => [k, Math.max(0, (m[f] ?? 0) - (seen[f] ?? 0))]).filter(([, v]) => v);
     const excLog = (m.exception_log || []).length;
     const summary = !m.requests ? t("mbNoRequests") : m.answered === m.requests ? (m.exceptions ? t("mbAllAnsweredExc", { e: m.exceptions.toLocaleString(lang) }) : t("mbAllAnswered")) : t("mbSomeAnswered", { a: m.answered });
-    const rate = rq.length ? rq.slice(-5).reduce((x, y) => x + y, 0) / Math.min(rq.length, 5) : 0;
+    const rate = rq.length ? rq.slice(-5).reduce((sum, x) => sum + x.v, 0) / Math.min(rq.length, 5) : 0;
     return html`<section class="card" aria-labelledby="t-mb">
       <div class="row"><h2 id="t-mb">${t("mbStats")}</h2><span class="chip ${reach[1]}"><span class="dot"></span>${t(reach[0])}</span></div>
       <div class="big">${(m.requests ?? 0).toLocaleString(lang)}<small>${summary}</small></div>
-      ${this._sparkline(rq, t("mbRate"))}
-      <div class="row hint axis"><span>${spanAgo((this._rqSamples?.length || 1) * 2)}</span><span>${tn("mbRateNow", Math.round(rate * 10) / 10, { n: (Math.round(rate * 10) / 10).toLocaleString(lang) })}</span><span>${t("sparkNow")}</span></div>
+      <dp-curve .samples=${rq} .text=${(x) => perSecond(x.v)} label=${t("mbRate")}></dp-curve>
+      <div class="row hint axis"><span>${spanAgo((this._rqSamples?.length || 1) * 2)}</span><span>${perSecond(rate)}</span><span>${t("sparkNow")}</span></div>
       <div class="row hint"><span>${t("mbTime")}</span><span>${m.answered ? t("mbTimeVal", { a: m.time_avg_ms, m: m.time_max_ms }) : "–"}</span></div>
       <div class="row hint"><span>${t("mbLastAnswer")}</span><span>${m.last_answer ? fmtAgo(m.last_answer) : t("never")}</span></div>
       ${problems.length || m.cached || m.probes || (m.queue ?? 0) > 1 ? html`<div style="display:flex;flex-wrap:wrap;gap:6px">
@@ -899,16 +900,6 @@ export class DetailPage extends Page {
     </section>`;
   }
 
-  _sparkline(samples = this._samples, label = t("dataFromDevice")) {
-    const values = samples.length > 1 ? samples : [0, 0];
-    const max = Math.max(...values, 1);
-    const step = 300 / (values.length - 1);
-    const points = values.map((v, i) => `${(i * step).toFixed(1)},${(66 - (v / max) * 56).toFixed(1)}`);
-    return html`<svg viewBox="0 0 300 70" preserveAspectRatio="none" width="100%" height="70" role="img" aria-label=${label}>
-      ${svg`<path d="M0,70 L${points.join(" L")} L300,70 Z" fill="var(--accent-soft)"></path>
-      <path d="M${points.join(" L")}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"></path>`}</svg>`;
-  }
-
   /** In the head: the fallback of this gateway, or whose fallback it is. */
   _fallbackChip(c) {
     const e = c.enocean || {}, fb = e.fallback;
@@ -937,7 +928,7 @@ export class DetailPage extends Page {
     const enocean = c.kind === "enocean", eo = c.enocean || {};
     const onewire = c.kind === "onewire", tcp = c.kind === "tcp", tc = c.tcp || {};
     const clientsCard =           html`<section class="card" aria-labelledby="t-clients">
-            <div class="row"><h2 id="t-clients">${t("clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: c.max_clients })}</span>
+            <div class="row"><h2 id="t-clients">${t("clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: clientLimit(c) })}</span>
               ${c.clients.length ? html`<button class="btn btn-g" style="min-height:32px" @click=${() => this._disconnect(c)}>${t("disconnectClients")}</button>` : ""}</span></div>
             ${c.clients.length && modbus ? html`<div class="scroll"><table class="cards wide"><thead><tr>
               <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("mbRequests")}</th><th style="text-align:right" title=${t("mbTipPerMinute")}>${t("mbPerMinute")}</th><th title=${t("mbTipShare")}>${t("mbShare")}</th><th style="text-align:right" title=${t("mbTipAnswer")}>${t("mbAnswer")}</th><th title=${t("mbTipTimes")}>${t("mbTimes")}</th><th style="text-align:right" title=${t("mbTipWait")}>${t("mbWait")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right" title=${t("mbTipBlocked")}>${t("mbBlocked")}</th></tr></thead>
@@ -989,8 +980,8 @@ export class DetailPage extends Page {
             <div style="display:flex;flex-wrap:wrap;gap:8px 48px">
               <div><div class="big">${fmtRate(c.data_rate)}</div><span class="hint">${t("dataRate")}</span></div>
               <div><div class="big">${c.packet_rate.toLocaleString(lang)}<small>/min</small></div><span class="hint">${tn(`pkt_${c.kind}`, c.packet_rate)}</span></div></div>
-            ${this._sparkline()}
-            <div class="row hint axis"><span>${spanAgo((this._samples.length - 1) * 2)}</span><span>${t("sparkPeak", { r: fmtRate(Math.max(...this._samples, 0)) })} · ${Math.max(...(this._pktSamples || []), 0).toLocaleString(lang)} ${tn(`pkt_${c.kind}`, Math.max(...(this._pktSamples || []), 0))}/min</span><span>${t("sparkNow")}</span></div>
+            <dp-curve .samples=${this._samples} .text=${(x) => `${fmtRate(x.v)} · ${perMinute(c.kind, x.packets)}`} label=${t("dataFromDevice")}></dp-curve>
+            <div class="row hint axis"><span>${spanAgo((this._samples.length - 1) * 2)}</span><span>${t("sparkPeak", { r: fmtRate(Math.max(...this._samples.map((x) => x.v), 0)) })} · ${perMinute(c.kind, Math.max(...this._samples.map((x) => x.packets), 0))}</span><span>${t("sparkNow")}</span></div>
             <div class="row hint"><span>${t("lastData")}: ${c.last_data ? fmtAgo(c.last_data) : t("never")}</span><span>${t("sinceStart", { b: `${fmtBytes(c.bytes_seen)} · ${c.packets_from_device.toLocaleString(lang)} ${tn(`pkt_${c.kind}`, c.packets_from_device)}` })}</span></div>
           </section>`;
     const recentCard = html`<section class="card" id="recent" aria-labelledby="t-recent">
@@ -1057,7 +1048,7 @@ export class DetailPage extends Page {
         <div class="row" style="justify-content:flex-start"><h1>${c.name}</h1>
           <span class="chip ${stateClass}"><span class="dot"></span>${t(stateKey)}</span>
           ${c.kept_open ? html`<span class="chip info">${t("keptOpen")}</span>` : ""}
-          <span class="hint" style="font-size: calc(13px * var(--fs, 1))">${tn("clientsLine", c.max_clients, { n: c.clients.length, m: c.max_clients })}</span>
+          <span class="hint" style="font-size: calc(13px * var(--fs, 1))">${tn("clientsLine", clientLimit(c), { n: c.clients.length, m: clientLimit(c) })}</span>
           ${c.trace !== "off" ? html`<a class="chip info" href="#/connection/${c.id}/live" style="text-decoration:none" title=${t("recording", { m: modeLabel(c, c.trace) })}><span class="dot"></span>${t("recordingShort")}</a>` : ""}
           ${enocean ? html`<span class="chip">${c.esp_protocol.toUpperCase()}</span>${eo.base_id ? html`<span class="chip info mono">Base-ID ${eo.base_id}</span>` : ""}${this._fallbackChip(c)}` : ""}</div>
         <div class="row">

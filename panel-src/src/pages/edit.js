@@ -7,7 +7,7 @@ import { PROFILES } from "../modbus.js";
 import { DEFAULTS as ONEWIRE, LINK_PORT, OWSERVER_PORT } from "../onewire.js";
 import { deviceName, uniqueName } from "../names.js";
 import { pickDevice, usbKind } from "../usb.js";
-import { confirmDialog, copyText, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber, withUnit } from "../ui.js";
+import { clientLimit, confirmDialog, copyText, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber, withUnit } from "../ui.js";
 
 const DEFAULTS = {
   name: "", device: "", port: 3333, enabled: true, template: "generic", baud: 9600, data_bits: 8, parity: "n", stop_bits: 1,
@@ -20,7 +20,7 @@ const DEFAULTS = {
   write_access: "all", write_clients: "", write_registers: "", write_rules: "", listen_max_age_s: 60, cache_ms: 0, register_entities: "", entity_seconds: 30, unit_map: "", unit_routes: "", device_connections: 1, probe_seconds: 0, probe_unit: 1, probe_function: 3, probe_address: 0,
   esp_protocol: "esp2", model: "", send_gap_ms: 10, replay_size: 1000, replay_max_age_s: 900, replay_persist: false,
   fallback: "", fallback_trigger: "probe", fallback_return: "auto", fallback_listen: false, fallback_probe_s: 10, fallback_misses: 3, fallback_stable_s: 60,
-  owserver_cache_s: 15, link_protocol: "link", http_port: 0, tcp_decode: "",
+  owserver_cache_s: 15, link_protocol: "link", http_port: 0, tcp_decode: "", single_connection: false,
   tls_device: false, tls_verify: "pin", tls_app: false, tls_cert: "own", tls_ssl_cert: "fullchain.pem", tls_ssl_key: "privkey.pem",
 };
 // new Modbus connections: only Home Assistant (127.0.0.1) and the other apps may write,
@@ -28,15 +28,22 @@ const DEFAULTS = {
 const MODBUS = { kind: "modbus", template: "modbus", link: "tcp", max_clients: 10, mode: "raw", keep_open: false, stuck_disconnect: false, silence_minutes: 0, silence_restart: "",
   write_access: "listed", write_clients: "127.0.0.1, 172.30.32.0/23" };
 
+// Z-Wave and Zigbee sticks and coordinators have no login and take commands: by default only Home Assistant
+// and the other apps (ZWAVE_CLIENTS in model.py, for one that names nobody)
+const ZWAVE_CLIENTS = "127.0.0.1, 172.30.32.0/23";
+
 // a TCP forwarder: a device in the network, read as HTTP by default (the usual case)
-const TCP = { kind: "tcp", template: "tcp", link: "tcp", tcp_decode: "http", host_port: 80, request_timeout_ms: 10000, max_clients: 10, mode: "raw",
+const TCP_TEMPLATES = {
+  tcp: { host_port: 80, tcp_decode: "http", request_timeout_ms: 10000, max_clients: 10, tls_device: false, tls_app: false, single_connection: false },
+  // a Zigbee coordinator in the network: like a stick, only one program may control it, and it may be
+  // quiet for long, so no idle limit
+  zigbee_tcp: { host_port: 6638, tcp_decode: "", tls_device: false, tls_app: false, single_connection: true, timeout: 0, remaddr: ZWAVE_CLIENTS },
+};
+const TCP = { kind: "tcp", template: "tcp", link: "tcp", ...TCP_TEMPLATES.tcp, mode: "raw",
   keep_open: false, stuck_disconnect: false, silence_minutes: 0, silence_restart: "" };
 
 const LINKS = ["tcp", "rtu", "rtu_tcp", "rtu_listen"];
 const onBus = (d) => d.link === "rtu" || d.link === "rtu_listen"; // a serial adapter of this host
-// Z-Wave and Zigbee sticks have no login and take commands: by default only Home Assistant and the other apps
-// (ZWAVE_CLIENTS in model.py, for one that names nobody)
-const ZWAVE_CLIENTS = "127.0.0.1, 172.30.32.0/23";
 const STICKS = ["zwave", "zigbee"]; // templates with an adapter kind of their own (usb.js)
 const TEMPLATES = {
   ehz_sml: { baud: 9600, data_bits: 8, parity: "n", stop_bits: 1, max_clients: 5, chardelay: true, nodelay: false, meter_entities: true },
@@ -248,11 +255,7 @@ export class EditPage extends Page {
       while (ports.includes(port)) port++;
       return { ...MODBUS, port, device: "" };
     }
-    if (kind === "tcp") {
-      let port = 8080;
-      while (ports.includes(port)) port++;
-      return { ...TCP, port, device: "" };
-    }
+    if (kind === "tcp") return { ...TCP, port: this._autoPortFrom(8080), device: "" };
     if (kind === "onewire") {
       let port = OWSERVER_PORT;
       while (ports.includes(port)) port++;
@@ -265,6 +268,14 @@ export class EditPage extends Page {
     }
     const serial = ports.filter((p) => p >= 1024);
     return { kind: "serial", template: "generic", ...TEMPLATES.generic, port: serial.length ? Math.max(...serial) + 1 : 3333, device: this._autoPick("") };
+  }
+
+  /** The first free port from this one on, remembered so a template picked later may replace it but never one typed by hand. */
+  _autoPortFrom(port) {
+    const ports = this.state.connections.map((c) => c.port);
+    while (ports.includes(port)) port++;
+    this._autoPort = port;
+    return port;
   }
 
   /** A free adapter that fits (usb.js), remembered so a template picked later may replace it but never one picked by hand. */
@@ -286,7 +297,7 @@ export class EditPage extends Page {
     const x = (d.kind === "serial" ? d.source === "device" : d.link === "serial")
       && this.state.devices.find((v) => v.stable === d.device || v.by_id.includes(d.device) || v.by_path.includes(d.device));
     const fromDevice = x ? deviceName(x.manufacturer, x.product) : "";
-    const base = d.kind === "tcp" ? t("kind_tcp") : d.kind === "onewire" ? t("kind_onewire") : d.kind === "enocean" ? fromDevice || (d.template && d.template !== "enocean" ? t(`tpl_${d.template}`) : t("kind_enocean"))
+    const base = d.kind === "tcp" ? t(d.template === "zigbee_tcp" ? "nameTpl_zigbee" : "kind_tcp") : d.kind === "onewire" ? t("kind_onewire") : d.kind === "enocean" ? fromDevice || (d.template && d.template !== "enocean" ? t(`tpl_${d.template}`) : t("kind_enocean"))
       : (d.template !== "generic" && t(`nameTpl_${d.template}`)) || fromDevice || t("nameTpl_generic");
     this._auto = uniqueName(base, this.state.connections.map((c) => c.name));
     this.draft = { ...d, name: this._auto };
@@ -775,11 +786,21 @@ export class EditPage extends Page {
     if (!d.id) this._suggestName();
   }
 
+  /** The app's port only changes for a new connection, and only one that was not typed by hand. */
+  _tcpTemplate(k) {
+    const d = this.draft, tpl = TCP_TEMPLATES[k];
+    const patch = { template: k, ...this._usable("max_clients", 1, 100), ...this._usable("request_timeout_ms", 100, 60000), ...this._appTls(false), ...tpl,
+      remaddr: tpl.remaddr ?? (d.remaddr === ZWAVE_CLIENTS ? "" : d.remaddr) };
+    if (!d.id && (!d.port || d.port === this._autoPort)) patch.port = this._autoPortFrom(k === "zigbee_tcp" ? 6638 : 8080);
+    this._set(patch);
+    if (!d.id) this._suggestName();
+  }
+
   /** The template choices; for an existing connection a pick asks first because it overwrites fields. */
-  _tplChoices(title, sub, keys, apply) {
+  _tplChoices(title, sub, keys, apply, ask = "tplConfirm") {
     const d = this.draft, existing = !!d.id;
     const pick = async (k) => {
-      if (existing && !(await confirmDialog(this, t("tplConfirm"), t("tplApply")))) return;
+      if (existing && !(await confirmDialog(this, t(ask), t("tplApply")))) return;
       apply(k);
     };
     // step 2 of a new connection: one line, the fields below stay in view
@@ -805,6 +826,10 @@ export class EditPage extends Page {
 
   _serialTemplates() {
     return this._tplChoices(t("template"), t("templateSub"), Object.keys(TEMPLATES), (k) => this._serialTemplate(k));
+  }
+
+  _tcpTemplates() {
+    return this._tplChoices(t("template"), t("templateSub"), Object.keys(TCP_TEMPLATES), (k) => this._tcpTemplate(k), "tplConfirmTcp");
   }
 
   // ---- EnOcean ----------------------------------------------------------------------------
@@ -972,6 +997,12 @@ export class EditPage extends Page {
     return { tls_app: on, ...fix };
   }
 
+  /** A number the form no longer shows must not keep it from being saved: one out of range becomes the usual one. */
+  _usable(key, min, max) {
+    const value = this.draft[key];
+    return value >= min && value <= max ? {} : { [key]: TCP[key] };
+  }
+
   _tlsFields() {
     const d = this.draft;
     const choice = (key, label, options, hint) => html`<div class="fld"><span class="lbl" id="l-${key}">${label}</span>
@@ -987,10 +1018,10 @@ export class EditPage extends Page {
   }
 
   _tcpGroups(live) {
-    const d = this.draft;
+    const d = this.draft, single = !!d.single_connection;
     return html`
       ${this._group(t("grpDevice"),
-        live ? this._nameSection(t("secName")) : "",
+        live ? this._nameSection(t("secNameTpl"), this._tcpTemplates()) : "",
         this._sec("device", t("tcpDevice"), [live ? `${d.host || "–"}:${d.host_port}` : "", d.tls_device ? "HTTPS" : "", d.tcp_decode !== "http" ? t("tcpDecodeNone") : d.tls_device ? "" : "HTTP"].filter(Boolean).join(" · "), html`
           <p class="hint">${t("tcpDeviceSub")}</p>
           ${live ? this._tcpTarget() : ""}
@@ -1002,7 +1033,9 @@ export class EditPage extends Page {
 
       ${this._group(t("grpAccess"),
         this._sec("net", t("secNet"), this._netSummary(d), html`<p class="hint">${t("ifNetSub")}</p>
-          <div class="grid2">${live ? this._portField() : ""}${this._maxField()}</div>
+          ${live || !single ? html`<div class="grid2">${live ? this._portField() : ""}${single ? "" : this._maxField()}</div>` : ""}
+          <div class="opts">${switchRow({ label: t("singleConn"), hint: t("singleConnHint"), checked: single, base: !!TCP_TEMPLATES[d.template]?.single_connection,
+            onChange: (v) => this._set({ single_connection: v, ...(v ? this._usable("max_clients", 1, 100) : {}) }) })}</div>
           ${live ? this._remaddrField() : ""}${this._bindField()}${this._followsNote()}`),
         this._clientHandling(d, html`<div class="rows">${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}</div>`))}`;
   }
@@ -1074,7 +1107,7 @@ export class EditPage extends Page {
   }
 
   _previewGroup() {
-    const d = this.draft, clients = [tn("mbFlowClients", d.max_clients, { n: d.max_clients })];
+    const d = this.draft, most = clientLimit(d), clients = [tn("mbFlowClients", most, { n: most })];
     let title = t("mbPreview"), body;
     if (d.kind === "serial") {
       title = t("preview");
@@ -1111,7 +1144,7 @@ export class EditPage extends Page {
   /** The fields a new connection cannot do without (or that are worth a look), all visible. */
   _primary(chosen) {
     const d = this.draft;
-    const templates = d.kind === "serial" ? this._serialTemplates() : d.kind === "modbus" ? this._mbProfiles() : d.kind === "enocean" ? this._eoTemplates() : "";
+    const templates = d.kind === "serial" ? this._serialTemplates() : d.kind === "modbus" ? this._mbProfiles() : d.kind === "enocean" ? this._eoTemplates() : d.kind === "tcp" ? this._tcpTemplates() : "";
     const target = d.kind === "serial" ? this._serialTarget(chosen) : d.kind === "modbus" ? this._mbTarget(chosen) : d.kind === "enocean" ? this._eoTarget(chosen)
       : d.kind === "onewire" ? this._owTarget() : this._tcpTarget();
     return html`<section class="card" aria-labelledby="t-main">

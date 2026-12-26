@@ -217,6 +217,9 @@ export function wholeNumber(e, old) {
   return old;
 }
 
+/** How many clients a connection takes at a time. */
+export const clientLimit = (c) => (c.single_connection ? 1 : c.max_clients);
+
 /** Where a proxy's device is: the serial device or host:port. */
 /** Items joined sixteen to a line, so hex and ASCII break at the same bytes. */
 /** Bytes in lines of 16, on a phone of 8: hex and ASCII then fit side by side. */

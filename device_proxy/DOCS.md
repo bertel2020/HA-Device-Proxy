@@ -100,8 +100,8 @@ clients, data rate, packet rate and switch. The buttons above filter by kind, by
 To put the kinds in an order of your own, drag a group by the grip ⠿ in its heading, or pick the
 grip with Tab and move it with the arrow keys; the app keeps the order for every browser and
 device. Within a kind, a gateway and its fallback come first, together, the fallback indented
-below it as **Fallback of …**, switched off connections last, the rest by name; a row stays where
-it is when a problem comes or goes.
+below it as **Fallback of …**, the rest follow by name; a row stays where it is when a problem
+comes or goes and when you switch the connection off or on.
 
 **Templates** fill in the fields; everything stays editable. **Device**: the list shows each
 serial adapter with its stable name (`/dev/serial/by-id/…`), vendor, product and serial
@@ -152,7 +152,7 @@ and searched the same way.
 
 | Tab | What it holds |
 |---|---|
-| **Overview** | state and counters, **Data from the device** with its curve (once data came), clients, recent events, addresses; for Modbus also **Use in Home Assistant** |
+| **Overview** | state and counters, **Data from the device** with its curve (once data came; pointing at it or tapping it shows time and value), clients, recent events, addresses; for Modbus also **Use in Home Assistant** |
 | **Live and recording** (on a phone **Live**) | the live data, recording to file, **Capture on faults**, the files of this connection |
 | **Registers** (Modbus) | exceptions, figures per unit ID, read and write registers, register entities, writes |
 | **Senders** (EnOcean) | who has sent |
@@ -182,13 +182,15 @@ changes, saving asks first. What is done with a client, language and look, and t
 - **Anyone** – no limit. ser2net has no login: whoever reaches the port can read and control
   the device.
 
-A **Z-Wave or Zigbee stick** starts with a rule of its own, because it takes commands without a login:
+A **Z-Wave or Zigbee stick** and a **Zigbee coordinator** in the network start with a rule of their own,
+because they take commands without a login:
 Home Assistant and the apps only (`127.0.0.1, 172.30.32.0/23` under **Allowed clients**). Empty the field to let **Who may connect** decide.
 
 The **Zigbee** template allows one client, because a Zigbee network has one program in charge of
 the coordinator. ZHA connects with `socket://host:port`, Zigbee2MQTT with `tcp://host:port`. It
 sets 115200 baud, which fits most sticks; a stick that needs hardware flow control gets RTS/CTS
-under **Serial interface**.
+under **Serial interface**. If your coordinator is in the network, see
+[Zigbee coordinator in the network](#zigbee-coordinator-in-the-network).
 
 ### Several clients on one device
 
@@ -733,7 +735,8 @@ that port in the program (for example in the integration) instead of the device'
   HTTP also when an answer does not come or says 5xx.
 - Once one side has sent all it has and no bytes come for 60 seconds, the app ends the
   connection. If the device speaks HTTPS, has answered and the program closed its connection,
-  the app frees the one to the device after 5 seconds already.
+  the app frees the one to the device after 5 seconds already. With **One connection only** the
+  connection ends as soon as one side closes.
 - When more comes than the recording takes (a large download, say), everything is passed on;
   the live view and the recording note how much is missing there.
 - The app knows whether the device is reachable only once a program connects: it does not ask by
@@ -821,6 +824,34 @@ once a minute per computer.
 - The app speaks HTTP/1.1, not HTTP/2.
 - With **Programs connect with HTTPS**, a program that ends only its sending direction and then
   waits for the answer loses that answer: an encrypted connection cannot end one direction alone.
+
+### Zigbee coordinator in the network
+
+For coordinators that are in the network (LAN or Wi-Fi), for example from SMLIGHT:
+
+1. **Add connection → Network device**, choose **Template** **Zigbee coordinator** and enter the
+   coordinator's address. The template sets device port 6638, a free port of the app from 6638 on,
+   **Bytes only**, only Home Assistant and the apps under **Allowed clients**, and switches
+   **One connection only** on.
+2. Enter Home Assistant's address and the app's port in your Zigbee program: in ZHA
+   `socket://host:port`, in Zigbee2MQTT `tcp://host:port`. Do not use the coordinator's address,
+   or the app cannot protect it. If Zigbee2MQTT runs on another computer, add its address under
+   **Allowed clients**.
+
+Only one program ever controls a coordinator. The switch **One connection only** is there for
+every network device under **Access → Network access**:
+
+- There is only one connection at a time, from whatever host. **Max. clients** does not apply
+  then.
+- A second one waits up to 3 seconds for the place, so that a restarted program gets
+  through. Otherwise it is refused and reported as an event. The running connection stays.
+- As soon as one side closes, the place is free.
+- If a program vanishes without a word (a power failure, say), the place is free after about
+  90 seconds.
+- Switching it on or off restarts the connection.
+
+A recording shows the raw bytes, not decoded Zigbee. Firmware version, temperature and the
+like come from Home Assistant's SMLIGHT integration, not from this app.
 
 ## Maintenance: one computer alone
 

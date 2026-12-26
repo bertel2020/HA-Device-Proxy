@@ -381,6 +381,7 @@ def test_which_settings_restart_the_forwarder() -> None:
     c = Connection.from_dict({"name": "web", "port": 8080, "kind": "tcp", "host": "192.168.1.5"})
     key = tcp.restart_key(c, "all")
     assert tcp.restart_key(replace(c, tls_device=True), "all") != key
+    assert tcp.restart_key(replace(c, single_connection=True), "all") != key
     on = replace(c, tls_device=True)
     for change in ({"tls_verify": "verify"}, {"tls_app": True}):
         assert tcp.restart_key(replace(on, **change), "all") != tcp.restart_key(on, "all"), change
@@ -1088,3 +1089,92 @@ async def test_a_closed_program_does_not_keep_a_connection_to_the_device(
                 break
             await asyncio.sleep(0.02)
         assert (KeepAlive.ended, proxy.state()["connections"]) == (1, 0)
+
+
+async def test_only_one_of_two_programs_in_the_handshake_gets_the_place(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tcp, "PLACE_WAIT", 0.2)
+    device = Device(contexts[0])
+    device.delay = 1.5
+    async with forwarder(device, tls_app=True, single_connection=True) as (proxy, seen):
+        got = await asyncio.gather(
+            *(ask_tls(proxy.port, program(own)) for _ in range(2)), return_exceptions=True
+        )
+        assert got.count(ANSWER) == 1 and device.got == REQUEST
+        assert seen.kinds().count("client_refused") == 1 and proxy.stats.refused == 1
+
+
+async def test_a_program_that_does_not_read_does_not_keep_the_only_place(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tcp, "CLOSE_TIMEOUT", 0.3)
+    device = Device(contexts[0], answer=BIG[:1_000_000])
+    async with forwarder(device, tls_app=True, tcp_decode="", single_connection=True) as (
+        proxy,
+        seen,
+    ):
+        late = asyncio.create_task(asyncio.to_thread(read_late, proxy.port, program(own), 2.0))
+        await until(lambda: len(b"".join(c.data for c in seen.chunks)) > 1_000_000)
+        async with asyncio.timeout(1.2):  # not only once the program reads
+            while proxy.state()["connections"]:
+                await asyncio.sleep(0.01)
+        with contextlib.suppress(OSError):
+            await late
+
+
+async def test_what_a_program_sends_while_it_waits_for_the_place_is_kept(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path
+) -> None:
+    device = Device(contexts[0])
+    device.delay = 0.3
+    async with forwarder(device, tls_app=True, single_connection=True) as (proxy, seen):
+        got = await asyncio.gather(*(ask_tls(proxy.port, program(own)) for _ in range(2)))
+        assert got == [ANSWER, ANSWER] and device.got == REQUEST * 2
+        assert "client_refused" not in seen.kinds()
+
+
+async def test_a_refused_certificate_frees_the_place_once_the_device_side_is_closed(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    upstreams: list[tuple[asyncio.StreamWriter, socket.socket]] = []
+    still_open: list[bool] = []
+    accepted, wait = TcpProxy._cert_accepted, TcpProxy._client
+
+    async def note(self: TcpProxy, upstream: asyncio.StreamWriter) -> bool:
+        upstreams.append((upstream, upstream.get_extra_info("socket")))
+        return await accepted(self, upstream)
+
+    async def ended(self: TcpProxy, *streams: Any) -> None:
+        await wait(self, *streams)
+        still_open.append(upstreams[-1][1].fileno() != -1)
+
+    monkeypatch.setattr(TcpProxy, "_cert_accepted", note)
+    monkeypatch.setattr(TcpProxy, "_client", ended)
+    device = Device(contexts[0])
+    async with forwarder(device, single_connection=True) as (proxy, seen):
+        assert await ask(proxy.port) == ANSWER
+        await change_certificate(device, contexts[1])
+        assert await ask(proxy.port) == b""
+        await until(lambda: len(still_open) == 2)
+        assert "tls_cert_changed" in seen.kinds() and still_open == [False, False]
+
+
+async def test_disconnecting_a_tls_program_frees_the_only_place(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path
+) -> None:
+    errors: list[dict[str, Any]] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _loop, context: errors.append(context))
+    device = Device(contexts[0], answer=BIG)
+    async with forwarder(device, tls_app=True, tcp_decode="", single_connection=True) as (
+        proxy,
+        _seen,
+    ):
+        _reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port, ssl=program(own))
+        writer.write(REQUEST)
+        await asyncio.sleep(0.5)  # what is left waits to be read
+        assert proxy.disconnect_clients() == 1
+        await until(lambda: proxy.state()["connections"] == 0)
+        writer.transport.abort()
+        await asyncio.sleep(0.05)
+        assert errors == []

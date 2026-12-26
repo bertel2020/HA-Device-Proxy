@@ -1,4 +1,5 @@
 import { DeviceProxyApp, DeviceProxyConfirm } from "./app.js";
+import { Curve } from "./curve.js";
 import { EnOceanGateways, EnOceanSenders, EnOceanTools } from "./enocean.js";
 import { OneWireDevices } from "./onewire.js";
 import { RecordPanel } from "./record.js";
@@ -16,6 +17,7 @@ const elements = {
   "device-proxy": DeviceProxyApp,
   "dp-confirm": DeviceProxyConfirm,
   "dp-connections": ConnectionsPage,
+  "dp-curve": Curve,
   "dp-detail": DetailPage,
   "dp-edit": EditPage,
   "dp-enocean-tools": EnOceanTools,

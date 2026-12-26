@@ -12,8 +12,16 @@
 
 ## Unreleased
 
+### New
+
+- **Network devices:**
+  - Switch **One connection only** for devices only one program may control: the current connection stays, a second one waits up to 3 seconds for the place and is then refused.
+  - Template **Zigbee coordinator** for coordinators in the network: port 6638, one connection only, access for Home Assistant and the other apps only.
+- **Curves of a connection:** **Data from the device** and **Modbus** show the time and value of a place when you point at it or tap it; on the keyboard with Tab and ←/→.
+
 ### Changed
 
+- **Overview:** a connection keeps its place in the list when you switch it off or on; switched-off ones no longer move to the end of their group.
 - **UI polish:** general improvements to the look.
 
 ## 1.21.1 - 2026-12-23

@@ -58,6 +58,7 @@ TEMPLATES = (
     *ENOCEAN_TEMPLATES,
     "onewire",
     "tcp",
+    "zigbee_tcp",
 )
 # shared by ser2net, or by a proxy in the app (kinds.py)
 KINDS = ("serial", "modbus", "enocean", "onewire", "tcp")
@@ -144,8 +145,9 @@ APPS_NETWORKS = ("127.0.0.0/8", "::1/128", "172.30.32.0/23", "fd0c:ac1e:2100::/4
 # who may write to a new Modbus connection that names nobody: Home Assistant and the other
 # apps (the panel's form starts with the same, panel-src/src/pages/edit.js)
 MODBUS_WRITE_CLIENTS = "127.0.0.1, 172.30.32.0/23"
-# who may connect to a new Z-Wave or Zigbee stick that names nobody: it has no login and takes
-# commands, so Home Assistant and the other apps only (as the panel's template)
+# who may connect to a new Z-Wave or Zigbee stick, or a Zigbee coordinator in the network,
+# that names nobody: it has no login and takes commands, so Home Assistant and the other apps
+# only (as the panel's template)
 ZWAVE_CLIENTS = MODBUS_WRITE_CLIENTS
 OWN_NETWORK = "own"  # in Settings.lan_networks: the network of this host
 HOST_NETWORK: str | None = None  # set from the Supervisor (controller.py), e.g. 192.168.1.0/24
@@ -360,6 +362,8 @@ class Connection:
     # TCP forwarder (kind "tcp", tcp.py): the device at host and host_port; "http" reads
     # requests and answers in the trace, request_timeout_ms is how long an answer may take
     tcp_decode: str = ""
+    # the device takes one connection only (tcp.py)
+    single_connection: bool = False
     # TLS to the device and, only then, to the programs as well (certs.py, tcp.py)
     tls_device: bool = False
     tls_verify: str = "pin"  # TLS_VERIFY
@@ -444,13 +448,15 @@ class Connection:
             # from before the field keep "all", migrate)
             values["write_access"] = "listed"
             values.setdefault("write_clients", MODBUS_WRITE_CLIENTS)
-        if values.get("template") in ("zwave", "zigbee") and "remaddr" not in data:
+        if values.get("template") in ("zwave", "zigbee", "zigbee_tcp") and "remaddr" not in data:
             values["remaddr"] = ZWAVE_CLIENTS  # saved ones always have the field
         if values.get("kind") == "onewire" and "host_port" not in data:
             values["host_port"] = OWSERVER_PORT
         if values.get("kind") == "tcp":
             values.setdefault("host_port", HTTP_PORT)
             values.setdefault("request_timeout_ms", 10000)
+            if values.get("template") == "zigbee_tcp":  # only one program may control it
+                values.setdefault("single_connection", True)
         if "model" not in data and values.get("kind") == "enocean":
             # saved before there was the field: the model of its template, if it fits
             model = TEMPLATE_MODELS.get(values.get("template", ""), "")
@@ -582,7 +588,7 @@ class Connection:
                 e["request_timeout_ms"] = "100 to 60000 ms"
             self._validate_tls(e)
         else:
-            for name in ("tls_device", "tls_app"):
+            for name in ("single_connection", "tls_device", "tls_app"):
                 if getattr(self, name):
                     e[name] = "only for a network device"
         if e:

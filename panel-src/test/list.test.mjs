@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrange, keepOrder, turn } from "../src/list.js";
+import { arrange, inOrder, keepOrder, turn } from "../src/list.js";
 
 const rows = [{ id: "b", name: "Fühler 10", dbm: -60 }, { id: "a", name: "", dbm: null }, { id: "c", name: "Fühler 9", dbm: -80 }];
 const value = { name: (r) => r.name, dbm: (r) => r.dbm };
@@ -25,4 +25,14 @@ test("a second click turns the order, another column starts its own way", () => 
 test("while names are typed the rows stay where they are, new ones at the end", () => {
   const now = [{ id: "c" }, { id: "new" }, { id: "a" }];
   assert.deepEqual(keepOrder(now, ["a", "b", "c"], (r) => r.id).map((r) => r.id), ["a", "c", "new"]);
+});
+
+test("connections stand by kind, pairs first, then by name, and switching one off does not move it", () => {
+  const all = [
+    { id: "a", kind: "enocean", name: "Gateway 10", enabled: true }, { id: "b", kind: "enocean", name: "Gateway 9", enabled: true },
+    { id: "c", kind: "serial", name: "Zähler", enabled: true }, { id: "d", kind: "enocean", name: "Werkstatt", enabled: true },
+  ];
+  const order = (rows) => inOrder(rows, ["serial", "enocean"], new Set(["d"]), "de").map((c) => c.id);
+  assert.deepEqual(order(all), ["c", "d", "b", "a"]);
+  assert.deepEqual(order(all.map((c) => (c.id === "b" ? { ...c, enabled: false } : c))), ["c", "d", "b", "a"]);
 });

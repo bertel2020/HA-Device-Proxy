@@ -12,8 +12,16 @@
 
 ## Unreleased
 
+### Neu
+
+- **Netzwerkgeräte:**
+  - Schalter **Nur eine Verbindung** für Geräte, die nur ein Programm steuern darf: die laufende Verbindung bleibt, eine zweite wartet bis zu 3 Sekunden auf den Platz und wird dann abgewiesen.
+  - Vorlage **Zigbee-Koordinator** für Koordinatoren im Netzwerk: Port 6638, nur eine Verbindung, Zugriff nur für Home Assistant und die anderen Apps.
+- **Kurven einer Verbindung:** **Daten vom Gerät** und **Modbus** zeigen beim Überfahren oder Antippen Uhrzeit und Wert der Stelle; mit der Tastatur geht es mit Tab und ←/→.
+
 ### Geändert
 
+- **Übersicht:** eine Verbindung behält beim Aus- und Einschalten ihren Platz in der Liste; ausgeschaltete rutschen nicht mehr ans Ende ihrer Gruppe.
 - **UI-Kosmetik:** allgemeine Verbesserungen am Aussehen.
 
 ## 1.21.1 - 2026-12-23

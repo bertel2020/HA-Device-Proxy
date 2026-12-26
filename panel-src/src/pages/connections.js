@@ -1,10 +1,11 @@
 import { css, html, svg } from "lit";
 import { api, useMovedDevice } from "../api.js";
+import { inOrder } from "../list.js";
 import { linkName, names } from "../onewire.js";
 import { Page } from "../app.js";
 import { acceptButton, offered, offeredShort, offeredText } from "../tls.js";
 import { clientName, has, lang, plain, t, tn } from "../i18n.js";
-import { changeNote, confirmDialog, connectionState, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, fmtTime, icon, markSeen, navigate, proxyTarget, rateHistory, sparkline, toggle, usesDevice } from "../ui.js";
+import { changeNote, clientLimit, confirmDialog, connectionState, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, fmtTime, icon, markSeen, navigate, proxyTarget, rateHistory, sparkline, toggle, usesDevice } from "../ui.js";
 
 const KINDS = ["serial", "modbus", "enocean", "onewire", "tcp"];
 const FILTER_KEY = "device_proxy.filter";
@@ -476,7 +477,7 @@ export class ConnectionsPage extends Page {
       <th scope="row">${child ? html`<span class="arrow" aria-hidden="true">↳</span>` : ""}
         <span class="who"><a href="#/connection/${c.id}" title=${c.name}>${c.name}</a>${below ? "" : this._chip(r)}<span class="marks">${this._flags(c)}${this._hints(c)}</span></span>
         ${below ? html`<span class="under">${this._chip(r)}</span>` : html`<span class="line mono" title=${r.sub}>${r.sub}</span>`}</th>
-      <td>${c.clients.length}<span class="dim"> / ${c.max_clients}</span>${who.length ? html`<span class="small one" title=${who.map((w) => w.long).join("\n")}>${who.map((w) => w.short).join(", ")}</span>` : ""}</td>
+      <td>${c.clients.length}<span class="dim"> / ${clientLimit(c)}</span>${who.length ? html`<span class="small one" title=${who.map((w) => w.long).join("\n")}>${who.map((w) => w.short).join(", ")}</span>` : ""}</td>
       <td>${data ? html`<b class="num">${data.packets}</b><span class="dim"> /min</span><span class="small one">${data.unit}</span>` : html`<span class="dim">–</span>`}</td>
       <td>${data ? html`<span class="data"><b>${data.rate}</b>${data.curve(104, 22)}</span>` : html`<span class="dim">–</span>`}</td>
       <td class=${r.quiet ? "quiet" : c.last_data ? "" : "dim"}>${c.last_data ? fmtAgo(c.last_data) : t("never")}</td>
@@ -487,7 +488,7 @@ export class ConnectionsPage extends Page {
 
   _listRow(c, s, own, { child, hasFallbackRow }) {
     const r = this._row(c, s.ser2net_running, hasFallbackRow), data = this._data(c), m = c[c.kind] || {};
-    const facts = [r.serves ? "" : `:${c.port}`, r.serves && !r.standby ? t("ovFor", { a: r.serves }) : t("ovClientsOf", { n: c.clients.length, m: c.max_clients }),
+    const facts = [r.serves ? "" : `:${c.port}`, r.serves && !r.standby ? t("ovFor", { a: r.serves }) : t("ovClientsOf", { n: c.clients.length, m: clientLimit(c) }),
       c.kind === "modbus" && c.enabled && m.answered ? `Ø ${m.time_avg_ms.toLocaleString(lang)} ms` : "",
       c.kind === "serial" && c.last_data ? fmtAgo(c.last_data) : ""].filter(Boolean).join(" · ");
     return html`<li class="s-${r.cls || "off"} ${c.enabled ? "" : "off"} ${child ? "child" : ""}">
@@ -535,11 +536,8 @@ export class ConnectionsPage extends Page {
     // a gateway and its fallback (both shown) belong together
     const fallbacks = new Map(all.filter((c) => c.kind === "enocean" && c.fallback).map((c) => [c.fallback, c.id]));
     const paired = new Set(shown.filter((c) => c.fallback && fallbacks.get(c.fallback) === c.id && shown.some((x) => x.id === c.fallback)).map((c) => c.id));
-    // by kind, pairs first, switched off ones last, then by name: a row stays where it is when
-    // a problem comes or goes
-    const sorted = [...shown].sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind)
-      || Number(!paired.has(a.id)) - Number(!paired.has(b.id))
-      || Number(!a.enabled) - Number(!b.enabled) || a.name.localeCompare(b.name, lang, { numeric: true, sensitivity: "base" }));
+    // a row stays where it is when a problem comes or goes, or when it is switched off or on
+    const sorted = inOrder(shown, kinds, paired, lang);
     // the fallback right after the gateway it stands in for
     const list = sorted.filter((c) => !fallbacks.has(c.id) || !paired.has(fallbacks.get(c.id)))
       .flatMap((c) => [c, ...sorted.filter((x) => x.id === c.fallback && paired.has(c.id))]);
