@@ -355,11 +355,22 @@ Einstellungen: prüfe sie gegen die Dokumentation des Geräts.
 **Details am letzten Fehler**: „Details“ zeigt bei einer fehlgeschlagenen Modbus-Anfrage Unit,
 Funktion und Register, den Client, wie lange der Proxy gewartet hat, ob ein weiterer Versuch
 geholfen hat, und die Anfragen davor (die App merkt sich die letzten 30 bis zum Neustart der
-Verbindung). Darunter steht bei Timeouts, was helfen kann: nichts, wenn sie selten sind und die
-Wiederholung hilft; ab 2 % der Anfragen ein längerer Antwort-Timeout, eine Pause nach dem
-Verbinden oder zwischen Anfragen oder der Zwischenspeicher; oder Unit-ID und Register prüfen,
-wenn nur diese nie antworten. Der Knopf daneben trägt den Wert im Reiter **Einstellungen** ein,
-gespeichert wird erst dort.
+Verbindung). Bei Timeouts steht darunter, was zu tun ist:
+
+- **Nichts zu tun** oder **Beobachten**, wenn nur wenige Anfragen betroffen waren; ohne
+  Wiederholungen der Vorschlag, einen weiteren Versuch zu erlauben.
+- **Vorübergehender Ausfall**, wenn drei oder mehr Anfragen nacheinander ohne Antwort blieben und
+  das Gerät wieder antwortet. Solche Anfragen zählen nicht für die Vorschläge.
+- **Eine Einstellung ändern**, wenn sonst mindestens 2 % der Anfragen betroffen sind (ab 50
+  Anfragen): ein längerer Antwort-Timeout, eine Pause nach dem Verbinden oder zwischen Anfragen
+  oder der Zwischenspeicher.
+- **Etwas prüfen**: die Unit-ID oder Register, die noch nie geantwortet haben, eine Unit, die nicht
+  mehr antwortet, oder die Prüfabfrage der App.
+
+Der Knopf neben einem Vorschlag trägt den Wert im Reiter **Einstellungen** ein, gespeichert wird
+erst dort. Danach zählen die Vorschläge neu, und der Hinweis sagt, wie viele Anfragen seitdem ohne
+Timeout blieben und ab wann das mehr als Zufall ist. Eine geänderte Pause zwischen Anfragen startet
+die Verbindung neu: Zähler, letzter Fehler und Details beginnen dann leer.
 
 **Läuft mit Hinweis**: Eine laufende Verbindung zeigt das statt „Läuft“, wenn ein bekanntes
 1-Wire-Gerät fehlt oder bei Modbus seit dem letzten „Gesehen“ Fehlerantworten oder Timeouts dazugekommen

@@ -50,7 +50,11 @@ class ProxiesPart(ControllerState):
             c = wanted.get(connection_id)
             if c is not None and bool(self._serves(c)) == bool(getattr(proxy, "serves", "")):
                 if proxy.key == PROXIED[c.kind].restart_key(c, listen):
-                    proxy.c = c  # name, trace or notifications changed: no restart
+                    # name, trace or notifications changed: no restart
+                    if isinstance(proxy, ModbusProxy):
+                        proxy.use(c)
+                    else:
+                        proxy.c = c
                     if isinstance(proxy, TcpProxy):
                         proxy.lan_ip = self.lan_ip
                     if isinstance(proxy, EnOceanProxy):

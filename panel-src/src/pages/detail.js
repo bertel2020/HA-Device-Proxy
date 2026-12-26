@@ -256,7 +256,7 @@ export class DetailPage extends Page {
   willUpdate(changed) {
     if (changed.has("connectionId")) {
       this.regQuery = ""; this.chunks = []; this._after = 0; this._samples = []; this._rqSamples = []; this._rq = null; this.search = ""; this.dir = "";
-      this.job = this.scan = this.meter = this.mbResult = this.wrResult = null; this.copied = false;
+      this.job = this.scan = this.meter = this.mbResult = this.wrResult = null; this.copied = this.faultOpen = false;
       this._stopJobs();
       this._visited.clear();
       if (this.connectionId) this._resumeJobs();
@@ -857,7 +857,7 @@ export class DetailPage extends Page {
 
   /** The last error's details for lastErrorNote; null when nothing is known beyond its text. */
   _fault(c, m) {
-    const last = lastFault(m), advice = faultAdvice(c, m);
+    const last = lastFault(m), mapped = !!c.unit_map || this.state.connections.some((x) => (x.unit_routes || "").includes(c.id)), advice = faultAdvice(c, m, mapped);
     if (!last && !advice) return null;
     return { open: !!this.faultOpen, toggle: () => { this.faultOpen = !this.faultOpen; }, body: () => this._faultBody(c, m, last, advice) };
   }
@@ -867,14 +867,15 @@ export class DetailPage extends Page {
     const ms = (v) => Math.round(v).toLocaleString(lang);
     const earlier = f ? earlierFaults(m, f) : [];
     const [field, value] = Object.entries(advice?.set || {})[0] || [];
+    const values = Object.fromEntries(Object.entries(advice?.values || {}).map(([k, v]) => [k, k === "t" ? fmtTime(v) : v.toLocaleString(lang)]));
     return html`${f ? html`<div class="kv">
         <span>${t("faultAsked")}</span><span>${asked(f)}</span>
         <span>${t("clientTh")}</span><span>${f.client === "probe" ? t("faultProbe") : clientName(f.client, c.id) || f.client}</span>
         ${f.error === "no answer" ? html`<span>${t("faultWaited")}</span><span>${ms(f.waited_ms)} ms${m.time_max_ms ? ` ${t("faultUsual", { a: ms(m.time_avg_ms), m: ms(m.time_max_ms) })}` : ""}</span>` : ""}
-        <span>${t("faultEnd")}</span><span>${f.answered ? t("faultRetried", { n: f.attempts + 1 }) : tn("faultLost", f.attempts, { n: f.attempts })}</span>
+        <span>${t("faultEnd")}</span><span>${f.answered ? t("faultRetried", { n: f.attempts + 1 }) : `${tn(f.error === "no answer" ? "faultLost" : "faultBroken", f.attempts, { n: f.attempts })}${f.client === "probe" ? "" : `, ${t("faultClient")}`}`}</span>
         ${earlier.length ? html`<span>${t("faultEarlier")}</span><span>${earlier.slice(0, 3).map(({ fault: x, times }) => html`<div>${fmtTime(x.ts, true, true)} · ${asked(x)}${x.error === f.error ? "" : ` · ${plain(x.error)}`}${times > 1 ? ` · ${times}×` : ""}</div>`)}${earlier.length > 3 ? html`<div class="hint">${t("faultMore", { n: earlier.length - 3 })}</div>` : ""}</span>` : ""}
       </div>` : ""}
-      ${advice ? html`<div class="adv" style=${f ? "" : "border:0;margin:0;padding:0"}><span><b style="font-weight:500">${t(`${advice.key}T`)}</b> ${t(advice.key, Object.fromEntries(Object.entries(advice.values).map(([k, v]) => [k, v.toLocaleString(lang)])))}</span>
+      ${advice ? html`<div class="adv" style=${f ? "" : "border:0;margin:0;padding:0"}><span><b style="font-weight:500">${t(`${advice.key}T`, values)}</b> ${t(advice.key, values)}</span>
         ${field ? html`<button class="btn btn-s" @click=${() => this._suggest(advice)}>${t(`set_${field}`, { v: value.toLocaleString(lang) })}</button>` : ""}</div>` : ""}`;
   }
 

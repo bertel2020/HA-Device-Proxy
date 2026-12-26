@@ -461,7 +461,9 @@ export class EditPage extends Page {
     this._set(patch);
     this._open(sec);
     await this.updateComplete;
-    this.renderRoot.querySelector(`[data-sec="${sec}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const box = this.renderRoot.querySelector(`[data-sec="${sec}"]`);
+    box?.scrollIntoView({ behavior: "smooth", block: "start" });
+    box?.querySelector(`input[aria-describedby~="e-${Object.keys(patch)[0]}"]`)?.focus({ preventScroll: true });
   }
 
   /** To a field with an error: opens its section, scrolls to it and focuses it. */

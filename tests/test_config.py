@@ -582,6 +582,13 @@ async def test_after_saving_the_rest_follows_even_when_something_fails(tmp_path:
         assert set(controller.proxies) == {"0000000b"}
         assert [e.kind for e in events.history()] == ["config_changed"]
         assert (events.debounce_count, events.window) == (7, 11 * 60)
+        # a longer timeout reaches the running proxy, which notes when
+        proxy = controller.proxies["0000000b"]
+        slower = replace(modbus, request_timeout_ms=6000)
+        controller.config = replace(new, connections=(slower,))
+        await controller._reconcile_proxies()
+        assert controller.proxies["0000000b"] is proxy
+        assert proxy.c.request_timeout_ms == 6000 and proxy.state()["tuned"]["at"]
     finally:
         controller.config = AppConfig()
         await controller._reconcile_proxies()

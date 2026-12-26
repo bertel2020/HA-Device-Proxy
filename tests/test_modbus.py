@@ -108,7 +108,8 @@ async def _run(link: str) -> None:
     (fault,) = proxy.state()["fault_log"]
     assert (fault["unit"], fault["function"], fault["address"], fault["count"]) == (9, 3, 0, 2)
     assert (fault["error"], fault["waited_ms"], fault["attempts"]) == ("no answer", 300, 1)
-    assert not fault["answered"] and not fault["fresh"] and not fault["again"]
+    assert not fault["answered"] and not fault["fresh"] and not fault["known"]
+    assert fault["last"] and not fault["outage"]
     assert fault["client"].startswith("127.0.0.1:") and fault["ts"] <= proxy.stats.last_error_at
     assert events.count("client_connected") == 8
     task.cancel()
@@ -280,9 +281,7 @@ async def test_a_request_answered_by_its_retry_is_not_lost() -> None:
     assert (proxy.stats.timeouts, proxy.stats.timed, proxy.stats.lost) == (1, 1, 0)
     (fault,) = proxy.state()["fault_log"]
     assert fault["answered"] and fault["fresh"] and fault["attempts"] == 1
-    assert not fault["again"]
-    await _read(port, 2, 1, 5)  # the same request, answered at once
-    assert proxy.state()["fault_log"][0]["again"]
+    assert fault["known"] and fault["last"] and proxy.stats.missed == 1
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     device.close()
@@ -1261,15 +1260,107 @@ def test_exception_answers_are_kept_by_request_and_bounded() -> None:
     assert len(log) == modbus.EXCEPTIONS_KEPT and log[-1]["address"] == modbus.EXCEPTIONS_KEPT + 4
 
 
-def test_failed_requests_are_kept_bounded_the_last_one_last() -> None:
+def _proxy() -> ModbusProxy:
     c = Connection("Inverter", "", 0, kind="modbus", link="tcp", host="127.0.0.1", host_port=1)
-    proxy = ModbusProxy(c, "lan", lambda *a, **k: None, lambda ch: None)
-    client = ClientInfo("192.168.1.5:40000", 0)
+    return ModbusProxy(c, "lan", lambda *a, **k: None, lambda ch: None)
+
+
+def _lose(proxy: ModbusProxy, client: ClientInfo, unit: int, address: int) -> None:
+    proxy._error(modbus.NO_ANSWER)
+    pdu, at = struct.pack(">BHH", 3, address, 1), proxy.stats.last_error_at
+    proxy._log_fault(modbus._Fault(client, unit, pdu, modbus.NO_ANSWER, at, 3.0, 2, False), False)
+
+
+def test_failed_requests_are_kept_bounded_the_last_one_last() -> None:
+    proxy, client = _proxy(), ClientInfo("192.168.1.5:40000", 0)
     for address in range(modbus.FAULTS_KEPT + 5):
-        pdu = struct.pack(">BHH", 3, address, 1)
-        proxy._log_fault(client, 1, pdu, "no answer", 3.0, 2, answered=False, fresh=False)
+        _lose(proxy, client, 1, address)
     log = proxy.state()["fault_log"]
     assert len(log) == modbus.FAULTS_KEPT and log[-1]["address"] == modbus.FAULTS_KEPT + 4
+    assert [f["last"] for f in log] == [False] * (modbus.FAULTS_KEPT - 1) + [True]
+    assert proxy.stats.missed == 0 and all(f["outage"] for f in log)
+    assert len(proxy.units[1].streak) == modbus.DOWN_AFTER  # a dead unit does not pile up
+
+
+def test_an_error_without_a_request_has_no_details() -> None:
+    proxy, client = _proxy(), ClientInfo("192.168.1.5:40000", 0)
+    _lose(proxy, client, 1, 0)
+    proxy._error(modbus.NO_ANSWER)  # the next request's first attempt, not over yet
+    assert not any(f["last"] for f in proxy.state()["fault_log"])
+
+
+def test_single_timeouts_count_by_request_and_the_probe_not_at_all() -> None:
+    proxy, client = _proxy(), ClientInfo("192.168.1.5:40000", 0)
+    for _ in range(4):
+        _lose(proxy, client, 1, 0)
+        proxy.units[1].streak.clear()  # answered in between
+    _lose(proxy, proxy._probe, 7, 0)
+    assert proxy.stats.missed == 4
+    assert not any(f["outage"] for f in proxy.state()["fault_log"])
+
+
+async def test_an_outage_is_no_pattern_of_timeouts() -> None:
+    ignore: set[int] = set()
+    device = await _device(False, ignore=ignore, connections=2)
+    c = Connection(
+        "Inverter",
+        "",
+        0,
+        kind="modbus",
+        host="127.0.0.1",
+        bind="127.0.0.1",
+        host_port=device.sockets[0].getsockname()[1],
+        request_timeout_ms=100,
+        retries=1,
+    )
+    proxy = ModbusProxy(c, "lan", lambda level, kind, **p: None, lambda ch: None)
+    task = asyncio.create_task(proxy.run())
+    client = ClientInfo("192.168.1.5:40000", 0)
+
+    async def ask(unit: int) -> bytes | None:
+        return await proxy.request(unit, struct.pack(">BHH", 3, 5, 1), client)
+
+    for unit in (1, 2):
+        assert (await ask(unit))[0] == 3
+    ignore.update({1, 2})  # connections are taken, but nobody answers
+    for _ in range(4):
+        await ask(1)
+    ignore.clear()
+    for unit in (1, 2):
+        assert (await ask(unit))[0] == 3
+    log = proxy.state()["fault_log"]
+    assert len(log) == 4 and all(f["outage"] and f["known"] for f in log)
+    assert not any(f["fresh"] for f in log)  # the proxy itself had closed the connection
+    assert proxy.stats.missed == 0 and proxy.stats.timeouts == 8
+    ignore.add(2)  # one unit goes away, the other goes on
+    for _ in range(4):
+        await ask(2)
+        await ask(1)
+    log = proxy.state()["fault_log"]
+    assert proxy.reachable and all(f["outage"] for f in log[-4:]) and proxy.stats.missed == 0
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    device.close()
+
+
+def test_changed_timing_is_noted_with_the_counters_of_then() -> None:
+    c = Connection("Inverter", "", 0, kind="modbus", link="tcp", host="127.0.0.1", host_port=1)
+    proxy = ModbusProxy(c, "lan", lambda *a, **k: None, lambda ch: None)
+    proxy.stats.requests, proxy.stats.missed = 400, 14
+    proxy.use(replace(c, name="Roof"))  # nothing to do with timeouts
+    assert proxy.c.name == "Roof" and proxy.state()["tuned"] == {}
+    for change in (
+        {"request_timeout_ms": 6000},
+        {"connect_delay_ms": 1000},
+        {"retries": 2},
+        {"cache_ms": 1000},
+        {"unit_map": "2=1"},
+        {"unit_routes": "3=0123abcd"},
+    ):
+        proxy.stats.tuned = {}
+        proxy.use(replace(proxy.c, **change))
+        tuned = proxy.state()["tuned"]
+        assert (tuned["requests"], tuned["missed"]) == (400, 14) and tuned["at"]
 
 
 def test_trouble_marked_as_seen_counts_again_from_there() -> None:
