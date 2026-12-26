@@ -902,7 +902,6 @@ gibt es bei jedem Netzwerkgerät unter **Zugriff → Zugriff im Netz**:
   etwa 90 Sekunden frei.
 - Wenn du den Schalter umlegst, startet die Verbindung neu.
 
-Legst du in der App zwei Verbindungen zum selben Koordinator an, schützt keine vor der anderen.
 Eine Aufzeichnung zeigt die rohen Bytes, nicht das entschlüsselte Zigbee. Firmware-Version,
 Temperatur und Ähnliches liefert die SMLIGHT-Integration von Home Assistant, nicht diese App.
 

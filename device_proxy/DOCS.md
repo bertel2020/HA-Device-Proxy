@@ -850,8 +850,7 @@ every network device under **Access → Network access**:
   90 seconds.
 - Switching it on or off restarts the connection.
 
-If you set up two connections in the app to the same coordinator, neither protects against the
-other. A recording shows the raw bytes, not decoded Zigbee. Firmware version, temperature and the
+A recording shows the raw bytes, not decoded Zigbee. Firmware version, temperature and the
 like come from Home Assistant's SMLIGHT integration, not from this app.
 
 ## Maintenance: one computer alone
