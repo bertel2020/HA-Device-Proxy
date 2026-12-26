@@ -9,7 +9,7 @@ import { clientName, eventText, has, lang, t, tn, plain, fmtNum, spanAgo } from 
 import { modeLabel } from "../record.js";
 import { arrange } from "../list.js";
 import { searchField, sortHead, tableStyles } from "../table-tools.js";
-import { changeNote, clientLabel, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber, withUnit } from "../ui.js";
+import { changeNote, clientLabel, clientLimit, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber, withUnit } from "../ui.js";
 import { certificatesCard, offered } from "../tls.js";
 
 const LIVE_MS = 1000;
@@ -937,7 +937,7 @@ export class DetailPage extends Page {
     const enocean = c.kind === "enocean", eo = c.enocean || {};
     const onewire = c.kind === "onewire", tcp = c.kind === "tcp", tc = c.tcp || {};
     const clientsCard =           html`<section class="card" aria-labelledby="t-clients">
-            <div class="row"><h2 id="t-clients">${t("clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: c.max_clients })}</span>
+            <div class="row"><h2 id="t-clients">${t("clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: clientLimit(c) })}</span>
               ${c.clients.length ? html`<button class="btn btn-g" style="min-height:32px" @click=${() => this._disconnect(c)}>${t("disconnectClients")}</button>` : ""}</span></div>
             ${c.clients.length && modbus ? html`<div class="scroll"><table class="cards wide"><thead><tr>
               <th>${t("clientTh")}</th><th>${t("sinceTh")}</th><th style="text-align:right">${t("mbRequests")}</th><th style="text-align:right" title=${t("mbTipPerMinute")}>${t("mbPerMinute")}</th><th title=${t("mbTipShare")}>${t("mbShare")}</th><th style="text-align:right" title=${t("mbTipAnswer")}>${t("mbAnswer")}</th><th title=${t("mbTipTimes")}>${t("mbTimes")}</th><th style="text-align:right" title=${t("mbTipWait")}>${t("mbWait")}</th><th style="text-align:right" title=${t("mbTipFailed")}>${t("mbFailed")}</th><th style="text-align:right" title=${t("mbTipBlocked")}>${t("mbBlocked")}</th></tr></thead>
@@ -1057,7 +1057,7 @@ export class DetailPage extends Page {
         <div class="row" style="justify-content:flex-start"><h1>${c.name}</h1>
           <span class="chip ${stateClass}"><span class="dot"></span>${t(stateKey)}</span>
           ${c.kept_open ? html`<span class="chip info">${t("keptOpen")}</span>` : ""}
-          <span class="hint" style="font-size: calc(13px * var(--fs, 1))">${tn("clientsLine", c.max_clients, { n: c.clients.length, m: c.max_clients })}</span>
+          <span class="hint" style="font-size: calc(13px * var(--fs, 1))">${tn("clientsLine", clientLimit(c), { n: c.clients.length, m: clientLimit(c) })}</span>
           ${c.trace !== "off" ? html`<a class="chip info" href="#/connection/${c.id}/live" style="text-decoration:none" title=${t("recording", { m: modeLabel(c, c.trace) })}><span class="dot"></span>${t("recordingShort")}</a>` : ""}
           ${enocean ? html`<span class="chip">${c.esp_protocol.toUpperCase()}</span>${eo.base_id ? html`<span class="chip info mono">Base-ID ${eo.base_id}</span>` : ""}${this._fallbackChip(c)}` : ""}</div>
         <div class="row">

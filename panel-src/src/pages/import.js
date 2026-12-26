@@ -2,7 +2,7 @@ import { css, html } from "lit";
 import { api } from "../api.js";
 import { Page } from "../app.js";
 import { noteText, t, tn } from "../i18n.js";
-import { confirmDialog, effectsOf, fmtSerial, focused, icon, modbusTarget, radioKeys, radioTab, trapTab, withEffects } from "../ui.js";
+import { clientLimit, confirmDialog, effectsOf, fmtSerial, focused, icon, modbusTarget, radioKeys, radioTab, trapTab, withEffects } from "../ui.js";
 
 /** A missing device that also has an unstable name is one note, not two. */
 const joinNotes = (notes) => notes.flatMap((n) => {
@@ -198,7 +198,7 @@ export class ImportDialog extends Page {
           return html`<tr>
             <td>${c && !conflict ? html`<input type="checkbox" style="width:18px;height:18px;accent-color:var(--accent)" aria-label="${item.alias} ${t("take")}"
               .checked=${this.take.has(item.alias)} @change=${(e) => { const s = new Set(this.take); e.target.checked ? s.add(item.alias) : s.delete(item.alias); this.take = s; }}>` : ""}</td>
-            <td class="nm"><b style="font-weight:500">${item.alias}</b>${c ? html`<div class="hint">${this._kind(c)} · ${tn("importMax", c.max_clients, { n: c.max_clients })}${c.enabled ? "" : ` · ${t("importOff")}`}</div>` : ""}</td>
+            <td class="nm"><b style="font-weight:500">${item.alias}</b>${c ? html`<div class="hint">${this._kind(c)} · ${tn("importMax", clientLimit(c), { n: clientLimit(c) })}${c.enabled ? "" : ` · ${t("importOff")}`}</div>` : ""}</td>
             <td class="mono" data-l=${t("port")}>${c ? c.port : ""}</td>
             <td class="mono dev" data-l=${t("device")}>${c ? (c.kind !== "serial" ? modbusTarget(c) : c.device) : ""}</td>
             <td>${this._result(item)}

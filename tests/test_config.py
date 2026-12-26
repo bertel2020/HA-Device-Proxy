@@ -367,6 +367,8 @@ def test_a_new_network_coordinator_lets_only_home_assistant_and_the_apps_connect
     new["template"] = "zigbee_tcp"
     assert Connection.from_dict(new).remaddr == ZWAVE_CLIENTS
     assert Connection.from_dict({**new, "remaddr": ""}).remaddr == ""  # chosen: the setting
+    edit = Path(__file__).parents[1] / "panel-src" / "src" / "pages" / "edit.js"
+    assert "zigbee_tcp: { host_port: 6638" in edit.read_text()  # the panel has the template too
 
 
 def test_effects_name_what_saving_sets_up_again_and_stops(tmp_path: Path) -> None:
