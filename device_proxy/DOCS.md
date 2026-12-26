@@ -331,11 +331,18 @@ connection is connected again with the next request.
 **Status**: reachable, clients with their requests, requests, answered, exceptions,
 timeouts, errors, queue and answer time (average and maximum), the last error; per unit id
 (each device on an RS485 bus) requests, exceptions, unanswered requests and answer time.
-After 50 requests the card gives **tips** from these numbers: a longer timeout when answers
-come close to it, a shorter one when the device always answers fast (so an outage shows
-sooner), the cache when at least 10 % of the requests repeat another client's read of the
+After 50 requests the card gives **tips** from these numbers: a shorter timeout when the
+device always answers fast (so an outage shows sooner), the cache when at least 10 % of the requests repeat another client's read of the
 second before (with that share), and what a long queue or many exceptions mean. They are
 suggestions, not settings: check them against the device's documentation.
+
+**Details of the last error**: for a Modbus request that failed, "Details" shows unit, function
+and registers, the client, how long the proxy waited, whether a further attempt helped, and the
+requests before it (the app keeps the last 30 until the connection starts anew). For timeouts it
+says below what may help: nothing when they are rare and the retry helps; from 2 % of the requests
+a longer answer timeout, a pause after connecting or between requests, or the cache; or checking
+the unit id and registers when only those never answer. The button beside it fills the value in in
+the **Settings** tab; it is saved only there.
 
 **Running with a note**: a running connection shows this instead of "Running" when a known
 1-Wire device is missing, or a Modbus one had exceptions or timeouts since the last "Seen". It
@@ -343,13 +350,13 @@ does not count as a problem; the Connections page has the filter **Notes** for i
 
 **Seen**: once a problem is over, say after a short outage of the device, "Seen" next to the
 timeouts, exceptions, errors and refused writes marks them as seen: they count from 0 again,
-with "since …", and the tips on timeouts and exceptions count from there (only after 50 new
+with "since …", and the suggestions on timeouts and the tip on exceptions count from there (only after 50 new
 requests again); "no answer" per unit and per client stays as a total but is orange again only
 when new ones come. "Seen" on the last error hides it until a new one comes. The app keeps the
 mark, so every browser shows the same; it holds until the connection starts anew. The totals
 in the statistics and the **Exceptions** card keep everything. While the device is not
 reachable, the last error has no "Seen": that error is not over. The exceptions count and its
-tip jump to the **Exceptions** card in the **Registers** tab, the link icon on the last error to
+tip jump to the **Exceptions** card in the **Registers** tab, the link icon on the last error (where there are no details) to
 the recent events in the **Overview** tab.
 
 **Exceptions**: the card lists what the device answered with an exception, since the app

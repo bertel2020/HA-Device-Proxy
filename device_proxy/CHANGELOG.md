@@ -17,6 +17,9 @@
 - **Network devices:**
   - Switch **One connection only** for devices only one program may control: the current connection stays, a second one waits up to 3 seconds for the place and is then refused.
   - Template **Zigbee coordinator** for coordinators in the network: port 6638, one connection only, access for Home Assistant and the other apps only.
+- **Modbus, last error:**
+  - **Details** shows which request of which client got no answer, how long the proxy waited, whether a further attempt helped and what failed before.
+  - For timeouts it says whether there is anything to do, and if so what, such as a longer answer timeout or a pause between requests. A button fills the value in in the settings; it is saved only there. The former tips on frequent timeouts are part of this now.
 - **Curves of a connection:** **Data from the device** and **Modbus** show the time and value of a place when you point at it or tap it; on the keyboard with Tab and ←/→.
 
 ### Changed

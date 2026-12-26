@@ -138,7 +138,7 @@ export function identity(u) {
 const MIN_REQUESTS = 50; // what the tips need before they say anything
 const roundUp = (ms, step) => Math.ceil(ms / step) * step;
 
-/** Suggestions from what the proxy measured: timeout, cache, load. Each: [key, values]. */
+/** Suggestions from what the proxy measured: a shorter timeout, cache, load. Each: [key, values]. */
 export function timingTips(c, m) {
   const tips = [];
   if (!m || (m.requests || 0) < MIN_REQUESTS) return tips;
@@ -147,12 +147,8 @@ export function timingTips(c, m) {
   const seen = m.seen || {};
   const asked = m.requests - (seen.requests ?? 0);
   const since = (f) => (asked >= MIN_REQUESTS ? Math.max(0, (m[f] || 0) - (seen[f] ?? 0)) / asked : 0);
-  const timeoutShare = since("timeouts");
-  if (timeoutShare >= 0.02 && slow >= timeout * 0.7) {
-    tips.push(["tipTimeoutUp", { p: Math.round(timeoutShare * 100), t: timeout, s: roundUp(Math.max(slow * 2, timeout + 1000), 500) }]);
-  } else if (timeoutShare >= 0.02) {
-    tips.push(["tipTimeoutsFast", { p: Math.round(timeoutShare * 100), m: Math.round(slow) }]);
-  } else if (!m.timeouts && m.answered >= 200 && timeout >= 3000 && timeout >= slow * 5) {
+  // timeouts themselves: at the last error (faults.js)
+  if (!m.timeouts && m.answered >= 200 && timeout >= 3000 && timeout >= slow * 5) {
     tips.push(["tipTimeoutDown", { t: timeout, m: Math.round(slow), s: roundUp(Math.max(slow * 3, 1500), 500) }]);
   }
   const clients = (c.clients || []).length;
