@@ -18,7 +18,8 @@ connection, and max_clients limits the hosts.
 
 With single_connection only one connection at a time gets through, from whatever host, and it ends
 as soon as one side closes: for devices that only one program may control. Another one waits up
-to PLACE_WAIT for the place, so that a program that closes and connects again is not refused."""
+to PLACE_WAIT for the place, so that a program that closes and connects again is not refused. Its
+host is no longer a client after SWEEP seconds without a connection: the place is free."""
 
 from __future__ import annotations
 
@@ -47,10 +48,11 @@ TraceSink = Callable[[Chunk], None]
 CONNECT_TIMEOUT = 5.0
 DESCRIBE_TIMEOUT = 5.0  # s for openssl to read a device's certificate
 IDLE_AFTER = 300.0  # seconds without a connection: the host is no longer a client
-SWEEP = 10.0
+SWEEP = 10.0  # s between two looks for such hosts; with single_connection also their limit
 LISTEN_RETRY = 10.0
 CLOSE_TIMEOUT = 2.0
-# s a program waits for the only place (single_connection); longer than the last one may take to end
+# s a program waits for the only place (single_connection): longer than the last one takes to end,
+# except with TLS on both sides, where the two closings may take CLOSE_TIMEOUT each
 PLACE_WAIT = CLOSE_TIMEOUT + 1
 CONNECTIONS_PER_HOST = 32
 # s without bytes after which a connection ends once one side has sent all it had: a client
@@ -85,7 +87,7 @@ class _Host:
 
     address: str
     since: float
-    active: float  # loop time it was last seen, for IDLE_AFTER
+    active: float  # loop time it was last seen, for sweep
     writers: set[asyncio.StreamWriter] = field(default_factory=set)
     tasks: set[asyncio.Task[Any]] = field(default_factory=set)  # one per connection
     requests: int = 0
@@ -173,6 +175,7 @@ class TcpProxy:
         self.reachable_since = time.time()
         self.port = c.port  # the port listened on (tests: the one the system picked for 0)
         self._server: asyncio.Server | None = None
+        self._stopping = False  # run() has ended or is about to
         self._open = 0
         self._free = asyncio.Event()  # set when the last connection has ended
         self.lan_ip: str | None = None  # for the app's certificate, set by the controller
@@ -192,7 +195,7 @@ class TcpProxy:
     # running
 
     async def run(self) -> None:
-        failed = False
+        failed = self._stopping = False
         if self.c.tls_device and self.c.tls_verify == "pin":
             with contextlib.suppress(certs.CertError):  # said by the first connection
                 self._accepted = self.pins.get(self.c.id, self.c.upstream)
@@ -212,9 +215,12 @@ class TcpProxy:
                 await asyncio.sleep(SWEEP)
                 self.sweep()
         finally:
+            # first: a connection just accepted, whose task has not begun, is in no list below
+            self._stopping = True
             self.listening = False
-            if self._server is not None:
-                self._server.close()
+            server, self._server = self._server, None
+            if server is not None:
+                server.close()
                 tasks = [t for client in self.clients.values() for t in client.tasks]
                 tasks += list(self._greeting)
                 self._end_greetings()
@@ -223,7 +229,7 @@ class TcpProxy:
                 if tasks:
                     await asyncio.wait(tasks, timeout=CLOSE_TIMEOUT)
                 with contextlib.suppress(Exception):
-                    await asyncio.wait_for(self._server.wait_closed(), CLOSE_TIMEOUT)
+                    await asyncio.wait_for(server.wait_closed(), CLOSE_TIMEOUT)
 
     async def _start_server(self) -> None:
         host = self.c.bind or ("127.0.0.1" if self.listen == "local" else None)
@@ -268,8 +274,9 @@ class TcpProxy:
 
     def sweep(self) -> None:
         now = asyncio.get_running_loop().time()
+        idle = SWEEP if self.c.single_connection else IDLE_AFTER
         for key, client in list(self.clients.items()):
-            if not client.writers and now - client.active >= IDLE_AFTER:
+            if not client.writers and now - client.active >= idle:
                 self._forget(key)
 
     def _forget(self, key: str) -> None:
@@ -399,6 +406,9 @@ class TcpProxy:
         return client
 
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self._stopping:
+            writer.transport.abort()
+            return
         host = self._allowed(writer)
         if host is not None and self.c.tls_app and not await self._greet(host, writer):
             host = None
@@ -406,6 +416,9 @@ class TcpProxy:
             # no await between its end and _client_for: the place is still free then
             if not await self._wait_for_place(host, reader, writer):
                 host = None
+        if self._stopping:  # meanwhile: nothing would end this connection any more
+            writer.transport.abort()
+            return
         client = None if host is None else self._client_for(host)
         if client is None:
             writer.close()

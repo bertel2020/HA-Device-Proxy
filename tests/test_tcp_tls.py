@@ -1096,7 +1096,7 @@ async def test_only_one_of_two_programs_in_the_handshake_gets_the_place(
 ) -> None:
     monkeypatch.setattr(tcp, "PLACE_WAIT", 0.2)
     device = Device(contexts[0])
-    device.delay = 0.6
+    device.delay = 1.5
     async with forwarder(device, tls_app=True, single_connection=True) as (proxy, seen):
         got = await asyncio.gather(
             *(ask_tls(proxy.port, program(own)) for _ in range(2)), return_exceptions=True
