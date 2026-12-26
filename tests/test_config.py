@@ -360,6 +360,15 @@ def test_a_new_stick_lets_only_home_assistant_and_the_apps_connect(template: str
     assert f"{template}: {{ baud: 115200" in edit.read_text()  # the panel has the template too
 
 
+def test_a_new_network_coordinator_lets_only_home_assistant_and_the_apps_connect() -> None:
+    from device_proxy.model import ZWAVE_CLIENTS
+
+    new = {"name": "Z", "port": 6638, "kind": "tcp", "host": "192.168.1.5"}
+    new["template"] = "zigbee_tcp"
+    assert Connection.from_dict(new).remaddr == ZWAVE_CLIENTS
+    assert Connection.from_dict({**new, "remaddr": ""}).remaddr == ""  # chosen: the setting
+
+
 def test_effects_name_what_saving_sets_up_again_and_stops(tmp_path: Path) -> None:
     from types import SimpleNamespace
 

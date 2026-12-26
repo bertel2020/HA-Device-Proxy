@@ -246,6 +246,15 @@ def test_the_settings_of_a_tcp_connection() -> None:
             _blank({"kind": "tcp", "host": "192.168.1.5", **bad})
 
 
+def test_one_connection_only_is_for_network_devices() -> None:
+    tcp_device = {"kind": "tcp", "host": "192.168.1.5"}
+    assert _blank(tcp_device).single_connection is False
+    assert _blank({**tcp_device, "single_connection": True}).single_connection is True
+    with pytest.raises(ValidationError) as err:
+        _blank({"device": "/dev/zero", "single_connection": True})
+    assert "single_connection" in err.value.errors
+
+
 def test_pcap_holds_the_bytes_as_they_were() -> None:
     entry = traceview.Entry(
         "2026-12-21 10:00:00.000", "tx", hex=REQUEST.hex(" ").upper(), info="192.168.1.2:5000"
