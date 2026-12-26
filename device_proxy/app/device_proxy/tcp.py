@@ -17,7 +17,8 @@ HTTP clients open connections often. So a client here is a host, not a connectio
 connection, and max_clients limits the hosts.
 
 With single_connection only one connection at a time gets through, from whatever host, and it ends
-as soon as one side closes: for devices that only one program may control."""
+as soon as one side closes: for devices that only one program may control. Another one waits up
+to PLACE_WAIT for the place, so that a program that closes and connects again is not refused."""
 
 from __future__ import annotations
 
@@ -49,6 +50,8 @@ IDLE_AFTER = 300.0  # seconds without a connection: the host is no longer a clie
 SWEEP = 10.0
 LISTEN_RETRY = 10.0
 CLOSE_TIMEOUT = 2.0
+# s a program waits for the only place (single_connection); longer than the last one may take to end
+PLACE_WAIT = CLOSE_TIMEOUT + 1
 CONNECTIONS_PER_HOST = 32
 # s without bytes after which a connection ends once one side has sent all it had: a client
 # that closed looks the same as one that only ended its direction, and a device may stay silent
@@ -171,12 +174,13 @@ class TcpProxy:
         self.port = c.port  # the port listened on (tests: the one the system picked for 0)
         self._server: asyncio.Server | None = None
         self._open = 0
+        self._free = asyncio.Event()  # set when the last connection has ended
         self.lan_ip: str | None = None  # for the app's certificate, set by the controller
         self._context: ssl.SSLContext | None = None  # for the programs (tls_app)
         self._app_cert: certs.Cert | None = None  # the one _context shows them
         self._stamp: tuple[int | None, ...] = ()  # of the files _context was made from
         self._failed_stamp: tuple[int | None, ...] | None = None  # of files that are unusable
-        # connections in their TLS handshake, not yet a client's
+        # connections in their TLS handshake or waiting for the only place, not yet a client's
         self._greeting: dict[asyncio.Task[Any], tuple[str, asyncio.StreamWriter]] = {}
         self._rejected: dict[str, float] = {}  # host: when its failed handshake was last said
         self.pins = certs.Pins()
@@ -296,16 +300,21 @@ class TcpProxy:
             return None
         return host
 
+    def _too_many(self, host: str) -> bool:
+        client = self.clients.get(host)
+        held = len(client.writers) if client else 0
+        held += sum(other == host for other, _ in self._greeting.values())
+        if held < CONNECTIONS_PER_HOST:
+            return False
+        self.stats.refused += 1
+        return True
+
     async def _greet(self, host: str, writer: asyncio.StreamWriter) -> bool:
         """The TLS handshake with a program. False: it is not let in."""
         # at once, before the first await: what is read now would be lost to the handshake
         raw = cast(asyncio.Transport, writer.transport)
         raw.pause_reading()
-        client = self.clients.get(host)
-        held = len(client.writers) if client else 0
-        held += sum(other == host for other, _ in self._greeting.values())
-        if held >= CONNECTIONS_PER_HOST:
-            self.stats.refused += 1
+        if self._too_many(host):
             return False
         task = asyncio.current_task()
         assert task is not None
@@ -343,6 +352,28 @@ class TcpProxy:
                 writer.transport.abort()
                 task.cancel()
 
+    async def _wait_for_place(
+        self, host: str, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> bool:
+        """Until the only place is free, for PLACE_WAIT at most: _client_for then says whether it
+        is. False: the program is not to have it. What it sends meanwhile stays in the reader."""
+        if self._too_many(host):
+            return False
+        task = asyncio.current_task()
+        assert task is not None
+        self._greeting[task] = (host, writer)
+        try:
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(PLACE_WAIT):
+                    while self._open:  # another one that waited may have been first
+                        await self._free.wait()
+        except asyncio.CancelledError:  # by _end_greetings
+            return False
+        finally:
+            del self._greeting[task]
+        # a program that has gone meanwhile must not take the place, nor reach the device
+        return bool(self._open) or not (reader.at_eof() or reader.exception())
+
     def _client_for(self, host: str) -> _Host | None:
         """The client a new connection belongs to, or None when there is no place for it.
         Without await until _client has counted it: of two at once only one gets the place."""
@@ -371,6 +402,10 @@ class TcpProxy:
         host = self._allowed(writer)
         if host is not None and self.c.tls_app and not await self._greet(host, writer):
             host = None
+        if host is not None and self.c.single_connection and self._open:
+            # no await between its end and _client_for: the place is still free then
+            if not await self._wait_for_place(host, reader, writer):
+                host = None
         client = None if host is None else self._client_for(host)
         if client is None:
             writer.close()
@@ -382,12 +417,14 @@ class TcpProxy:
             f"{MARK}{shown}:{peer[1]}",
             Exchange() if self.c.tcp_decode == "http" else None,
         )
-        keepalive(writer.get_extra_info("socket"))
+        sock = writer.get_extra_info("socket")
+        keepalive(sock)
         client.writers.add(writer)
         task = asyncio.current_task()
         assert task is not None
         client.tasks.add(task)
         self._open += 1
+        self._free.clear()
         try:
             # cancelled by _end: closed below like a connection that ended
             with contextlib.suppress(asyncio.CancelledError):
@@ -395,27 +432,35 @@ class TcpProxy:
         finally:
             if link.timer is not None:
                 link.timer.cancel()
-            writer.close()
-            if self.c.tls_app:
-                # TLS still has to send what it holds, for up to HALF_CLOSED_IDLE: until then
-                # the connection stays one of the client's, so that _end can cut it off
-                with contextlib.suppress(OSError, TimeoutError, asyncio.CancelledError):
-                    if self.c.single_connection:  # the next program waits for the place
-                        await self._wait_closed(writer)
-                    else:
-                        await writer.wait_closed()
-            client.tasks.discard(task)
-            client.writers.discard(writer)
-            client.active = asyncio.get_running_loop().time()
-            self._open -= 1
+            try:
+                writer.close()
+                if self.c.tls_app:
+                    # TLS still has to send what it holds, for up to HALF_CLOSED_IDLE: until then
+                    # the connection stays one of the client's, so that _end can cut it off
+                    with contextlib.suppress(OSError, TimeoutError, asyncio.CancelledError):
+                        if self.c.single_connection:  # the next program waits for the place
+                            await self._wait_closed(writer, sock)
+                        else:
+                            await writer.wait_closed()
+            finally:  # whatever the closing raises: the place must not be lost
+                client.tasks.discard(task)
+                client.writers.discard(writer)
+                client.active = asyncio.get_running_loop().time()
+                self._open -= 1
+                if not self._open:
+                    self._free.set()
 
-    async def _wait_closed(self, writer: asyncio.StreamWriter) -> None:
-        """Let a closed connection send what it holds, but for no longer than CLOSE_TIMEOUT."""
+    async def _wait_closed(self, writer: asyncio.StreamWriter, sock: Any) -> None:
+        """Let a closed connection send what it holds, but for no longer than CLOSE_TIMEOUT: what
+        a slow receiver has not taken by then is lost, the place counts for more. sock: the
+        writer's, from before it was closed (a closed TLS transport no longer names it)."""
         try:
             with contextlib.suppress(OSError, TimeoutError):
                 await asyncio.wait_for(writer.wait_closed(), CLOSE_TIMEOUT)
         finally:
-            writer.transport.abort()  # does nothing to one that has closed
+            # timed out or cancelled; a transport that has closed by itself cannot be aborted
+            if sock is not None and sock.fileno() != -1:
+                writer.transport.abort()
 
     async def _forward(
         self, link: _Link, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -427,14 +472,17 @@ class TcpProxy:
             self._down("no answer" if isinstance(err, TimeoutError) else reason)
             writer.transport.abort()  # as the device would: no answer, not an empty one
             return
+        sock = upstream.get_extra_info("socket")
         # before the pumps: no byte of the client goes to a certificate that is not accepted
         if self.c.tls_device and not await self._cert_accepted(upstream):
             upstream.close()
             writer.transport.abort()
+            if self.c.single_connection:
+                await self._wait_closed(upstream, sock)
             return
         self._up()
         link.active = asyncio.get_running_loop().time()
-        keepalive(upstream.get_extra_info("socket"))
+        keepalive(sock)
         if link.http is None:
             self.stats.requests += 1
             link.client.requests += 1
@@ -467,7 +515,7 @@ class TcpProxy:
             upstream.close()  # first: cancelled again, the wait below would not come back
             await asyncio.gather(*pumps, return_exceptions=True)
             if self.c.single_connection:  # the device must not see the next one beside this
-                await self._wait_closed(upstream)
+                await self._wait_closed(upstream, sock)
 
     def _half_closed(self, link: _Link, untold: bool) -> float:
         """s without bytes after which a half closed connection ends; untold: the program
