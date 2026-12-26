@@ -17,6 +17,7 @@
 - **Network devices:**
   - Switch **One connection only** for devices only one program may control: the current connection stays, a second one waits up to 3 seconds for the place and is then refused.
   - Template **Zigbee coordinator** for coordinators in the network: port 6638, one connection only, access for Home Assistant and the other apps only.
+- **Curves of a connection:** **Data from the device** and **Modbus** show the time and value of a place when you point at it or tap it; on the keyboard with Tab and ←/→.
 
 ### Changed
 
