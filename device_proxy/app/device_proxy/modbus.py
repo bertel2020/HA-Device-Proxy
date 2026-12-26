@@ -33,7 +33,7 @@ from bisect import bisect_left
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, NamedTuple
 
 from .clients import host_of, plain_host
 from .detect import configure
@@ -78,6 +78,8 @@ WRITES_KEPT = 200  # the clients' last writes, for the log
 WRITES_SHOWN = 30
 EXCEPTIONS_KEPT = 30  # the different exception answers (unit, function, code, registers)
 FRESH = 10.0  # s: the first request within this after connecting counts as right after it
+NO_ANSWER = "no answer"  # last_error of a timeout
+KNOWN_KEPT = 1000  # requests remembered as answered
 FAULTS_KEPT = 30  # the last requests with an attempt that failed
 CACHE_SIZE = 2000  # answers kept at most
 SHARED_WINDOW = 1.0  # seconds: the same read by another client this soon, a cache would answer
@@ -257,6 +259,10 @@ def request_span(pdu: bytes) -> tuple[int, int] | None:
     if pdu and pdu[0] in (1, 2, 3, 4) and len(pdu) >= 5:
         return int.from_bytes(pdu[1:3], "big"), int.from_bytes(pdu[3:5], "big")
     return write_span(pdu)
+
+
+def _request_key(unit: int, pdu: bytes) -> tuple[Any, ...]:
+    return (unit, pdu[0] if pdu else 0, *(request_span(pdu) or (None, None)))
 
 
 def written_values(pdu: bytes) -> list[int]:
@@ -740,6 +746,7 @@ class Stats:
     answered: int = 0
     exceptions: int = 0  # answered with a Modbus exception by the device
     timeouts: int = 0
+    missed: int = 0  # the clients' requests with a timeout, but those of an outage
     errors: int = 0  # broken answers and lost connections
     failed: int = 0  # requests the clients got 0x0A / 0x0B for
     blocked: int = 0  # writes refused by the write protection
@@ -761,10 +768,21 @@ class Stats:
     # marked as seen in the app: the counters shown start again from here, the last error
     # stays hidden until a newer one; with the proxy (and its counters) they start anew
     seen: dict[str, float] = field(default_factory=dict)
+    # when a setting that bears on timeouts last changed ("at"), and the counters then
+    tuned: dict[str, float] = field(default_factory=dict)
 
 
 # the counters of trouble the app shows, and can mark as seen
 PROBLEMS = ("timeouts", "exceptions", "errors", "blocked")
+# settings that take effect without a restart, after which old timeouts say little
+TUNING = (
+    "request_timeout_ms",
+    "connect_delay_ms",
+    "retries",
+    "cache_ms",
+    "unit_map",
+    "unit_routes",
+)
 
 
 @dataclass
@@ -778,6 +796,8 @@ class UnitStats:
     failed_seen: int = 0  # failed when the counters were marked as seen in the app
     time_avg: float = 0.0
     last_answer: float = 0.0
+    # the faults since its last answer, up to DOWN_AFTER: from then on it is an outage
+    streak: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self, unit: int) -> dict[str, Any]:
         return {
@@ -935,6 +955,19 @@ class _Job:
     queued_at: float = 0.0  # loop time
 
 
+class _Fault(NamedTuple):
+    """A request with attempts that failed."""
+
+    client: ClientInfo
+    unit: int
+    pdu: bytes
+    error: str  # of the last failed attempt
+    at: float
+    timeout: float  # seconds each attempt waited
+    attempts: int
+    fresh: bool  # the first one came right after connecting
+
+
 class Scheduler:
     """The requests waiting for the device. The clients take turns (round robin) and each
     client's requests stay in order, so a client that asks without a pause cannot hold up
@@ -993,6 +1026,7 @@ class _Path:
             self.framer = RtuFramer(self.link, gap)
         self.last_request = 0.0
         self.fresh_until = 0.0  # loop time until which the first request is right after connecting
+        self.cut = False  # closed by the proxy after a timeout: the next connect is no fresh start
 
 
 class ModbusProxy:
@@ -1018,6 +1052,8 @@ class ModbusProxy:
         self.exception_log: dict[tuple[Any, ...], dict[str, Any]] = {}
         # the last requests with an attempt that failed, for the details of the last error
         self.fault_log: deque[dict[str, Any]] = deque(maxlen=FAULTS_KEPT)
+        self._last_fault: dict[str, Any] | None = None  # the one last_error is about
+        self._known: dict[tuple[Any, ...], None] = {}  # requests answered so far, bounded
         # the proxy of another connection, for units routed there (set by the controller)
         self.router: Callable[[str], ModbusProxy | None] = lambda connection_id: None
         # one attempt at a request failed: ("modbus_timeout" or "modbus_error", what)
@@ -1178,7 +1214,8 @@ class ModbusProxy:
 
     async def _connect(self, path: _Path) -> None:
         await path.link.open(self.c.request_timeout_ms / 1000)
-        path.fresh_until = asyncio.get_running_loop().time() + FRESH
+        path.fresh_until = 0.0 if path.cut else asyncio.get_running_loop().time() + FRESH
+        path.cut = False
         _LOGGER.debug("%s: connected to %s", self.c.name, self.c.upstream)
         if self.c.connect_delay_ms:
             await asyncio.sleep(self.c.connect_delay_ms / 1000)
@@ -1203,6 +1240,10 @@ class ModbusProxy:
 
     def _down(self, error: str, *, connect: bool = False) -> None:
         self.stats.last_error, self.stats.last_error_at = error, time.time()
+        for stats in self.units.values():
+            self._outage(stats.streak)
+        if connect:
+            self._last_fault = None  # no request's error
         self._down_on_connect = connect
         if connect:
             self._connect_failed_at = asyncio.get_running_loop().time()
@@ -1344,7 +1385,8 @@ class ModbusProxy:
             per_unit.failed += 1
             return exception(pdu, EXC_PATH)
         connect_failed = False
-        failed, last_fault, fresh = 0, "", False  # attempts that failed, and the last one's error
+        # attempts that failed, the last one's error and when
+        failed, last_fault, failed_at, fresh = 0, "", 0.0, False
         for attempt in range(1 + retries):
             if not path.link.is_open:
                 try:
@@ -1361,9 +1403,10 @@ class ModbusProxy:
 
             except TimeoutError:
                 stats.timeouts += not tool
-                error, code = "no answer", EXC_TARGET
+                error, code = NO_ANSWER, EXC_TARGET
                 if self.c.link == "tcp" and not tool:
                     await path.link.close()  # start over with a fresh connection
+                    path.cut = True
                 continue
             except FrameError as err:
                 stats.errors += 1
@@ -1380,7 +1423,7 @@ class ModbusProxy:
                     client.busy += path.last_request - started
                 if error and not tool:
                     self._error(error)
-                    failed, last_fault = failed + 1, error
+                    failed, last_fault, failed_at = failed + 1, error, stats.last_error_at
                     kind = "modbus_timeout" if error == "no answer" else "modbus_error"
                     self.on_fault(kind, f"unit {unit}: {error}")
             if answer is None:  # a broadcast: no device answers it, so it tells nothing of one
@@ -1407,11 +1450,13 @@ class ModbusProxy:
                     stats.exceptions += 1
                     per_unit.exceptions += 1
                     self._log_exception(client, unit, pdu, answer)
+            if counted:
+                per_unit.streak.clear()
             if not tool:
-                self._answered_again(unit, pdu)
+                self._answered(unit, pdu)
             if failed:
                 self._log_fault(
-                    client, unit, pdu, last_fault, timeout, failed, answered=True, fresh=fresh
+                    _Fault(client, unit, pdu, last_fault, failed_at, timeout, failed, fresh), True
                 )
             self._up()
             return answer
@@ -1419,7 +1464,7 @@ class ModbusProxy:
             return exception(pdu, code)
         if failed:
             self._log_fault(
-                client, unit, pdu, last_fault, timeout, failed, answered=False, fresh=fresh
+                _Fault(client, unit, pdu, last_fault, failed_at, timeout, failed, fresh), False
             )
         stats.lost += 1
         if not probe:
@@ -1441,6 +1486,7 @@ class ModbusProxy:
 
     def _error(self, text: str) -> None:
         self.stats.last_error, self.stats.last_error_at = text, time.time()
+        self._last_fault = None  # until its request is over
         _LOGGER.debug("%s: %s", self.c.name, text)
 
     # the clients
@@ -1631,46 +1677,56 @@ class ModbusProxy:
         while len(self.exception_log) > EXCEPTIONS_KEPT:
             del self.exception_log[next(iter(self.exception_log))]
 
-    def _log_fault(
-        self,
-        info: ClientInfo,
-        unit: int,
-        pdu: bytes,
-        error: str,
-        timeout: float,
-        attempts: int,
-        *,
-        answered: bool,
-        fresh: bool,
-    ) -> None:
-        """A request with attempts that failed: what was asked, and whether a further attempt
-        brought the answer. fresh: the first attempt came right after connecting."""
-        span = request_span(pdu)
-        self.fault_log.append(
-            {
-                "ts": self.stats.last_error_at,
-                "client": info.address,
-                "unit": unit,
-                "function": pdu[0] if pdu else 0,
-                "address": span[0] if span else None,
-                "count": span[1] if span else None,
-                "error": error,
-                "waited_ms": round(timeout * 1000),
-                "attempts": attempts,
-                "answered": answered,
-                "fresh": fresh,
-                "again": False,  # the same request was answered later
-            }
-        )
-
-    def _answered_again(self, unit: int, pdu: bytes) -> None:
-        if not self.fault_log:
+    def _log_fault(self, f: _Fault, answered: bool) -> None:
+        """What was asked, and whether a further attempt brought the answer."""
+        probe = f.client is self._probe
+        key = _request_key(f.unit, f.pdu)
+        entry: dict[str, Any] = {
+            "ts": f.at,
+            "client": f.client.address,
+            "unit": f.unit,
+            "function": key[1],
+            "address": key[2],
+            "count": key[3],
+            "error": f.error,
+            "waited_ms": round(f.timeout * 1000),
+            "attempts": f.attempts,
+            "answered": answered,
+            "fresh": f.fresh,
+            "known": key in self._known,  # the same request was answered before or later
+            "outage": False,  # one of several in a row: the unit or the device was away
+        }
+        self.fault_log.append(entry)
+        if f.at >= self.stats.last_error_at:
+            self._last_fault = entry
+        if probe:
             return
-        span = request_span(pdu)
-        key = (unit, pdu[0] if pdu else 0, *(span or (None, None)))
+        self.stats.missed += f.error == NO_ANSWER
+        if answered:
+            return
+        streak = self.units.setdefault(f.unit, UnitStats()).streak
+        if len(streak) < DOWN_AFTER:
+            streak.append(entry)
+        if self.reachable is False or len(streak) >= DOWN_AFTER:
+            self._outage([*streak, entry])
+
+    def _outage(self, faults: list[dict[str, Any]]) -> None:
+        """The device or a unit was away: that is no pattern of timeouts to tune against."""
+        for fault in faults:
+            if not fault["outage"]:
+                fault["outage"] = True
+                self.stats.missed -= fault["error"] == NO_ANSWER
+
+    def _answered(self, unit: int, pdu: bytes) -> None:
+        key = _request_key(unit, pdu)
+        if key in self._known:
+            return
+        if len(self._known) >= KNOWN_KEPT:
+            del self._known[next(iter(self._known))]
+        self._known[key] = None
         for fault in self.fault_log:
             if (fault["unit"], fault["function"], fault["address"], fault["count"]) == key:
-                fault["again"] = True
+                fault["known"] = True
 
     # state
 
@@ -1689,13 +1745,21 @@ class ModbusProxy:
             client.writer.close()
         return len(clients)
 
+    def use(self, c: Connection) -> None:
+        """Changed settings that need no restart."""
+        if any(getattr(c, key) != getattr(self.c, key) for key in TUNING):
+            s = self.stats
+            s.tuned = {"at": time.time(), "requests": s.requests, "missed": s.missed}
+        self.c = c
+
     def acknowledge(self, what: str) -> None:
         """Seen in the app: the trouble counters from 0 again, or the last error hidden
         until the next one."""
         s = self.stats
         if what == "counters":
             s.seen.update(
-                {k: getattr(s, k) for k in (*PROBLEMS, "requests")}, counters_at=time.time()
+                {k: getattr(s, k) for k in (*PROBLEMS, "requests", "missed")},
+                counters_at=time.time(),
             )
             for unit in self.units.values():  # the tables' "no answer" too
                 unit.failed_seen = unit.failed
@@ -1719,6 +1783,7 @@ class ModbusProxy:
             "answered": s.answered,
             "exceptions": s.exceptions,
             "timeouts": s.timeouts,
+            "missed": s.missed,
             "errors": s.errors,
             "failed": s.failed,
             "blocked": s.blocked,
@@ -1732,12 +1797,13 @@ class ModbusProxy:
             "queue_max": s.queue_max,
             "writes": list(self.writes)[-WRITES_SHOWN:],
             "exception_log": list(self.exception_log.values()),
-            "fault_log": [dict(fault) for fault in self.fault_log],
+            "fault_log": [{**f, "last": f is self._last_fault} for f in self.fault_log],
             "entity_values": dict(self.entity_values),
             "last_answer": s.last_answer or None,
             "last_error": s.last_error,
             "last_error_at": s.last_error_at or None,
             "seen": dict(s.seen),
+            "tuned": dict(s.tuned),
         }
 
 

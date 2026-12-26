@@ -19,7 +19,8 @@
   - Template **Zigbee coordinator** for coordinators in the network: port 6638, one connection only, access for Home Assistant and the other apps only.
 - **Modbus, last error:**
   - **Details** shows which request of which client got no answer, how long the proxy waited, whether a further attempt helped and what failed before.
-  - For timeouts it says whether there is anything to do, and if so what, such as a longer answer timeout or a pause between requests. A button fills the value in in the settings; it is saved only there. The former tips on frequent timeouts are part of this now.
+  - For timeouts it says whether there is anything to do: nothing after a hiccup or a short outage, otherwise for example a longer answer timeout, a pause between requests, or checking a unit that no longer answers. The former tips on frequent timeouts are part of this now.
+  - A button fills the suggested value in in the settings; it is saved only there. After that the note shows how many requests went without a timeout since then.
 - **Curves of a connection:** **Data from the device** and **Modbus** show the time and value of a place when you point at it or tap it; on the keyboard with Tab and ←/→.
 
 ### Changed

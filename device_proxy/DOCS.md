@@ -339,10 +339,21 @@ suggestions, not settings: check them against the device's documentation.
 **Details of the last error**: for a Modbus request that failed, "Details" shows unit, function
 and registers, the client, how long the proxy waited, whether a further attempt helped, and the
 requests before it (the app keeps the last 30 until the connection starts anew). For timeouts it
-says below what may help: nothing when they are rare and the retry helps; from 2 % of the requests
-a longer answer timeout, a pause after connecting or between requests, or the cache; or checking
-the unit id and registers when only those never answer. The button beside it fills the value in in
-the **Settings** tab; it is saved only there.
+says below what to do:
+
+- **Nothing to do** or **Keep an eye on it** when only a few requests were affected; without
+  retries, the suggestion to allow one more attempt.
+- **A passing outage** when three or more requests in a row got no answer and the device answers
+  again. Such requests do not count for the suggestions.
+- **Change a setting** when otherwise at least 2 % of the requests are affected (from 50 requests
+  on): a longer answer timeout, a pause after connecting or between requests, or the cache.
+- **Check something**: the unit id or registers that have never answered, a unit that no longer
+  answers, or the app's own probe.
+
+The button beside a suggestion fills the value in in the **Settings** tab; it is saved only there.
+After that the suggestions count anew, and the note says how many requests went without a timeout
+since then and from when on that is more than chance. A changed pause between requests restarts the
+connection: counters, last error and details then start empty.
 
 **Running with a note**: a running connection shows this instead of "Running" when a known
 1-Wire device is missing, or a Modbus one had exceptions or timeouts since the last "Seen". It
