@@ -1,5 +1,6 @@
 import { css, html, svg } from "lit";
 import { api, useMovedDevice } from "../api.js";
+import { inOrder } from "../list.js";
 import { linkName, names } from "../onewire.js";
 import { Page } from "../app.js";
 import { acceptButton, offered, offeredShort, offeredText } from "../tls.js";
@@ -535,11 +536,8 @@ export class ConnectionsPage extends Page {
     // a gateway and its fallback (both shown) belong together
     const fallbacks = new Map(all.filter((c) => c.kind === "enocean" && c.fallback).map((c) => [c.fallback, c.id]));
     const paired = new Set(shown.filter((c) => c.fallback && fallbacks.get(c.fallback) === c.id && shown.some((x) => x.id === c.fallback)).map((c) => c.id));
-    // by kind, pairs first, switched off ones last, then by name: a row stays where it is when
-    // a problem comes or goes
-    const sorted = [...shown].sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind)
-      || Number(!paired.has(a.id)) - Number(!paired.has(b.id))
-      || Number(!a.enabled) - Number(!b.enabled) || a.name.localeCompare(b.name, lang, { numeric: true, sensitivity: "base" }));
+    // a row stays where it is when a problem comes or goes, or when it is switched off or on
+    const sorted = inOrder(shown, kinds, paired, lang);
     // the fallback right after the gateway it stands in for
     const list = sorted.filter((c) => !fallbacks.has(c.id) || !paired.has(fallbacks.get(c.id)))
       .flatMap((c) => [c, ...sorted.filter((x) => x.id === c.fallback && paired.has(c.id))]);

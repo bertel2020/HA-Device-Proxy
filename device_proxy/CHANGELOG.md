@@ -14,6 +14,7 @@
 
 ### Changed
 
+- **Overview:** a connection keeps its place in the list when you switch it off or on; switched-off ones no longer move to the end of their group.
 - **UI polish:** general improvements to the look.
 
 ## 1.21.1 - 2026-12-23

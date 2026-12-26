@@ -21,3 +21,9 @@ export function keepOrder(rows, order, id) {
   const at = (row) => { const i = order.indexOf(id(row)); return i < 0 ? order.length : i; };
   return [...rows].sort((a, b) => at(a) - at(b));
 }
+
+/** The connections by kind, pairs of a gateway and its fallback first, then by name. Whether one is
+ * switched on does not count: its row, and the switch in it, stays where it is. */
+export const inOrder = (rows, kinds, paired, lang) => [...rows].sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind)
+  || Number(!paired.has(a.id)) - Number(!paired.has(b.id))
+  || a.name.localeCompare(b.name, lang, { numeric: true, sensitivity: "base" }));

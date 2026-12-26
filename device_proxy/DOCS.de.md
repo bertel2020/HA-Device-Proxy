@@ -106,8 +106,8 @@ filtern nach Art, nach **Problemen** oder nach **Hinweisen**. Für eine eigene R
 Arten ziehst du eine Gruppe am Griff ⠿ ihrer Überschrift, oder du wählst den Griff mit Tab und
 verschiebst sie mit den Pfeiltasten; die App merkt sich die Reihenfolge für alle Browser und
 Geräte. Innerhalb einer Art stehen ein Gateway und sein Ersatz vorn beieinander, der Ersatz
-eingerückt darunter mit **Ersatz für …**, ausgeschaltete Verbindungen zuletzt, die übrigen nach
-Namen; eine Zeile bleibt an ihrem Platz, wenn ein Problem kommt oder geht.
+eingerückt darunter mit **Ersatz für …**, die übrigen folgen nach Namen; eine Zeile bleibt an ihrem
+Platz, wenn ein Problem kommt oder geht und wenn du die Verbindung aus- oder einschaltest.
 
 **Vorlagen** füllen die Felder aus; alles bleibt änderbar. **Gerät**: die Liste zeigt jeden
 seriellen Adapter mit seinem stabilen Namen (`/dev/serial/by-id/…`), Hersteller, Produkt und

@@ -14,6 +14,7 @@
 
 ### Geändert
 
+- **Übersicht:** eine Verbindung behält beim Aus- und Einschalten ihren Platz in der Liste; ausgeschaltete rutschen nicht mehr ans Ende ihrer Gruppe.
 - **UI-Kosmetik:** allgemeine Verbesserungen am Aussehen.
 
 ## 1.21.1 - 2026-12-23

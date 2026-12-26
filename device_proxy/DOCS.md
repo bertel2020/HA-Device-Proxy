@@ -100,8 +100,8 @@ clients, data rate, packet rate and switch. The buttons above filter by kind, by
 To put the kinds in an order of your own, drag a group by the grip ⠿ in its heading, or pick the
 grip with Tab and move it with the arrow keys; the app keeps the order for every browser and
 device. Within a kind, a gateway and its fallback come first, together, the fallback indented
-below it as **Fallback of …**, switched off connections last, the rest by name; a row stays where
-it is when a problem comes or goes.
+below it as **Fallback of …**, the rest follow by name; a row stays where it is when a problem
+comes or goes and when you switch the connection off or on.
 
 **Templates** fill in the fields; everything stays editable. **Device**: the list shows each
 serial adapter with its stable name (`/dev/serial/by-id/…`), vendor, product and serial
