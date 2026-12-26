@@ -12,6 +12,12 @@
 
 ## Unreleased
 
+### Neu
+
+- **Netzwerkgeräte:**
+  - Schalter **Nur eine Verbindung** für Geräte, die nur ein Programm steuern darf: die laufende Verbindung bleibt, eine zweite wartet bis zu 3 Sekunden auf den Platz und wird dann abgewiesen.
+  - Vorlage **Zigbee-Koordinator** für Koordinatoren im Netzwerk: Port 6638, nur eine Verbindung, Zugriff nur für Home Assistant und die anderen Apps.
+
 ### Geändert
 
 - **Übersicht:** eine Verbindung behält beim Aus- und Einschalten ihren Platz in der Liste; ausgeschaltete rutschen nicht mehr ans Ende ihrer Gruppe.

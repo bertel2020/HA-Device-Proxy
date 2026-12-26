@@ -189,13 +189,15 @@ mit Clients, Sprache und Darstellung und die Wahl der `ser2net.yaml` gelten sofo
 - **Jeder** – keine Grenze. ser2net hat keine Anmeldung: wer den Port erreicht, kann das Gerät
   lesen und steuern.
 
-Ein **Z-Wave- oder Zigbee-Stick** beginnt mit einer eigenen Vorgabe, weil er ohne Anmeldung Befehle annimmt:
+Ein **Z-Wave- oder Zigbee-Stick** und ein **Zigbee-Koordinator** im Netzwerk beginnen mit einer eigenen
+Vorgabe, weil sie ohne Anmeldung Befehle annehmen:
 nur Home Assistant und die Apps (`127.0.0.1, 172.30.32.0/23` unter **Erlaubte Clients**). Ist das Feld leer, entscheidet **Wer darf sich verbinden**.
 
 Die Vorlage **Zigbee** erlaubt einen Client, denn ein Zigbee-Netz hat genau ein Programm, das den
 Koordinator führt. ZHA verbindet sich mit `socket://host:port`, Zigbee2MQTT mit `tcp://host:port`.
 Sie stellt 115200 Baud ein, das passt für die meisten Sticks; ein Stick, der Hardware-Flusskontrolle
-braucht, bekommt RTS/CTS unter **Serielle Schnittstelle**.
+braucht, bekommt RTS/CTS unter **Serielle Schnittstelle**. Hängt dein Koordinator im Netzwerk, lies
+[Zigbee-Koordinator im Netzwerk](#zigbee-koordinator-im-netzwerk).
 
 ### Mehrere Clients an einem Gerät
 
@@ -775,7 +777,8 @@ der des Geräts ein.
   mit HTTP auch, wenn eine Antwort ausbleibt oder mit 5xx kommt.
 - Hat eine Seite alles gesendet und kommen 60 Sekunden lang keine Bytes mehr, beendet die App
   die Verbindung. Spricht das Gerät HTTPS, hat es geantwortet und das Programm seine
-  Verbindung geschlossen, gibt die App die zum Gerät schon nach 5 Sekunden frei.
+  Verbindung geschlossen, gibt die App die zum Gerät schon nach 5 Sekunden frei. Mit
+  **Nur eine Verbindung** endet die Verbindung, sobald eine Seite schließt.
 - Kommt mehr, als die Aufzeichnung aufnimmt (etwa bei einem großen Download), wird alles
   weitergereicht; Live-Ansicht und Aufzeichnung vermerken, wie viel dort fehlt.
 - Ob das Gerät erreichbar ist, weiß die App erst, wenn ein Programm sich verbindet: Sie fragt
@@ -873,6 +876,35 @@ steht als Warnung da, höchstens einmal je Minute und Rechner.
 - Bei **Programm verbindet sich mit HTTPS** verliert ein Programm, das nur seine Senderichtung
   schließt und dann auf die Antwort wartet, diese Antwort: Eine verschlüsselte Verbindung kann
   nicht in nur einer Richtung enden.
+
+### Zigbee-Koordinator im Netzwerk
+
+Für Koordinatoren, die im Netzwerk hängen (LAN oder WLAN), etwa von SMLIGHT:
+
+1. **Verbindung hinzufügen → Netzwerkgerät**, **Vorlage** **Zigbee-Koordinator** wählen und die
+   Adresse des Koordinators eintragen. Die Vorlage setzt Port 6638 beim Gerät, einen freien Port
+   der App ab 6638, **Nur Bytes**, unter **Erlaubte Clients** nur Home Assistant und die Apps und
+   schaltet **Nur eine Verbindung** ein.
+2. Trage in deinem Zigbee-Programm die Adresse von Home Assistant und den Port der App ein: in
+   ZHA `socket://host:port`, in Zigbee2MQTT `tcp://host:port`. Nimm nicht die Adresse des
+   Koordinators, sonst kann die App ihn nicht schützen. Läuft Zigbee2MQTT auf einem anderen
+   Rechner, ergänze dessen Adresse unter **Erlaubte Clients**.
+
+Ein Koordinator wird immer nur von einem Programm gesteuert. Den Schalter **Nur eine Verbindung**
+gibt es bei jedem Netzwerkgerät unter **Zugriff → Zugriff im Netz**:
+
+- Es gibt nur eine Verbindung zur selben Zeit, egal von welchem Rechner. **Max. Clients** gilt
+  dann nicht.
+- Eine zweite wartet bis zu etwa 3 Sekunden auf den Platz. So kommt ein neu gestartetes Programm
+  durch. Sonst wird sie abgewiesen und als Ereignis gemeldet. Die laufende Verbindung bleibt.
+- Sobald eine Seite schließt, ist der Platz frei.
+- Verschwindet ein Programm, ohne sich abzumelden (etwa bei Stromausfall), wird der Platz nach
+  etwa 90 Sekunden frei.
+- Wenn du den Schalter umlegst, startet die Verbindung neu.
+
+Der Schutz gilt je Verbindung der App. Eine Aufzeichnung zeigt die rohen Bytes, nicht das
+entschlüsselte Zigbee. Firmware-Version, Temperatur und Ähnliches liefert die
+SMLIGHT-Integration von Home Assistant, nicht diese App.
 
 ## Wartung: ein Rechner allein
 

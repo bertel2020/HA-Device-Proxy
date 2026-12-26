@@ -12,6 +12,12 @@
 
 ## Unreleased
 
+### New
+
+- **Network devices:**
+  - Switch **One connection only** for devices only one program may control: the current connection stays, a second one waits up to 3 seconds for the place and is then refused.
+  - Template **Zigbee coordinator** for coordinators in the network: port 6638, one connection only, access for Home Assistant and the other apps only.
+
 ### Changed
 
 - **Overview:** a connection keeps its place in the list when you switch it off or on; switched-off ones no longer move to the end of their group.
