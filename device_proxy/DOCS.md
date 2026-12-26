@@ -348,7 +348,8 @@ says below what to do:
 - **Change a setting** when otherwise at least 2 % of the requests are affected (from 50 requests
   on): a longer answer timeout, a pause after connecting or between requests, or the cache.
 - **Check something**: the unit id or registers that have never answered, a unit that no longer
-  answers, or the app's own probe.
+  answers, or the app's own probe; when the whole device is not reachable, its power, the network
+  or cable, and its address.
 
 The button beside a suggestion fills the value in in the **Settings** tab; it is saved only there.
 After that the suggestions count anew, and the note says how many requests went without a timeout
@@ -1260,7 +1261,7 @@ serial number): take a quick look before you attach it to a public issue.
 | "Change pending" | ser2net applies a change when the clients reconnect; the app disconnects them. |
 | Modbus "port in use" | Another app (e.g. ha-modbusproxy) still listens on the port: stop it. |
 | Modbus "not reachable" | Address and port of the device; does the device allow only one connection that another program still holds? |
-| Modbus answers 0x0B | The device does not answer in time: raise the timeout, check the unit id; for RTU baud rate, format and wiring (A/B). |
+| Modbus answers 0x0B, or the page shows timeouts | The device does not answer in time: **Details** on the last error (**Overview** tab) shows the request and what to do. For RTU also check baud rate, format and wiring (A/B). |
 | 1-Wire "not reachable" | Source owserver: address and port, is the owserver running? Source USB: is the adapter passed through (the form says whether it finds it)? The owserver card shows owserver's last messages. |
 | 1-Wire sensor missing | Wiring and pull-up; **Search the bus now** after fixing it. Taken off on purpose: **Forget**. |
 | 1-Wire 85 °C or outliers | Parasite power (the chip says so), a long or star-shaped bus, too many sensors converting at once; a third wire for VDD helps. |
