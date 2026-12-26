@@ -377,3 +377,147 @@ def test_a_long_line_is_redacted_quickly() -> None:
         began = time.perf_counter()
         assert http_view.redact(data) == data
         assert time.perf_counter() - began < 0.5, start
+
+
+# one connection at a time (single_connection)
+
+
+async def _echo_and_stay(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """A device that does not close by itself, not even when the program has."""
+    with contextlib.suppress(OSError):
+        while data := await reader.read(1000):
+            writer.write(data)
+            await writer.drain()
+        await asyncio.sleep(30)
+
+
+async def _says(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, data: bytes) -> bool:
+    writer.write(data)
+    return await asyncio.wait_for(reader.read(1000), 2) == data
+
+
+async def _until_free(proxy: TcpProxy) -> None:
+    async with asyncio.timeout(1):
+        while proxy.state()["connections"]:
+            await asyncio.sleep(0.01)
+
+
+async def test_a_second_connection_is_refused_and_the_first_goes_on() -> None:
+    reached: list[int] = []
+
+    async def device(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        reached.append(1)
+        await _echo_and_stay(reader, writer)
+
+    async with forwarder(device, single_connection=True, max_clients=5) as (proxy, seen):
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        assert await _says(reader, writer, b"one")
+        idle = proxy.clients["10.0.0.9"] = tcp._Host("10.0.0.9", time.time(), 0)
+        second, second_writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        assert await asyncio.wait_for(second.read(), 2) == b""
+        assert seen.kinds() == ["client_connected", "client_refused"]
+        assert proxy.stats.refused == 1 and proxy.state()["connections"] == 1
+        assert proxy.clients["10.0.0.9"] is idle  # who is refused takes no one's place
+        assert await _says(reader, writer, b"two") and reached == [1]
+        second_writer.close()
+        writer.close()
+
+
+async def test_the_place_is_free_as_soon_as_the_program_closes() -> None:
+    async with forwarder(_echo_and_stay, single_connection=True) as (proxy, seen):
+        for _ in range(2):
+            reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+            assert await _says(reader, writer, b"hello")
+            writer.close()
+            await _until_free(proxy)
+        assert "client_refused" not in seen.kinds()
+
+
+async def test_another_host_may_follow_at_once() -> None:
+    async with forwarder(_echo_and_stay, single_connection=True, max_clients=1) as (proxy, seen):
+        now = asyncio.get_running_loop().time()
+        proxy.clients["10.0.0.9"] = tcp._Host("10.0.0.9", time.time(), now)
+        reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        assert await _says(reader, writer, b"hello")
+        assert set(proxy.clients) == {"127.0.0.1"}
+        gone = [p["address"] for kind, p in seen.events if kind == "client_disconnected"]
+        assert gone == ["10.0.0.9"]
+        writer.close()
+
+
+async def test_a_device_that_is_gone_does_not_keep_the_place() -> None:
+    async with forwarder(_serve, single_connection=True) as (proxy, seen):
+        proxy.c = replace(proxy.c, host_port=1)
+        for _ in range(2):
+            with contextlib.suppress(OSError):
+                await _ask(proxy.port)
+            await _until_free(proxy)
+        assert "tcp_down" in seen.kinds() and "client_refused" not in seen.kinds()
+
+
+async def test_the_last_bytes_of_the_device_still_arrive() -> None:
+    data = bytes(range(250)) * 800
+
+    async def device(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read(1)
+        writer.write(data)
+        writer.close()
+
+    async with forwarder(device, single_connection=True) as (proxy, _seen):
+        assert await _ask(proxy.port, b"x") == data
+        await _until_free(proxy)
+
+
+async def test_the_last_bytes_of_the_program_still_arrive() -> None:
+    data = bytes(range(250)) * 800
+    got: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
+
+    async def device(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await asyncio.sleep(0.2)
+        got.set_result(await reader.read())
+        writer.close()
+
+    async with forwarder(device, single_connection=True) as (proxy, _seen):
+        _reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        writer.write(data)
+        writer.close()
+        assert await asyncio.wait_for(got, 5) == data
+
+
+async def test_the_place_is_free_only_once_the_device_side_is_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A device that takes nothing more does not get a second connection beside the first."""
+    monkeypatch.setattr(tcp, "CLOSE_TIMEOUT", 0.3)
+    upstreams: list[asyncio.StreamWriter] = []
+    connect = TcpProxy._connect
+
+    async def large_buffer(self: TcpProxy) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        reader, upstream = await connect(self)
+        upstream.transport.set_write_buffer_limits(high=10**8)  # all of it waits in the app
+        upstreams.append(upstream)
+        return reader, upstream
+
+    async def deaf(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.transport.pause_reading()  # type: ignore[attr-defined]
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(TcpProxy, "_connect", large_buffer)
+    async with forwarder(deaf, single_connection=True) as (proxy, _seen):
+        _reader, writer = await asyncio.open_connection("127.0.0.1", proxy.port)
+        writer.write(bytes(8_000_000))
+        await writer.drain()
+        writer.close()
+        async with asyncio.timeout(5):
+            while not upstreams or not upstreams[0].is_closing():
+                await asyncio.sleep(0.01)
+        assert proxy.state()["connections"] == 1  # still sending
+        await _until_free(proxy)
+        await asyncio.sleep(0)
+        assert upstreams[0].transport.get_write_buffer_size() == 0
+
+
+def test_the_start_event_names_one_client_for_a_single_connection() -> None:
+    c = _blank({"kind": "tcp", "host": "192.168.1.5", "max_clients": 5})
+    assert tcp.loaded(c)["max_clients"] == 5
+    assert tcp.loaded(replace(c, single_connection=True))["max_clients"] == 1

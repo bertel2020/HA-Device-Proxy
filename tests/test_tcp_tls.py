@@ -381,6 +381,7 @@ def test_which_settings_restart_the_forwarder() -> None:
     c = Connection.from_dict({"name": "web", "port": 8080, "kind": "tcp", "host": "192.168.1.5"})
     key = tcp.restart_key(c, "all")
     assert tcp.restart_key(replace(c, tls_device=True), "all") != key
+    assert tcp.restart_key(replace(c, single_connection=True), "all") != key
     on = replace(c, tls_device=True)
     for change in ({"tls_verify": "verify"}, {"tls_app": True}):
         assert tcp.restart_key(replace(on, **change), "all") != tcp.restart_key(on, "all"), change
@@ -1088,3 +1089,34 @@ async def test_a_closed_program_does_not_keep_a_connection_to_the_device(
                 break
             await asyncio.sleep(0.02)
         assert (KeepAlive.ended, proxy.state()["connections"]) == (1, 0)
+
+
+async def test_only_one_of_two_programs_in_the_handshake_gets_the_place(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path
+) -> None:
+    device = Device(contexts[0])
+    device.delay = 0.3
+    async with forwarder(device, tls_app=True, single_connection=True) as (proxy, seen):
+        got = await asyncio.gather(
+            *(ask_tls(proxy.port, program(own)) for _ in range(2)), return_exceptions=True
+        )
+        assert got.count(ANSWER) == 1 and device.got == REQUEST
+        assert seen.kinds().count("client_refused") == 1 and proxy.stats.refused == 1
+
+
+async def test_a_program_that_does_not_read_does_not_keep_the_only_place(
+    contexts: tuple[ssl.SSLContext, ssl.SSLContext], own: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tcp, "CLOSE_TIMEOUT", 0.3)
+    device = Device(contexts[0], answer=BIG[:1_000_000])
+    async with forwarder(device, tls_app=True, tcp_decode="", single_connection=True) as (
+        proxy,
+        seen,
+    ):
+        late = asyncio.create_task(asyncio.to_thread(read_late, proxy.port, program(own), 2.0))
+        await until(lambda: len(b"".join(c.data for c in seen.chunks)) > 1_000_000)
+        async with asyncio.timeout(1.2):  # not only once the program reads
+            while proxy.state()["connections"]:
+                await asyncio.sleep(0.01)
+        with contextlib.suppress(OSError):
+            await late

@@ -14,7 +14,10 @@ an answer that does not come or says 5xx starts a capture.
 
 HTTP clients open connections often. So a client here is a host, not a connection, as for
 1-Wire: it counts as connected from its first bytes until IDLE_AFTER seconds without a
-connection, and max_clients limits the hosts."""
+connection, and max_clients limits the hosts.
+
+With single_connection only one connection at a time gets through, from whatever host, and it ends
+as soon as one side closes: for devices that only one program may control."""
 
 from __future__ import annotations
 
@@ -64,7 +67,7 @@ class Stats:
     bytes_from_device: int = 0
     requests: int = 0  # HTTP requests; without tcp_decode: connections
     errors: int = 0  # 5xx answers, unanswered requests, connections the device broke
-    refused: int = 0  # connections turned away (networks, max_clients)
+    refused: int = 0  # connections turned away (networks, all places taken)
     last_error: str = ""
     last_error_at: float = 0.0
     seen: dict[str, float] = field(default_factory=dict)
@@ -263,14 +266,18 @@ class TcpProxy:
         now = asyncio.get_running_loop().time()
         for key, client in list(self.clients.items()):
             if not client.writers and now - client.active >= IDLE_AFTER:
-                del self.clients[key]
-                self.on_event(
-                    "info",
-                    "client_disconnected",
-                    address=client.address,
-                    bytes_to_client=client.bytes_out,
-                    bytes_from_client=client.bytes_in,
-                )
+                self._forget(key)
+
+    def _forget(self, key: str) -> None:
+        """A host without a connection is no longer a client."""
+        client = self.clients.pop(key)
+        self.on_event(
+            "info",
+            "client_disconnected",
+            address=client.address,
+            bytes_to_client=client.bytes_out,
+            bytes_from_client=client.bytes_in,
+        )
 
     def _allowed(self, writer: asyncio.StreamWriter) -> str | None:
         """The host of a new connection, or None when it is turned away."""
@@ -337,6 +344,15 @@ class TcpProxy:
                 task.cancel()
 
     def _client_for(self, host: str) -> _Host | None:
+        """The client a new connection belongs to, or None when there is no place for it.
+        Without await until _client has counted it: of two at once only one gets the place."""
+        if self.c.single_connection:
+            if self._open:
+                self.stats.refused += 1
+                self.on_event("warning", "client_refused", address=host)
+                return None
+            for other in [key for key in self.clients if key != host]:
+                self._forget(other)  # none has a connection: the next program need not wait
         client = self.clients.get(host)
         if client is not None:
             if len(client.writers) >= CONNECTIONS_PER_HOST:
@@ -384,11 +400,22 @@ class TcpProxy:
                 # TLS still has to send what it holds, for up to HALF_CLOSED_IDLE: until then
                 # the connection stays one of the client's, so that _end can cut it off
                 with contextlib.suppress(OSError, TimeoutError, asyncio.CancelledError):
-                    await writer.wait_closed()
+                    if self.c.single_connection:  # the next program waits for the place
+                        await self._wait_closed(writer)
+                    else:
+                        await writer.wait_closed()
             client.tasks.discard(task)
             client.writers.discard(writer)
             client.active = asyncio.get_running_loop().time()
             self._open -= 1
+
+    async def _wait_closed(self, writer: asyncio.StreamWriter) -> None:
+        """Let a closed connection send what it holds, but for no longer than CLOSE_TIMEOUT."""
+        try:
+            with contextlib.suppress(OSError, TimeoutError):
+                await asyncio.wait_for(writer.wait_closed(), CLOSE_TIMEOUT)
+        finally:
+            writer.transport.abort()  # does nothing to one that has closed
 
     async def _forward(
         self, link: _Link, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -432,11 +459,15 @@ class TcpProxy:
                     break
                 if any(not task.result() for task in done):  # broken, not just ended
                     break
+                if done and self.c.single_connection:
+                    break  # what this side sent is on its way, the place is for the next one
         finally:
             for pump in pumps:
                 pump.cancel()
             upstream.close()  # first: cancelled again, the wait below would not come back
             await asyncio.gather(*pumps, return_exceptions=True)
+            if self.c.single_connection:  # the device must not see the next one beside this
+                await self._wait_closed(upstream)
 
     def _half_closed(self, link: _Link, untold: bool) -> float:
         """s without bytes after which a half closed connection ends; untold: the program
@@ -729,7 +760,8 @@ class TcpProxy:
 
 def loaded(c: Connection) -> dict[str, Any]:
     """The values of the "tcp_loaded" event at start."""
-    return {"target": c.upstream, "port": c.port, "max_clients": c.max_clients}
+    places = 1 if c.single_connection else c.max_clients
+    return {"target": c.upstream, "port": c.port, "max_clients": places}
 
 
 def client_row(client: _Host) -> dict[str, Any]:
