@@ -159,7 +159,7 @@ sich genauso sortieren und durchsuchen.
 
 | Reiter | Inhalt |
 |---|---|
-| **Übersicht** | Zustand und Zähler, **Daten vom Gerät** mit Kurve (sobald Daten kamen), Clients, letzte Ereignisse, Adressen; bei Modbus auch **In Home Assistant verwenden** |
+| **Übersicht** | Zustand und Zähler, **Daten vom Gerät** mit Kurve (sobald Daten kamen; Mauszeiger oder Antippen zeigt Uhrzeit und Wert), Clients, letzte Ereignisse, Adressen; bei Modbus auch **In Home Assistant verwenden** |
 | **Live und Aufzeichnung** (am Handy **Live**) | die Live-Daten, **In Datei aufzeichnen**, **Aufzeichnung bei Fehlern**, die Dateien dieser Verbindung |
 | **Register** (Modbus) | Fehlerantworten, Zahlen je Unit-ID, Register lesen und schreiben, Register als Entitäten, Schreibzugriffe |
 | **Sender** (EnOcean) | wer gefunkt hat |

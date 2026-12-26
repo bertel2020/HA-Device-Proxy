@@ -152,7 +152,7 @@ and searched the same way.
 
 | Tab | What it holds |
 |---|---|
-| **Overview** | state and counters, **Data from the device** with its curve (once data came), clients, recent events, addresses; for Modbus also **Use in Home Assistant** |
+| **Overview** | state and counters, **Data from the device** with its curve (once data came; pointing at it or tapping it shows time and value), clients, recent events, addresses; for Modbus also **Use in Home Assistant** |
 | **Live and recording** (on a phone **Live**) | the live data, recording to file, **Capture on faults**, the files of this connection |
 | **Registers** (Modbus) | exceptions, figures per unit ID, read and write registers, register entities, writes |
 | **Senders** (EnOcean) | who has sent |
