@@ -365,7 +365,8 @@ Verbindung). Bei Timeouts steht darunter, was zu tun ist:
   Anfragen): ein längerer Antwort-Timeout, eine Pause nach dem Verbinden oder zwischen Anfragen
   oder der Zwischenspeicher.
 - **Etwas prüfen**: die Unit-ID oder Register, die noch nie geantwortet haben, eine Unit, die nicht
-  mehr antwortet, oder die Prüfabfrage der App.
+  mehr antwortet, oder die Prüfabfrage der App; ist das ganze Gerät nicht erreichbar, Strom,
+  Netzwerk oder Kabel und Adresse.
 
 Der Knopf neben einem Vorschlag trägt den Wert im Reiter **Einstellungen** ein, gespeichert wird
 erst dort. Danach zählen die Vorschläge neu, und der Hinweis sagt, wie viele Anfragen seitdem ohne
@@ -1337,7 +1338,7 @@ bevor du es an ein öffentliches Issue hängst.
 | „Änderung wartet“ | ser2net übernimmt eine Änderung, wenn sich die Clients neu verbinden; die App trennt sie. |
 | Modbus „Port belegt“ | Eine andere App (z. B. ha-modbusproxy) lauscht noch auf dem Port: stoppen. |
 | Modbus „nicht erreichbar“ | Adresse und Port des Geräts; lässt das Gerät nur eine Verbindung zu, die ein anderes Programm noch hält? |
-| Modbus antwortet 0x0B | Das Gerät antwortet nicht rechtzeitig: Timeout erhöhen, Unit-ID prüfen; bei RTU Baudrate, Format und Verdrahtung (A/B). |
+| Modbus antwortet 0x0B, oder die Seite zeigt Timeouts | Das Gerät antwortet nicht rechtzeitig: **Details** am letzten Fehler (Reiter **Übersicht**) zeigt die Anfrage und was zu tun ist. Bei RTU auch Baudrate, Format und Verdrahtung (A/B) prüfen. |
 | 1-Wire „nicht erreichbar“ | Quelle owserver: Adresse und Port, läuft der owserver? Quelle USB: ist der Adapter durchgereicht (das Formular sagt, ob es ihn findet)? Die owserver-Karte zeigt die letzten Meldungen des owserver. |
 | 1-Wire-Sensor fehlt | Verkabelung und Pull-up; nach dem Beheben **Bus jetzt absuchen**. Absichtlich entfernt: **Vergessen**. |
 | 1-Wire 85 °C oder Ausreißer | Parasitäre Versorgung (der Chip sagt es), ein langer oder sternförmiger Bus, zu viele Sensoren, die gleichzeitig wandeln; eine dritte Ader für VDD hilft. |

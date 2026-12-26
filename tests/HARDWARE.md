@@ -51,6 +51,8 @@ Unerwartetes steht.
 | M6 | Gerät aus | Gerät vom Strom oder Netz trennen, nach 1 min wieder an | „Nicht erreichbar“, Clients bekommen sofort Ausnahme 0B/0A, danach läuft es von selbst wieder | `soak_test.py` (Ausfälle) | |
 | M7 | Hostname statt IP | Gerät per Name eintragen, Namen absichtlich falsch schreiben | „Hostname … nicht gefunden (DNS)“, Proxy läuft weiter | pytest | |
 | M8 | Bus-Scan | Werkzeuge → Bus scannen | Gefundene Units, bei SunSpec-Geräten Hersteller und Modell | pytest | |
+| M9 | Hinweis nach kurzem Ausfall | Wie M6; danach „Details“ am letzten Fehler öffnen | „Vorübergehender Ausfall“, kein Vorschlag für eine Einstellung; scheiterte schon das Verbinden, das Link-Symbol statt „Details“ | pytest, `faults.test.mjs` | |
+| M10 | Unit antwortet nicht mehr | An einem Bus mit mehreren Units eine vom Strom nehmen, die schon geantwortet hat, ein paar Abfragen abwarten | „Unit … antwortet nicht mehr“ mit der Zeit der letzten Antwort, die anderen laufen weiter | pytest, `faults.test.mjs` | |
 
 ## EnOcean
 
