@@ -198,6 +198,7 @@ export class SettingsPage extends Page {
     .line-row:first-child { border-top: 0; padding-top: 0; }
     .line-row > div:first-child { flex: 1 1 200px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .line-row .ctl { width: auto; min-width: 200px; }
+    .line-row > .btn { min-width: calc(184px * var(--fs, 1)); } /* below each other: one width, whatever they say */
     .filebtn { cursor: pointer; }
     .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
     .mqtt-more { display: flex; flex-direction: column; gap: 20px; }
