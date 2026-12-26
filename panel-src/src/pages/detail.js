@@ -4,6 +4,7 @@ import { api, saveConnection, toConnection, url, useMovedDevice } from "../api.j
 import { Page } from "../app.js";
 import { issues, issuesCard, mainOf, meterCards, statusCard } from "../enocean.js";
 import { clientsTable as owClients, oneWireCard, writesCard as owWrites } from "../onewire.js";
+import { earlierFaults, faultAdvice, lastFault } from "../faults.js";
 import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, rows as decodeRows, sensorYaml, swapsFor, timingTips, width } from "../modbus.js";
 import { clientName, eventText, has, lang, t, tn, plain, fmtNum, spanAgo } from "../i18n.js";
 import { modeLabel } from "../record.js";
@@ -28,7 +29,7 @@ export class DetailPage extends Page {
     state: { attribute: false }, events: { attribute: false }, connectionId: {}, tab: { attribute: false }, sub: { attribute: false },
     chunks: { state: true }, regQuery: { state: true }, regSort: { state: true }, paused: { state: true }, ascii: { state: true }, copied: { state: true },
     meter: { state: true }, job: { state: true }, search: { state: true }, dir: { state: true },
-    mbForm: { state: true }, mbResult: { state: true }, acForm: { state: true }, acResult: { state: true }, wrForm: { state: true }, wrResult: { state: true }, scan: { state: true }, scanForm: { state: true }, mbDecode: { state: true }, mbEntity: { state: true }, maint: { state: true }, restarting: { state: true },
+    mbForm: { state: true }, mbResult: { state: true }, acForm: { state: true }, acResult: { state: true }, wrForm: { state: true }, wrResult: { state: true }, scan: { state: true }, scanForm: { state: true }, mbDecode: { state: true }, mbEntity: { state: true }, maint: { state: true }, faultOpen: { state: true }, restarting: { state: true },
   };
 
   static styles = [...Page.styles, tableStyles, css`
@@ -47,6 +48,15 @@ export class DetailPage extends Page {
     .tabs .count.warn { background: var(--warn-soft); color: var(--warn); }
     @media (max-width: 600px) { .tabs { flex-wrap: wrap; overflow: visible; } .tabs button { padding: 0 10px; } }
     .panel[hidden] { display: none; }
+    /* the last error's details, below its line in the same note */
+    .fault { flex: 1 0 100%; color: var(--text); border-top: 1px solid var(--warn-line); margin-top: 8px; padding-top: 10px; }
+    .note.bad .fault { border-color: var(--bad-line); }
+    .fault[hidden] { display: none; }
+    .fault .kv { grid-template-columns: minmax(76px, max-content) minmax(0, 1fr); gap: 4px 14px; font-size: calc(13px * var(--fs, 1)); }
+    .fault .kv > * { overflow-wrap: anywhere; }
+    .fault .adv { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: inherit; margin-top: 10px; padding-top: 10px; }
+    .fault .adv > span { flex: 1; min-width: min(100%, 220px); }
+    .seen.more svg { transition: transform .15s; } .seen.more[aria-expanded="true"] svg { transform: rotate(180deg); }
     .headnotes { margin: 8px 0 20px; }
     .headnotes:empty { display: none; } /* no notes: the tabs close up to the head */
     .ov .pair { align-items: start; }  /* a short card beside a long one does not stretch into empty space */
@@ -845,6 +855,38 @@ export class DetailPage extends Page {
     `, false, "addresses", !matchMedia("(max-width: 600px)").matches);
   }
 
+  /** The last error's details for lastErrorNote; null when nothing is known beyond its text. */
+  _fault(c, m) {
+    const last = lastFault(m), advice = faultAdvice(c, m);
+    if (!last && !advice) return null;
+    return { open: !!this.faultOpen, toggle: () => { this.faultOpen = !this.faultOpen; }, body: () => this._faultBody(c, m, last, advice) };
+  }
+
+  _faultBody(c, m, f, advice) {
+    const asked = (x) => `Unit ${x.unit} · FC${String(x.function).padStart(2, "0")}${x.address == null ? "" : ` · ${t("mbAddress")} ${x.address}${x.count > 1 ? `–${x.address + x.count - 1}` : ""}`}`;
+    const ms = (v) => Math.round(v).toLocaleString(lang);
+    const earlier = f ? earlierFaults(m, f) : [];
+    const [field, value] = Object.entries(advice?.set || {})[0] || [];
+    return html`${f ? html`<div class="kv">
+        <span>${t("faultAsked")}</span><span>${asked(f)}</span>
+        <span>${t("clientTh")}</span><span>${f.client === "probe" ? t("faultProbe") : clientName(f.client, c.id) || f.client}</span>
+        ${f.error === "no answer" ? html`<span>${t("faultWaited")}</span><span>${ms(f.waited_ms)} ms${m.time_max_ms ? ` ${t("faultUsual", { a: ms(m.time_avg_ms), m: ms(m.time_max_ms) })}` : ""}</span>` : ""}
+        <span>${t("faultEnd")}</span><span>${f.answered ? t("faultRetried", { n: f.attempts + 1 }) : tn("faultLost", f.attempts, { n: f.attempts })}</span>
+        ${earlier.length ? html`<span>${t("faultEarlier")}</span><span>${earlier.slice(0, 3).map(({ fault: x, times }) => html`<div>${fmtTime(x.ts, true, true)} · ${asked(x)}${x.error === f.error ? "" : ` · ${plain(x.error)}`}${times > 1 ? ` · ${times}×` : ""}</div>`)}${earlier.length > 3 ? html`<div class="hint">${t("faultMore", { n: earlier.length - 3 })}</div>` : ""}</span>` : ""}
+      </div>` : ""}
+      ${advice ? html`<div class="adv" style=${f ? "" : "border:0;margin:0;padding:0"}><span><b style="font-weight:500">${t(`${advice.key}T`)}</b> ${t(advice.key, Object.fromEntries(Object.entries(advice.values).map(([k, v]) => [k, v.toLocaleString(lang)])))}</span>
+        ${field ? html`<button class="btn btn-s" @click=${() => this._suggest(advice)}>${t(`set_${field}`, { v: value.toLocaleString(lang) })}</button>` : ""}</div>` : ""}`;
+  }
+
+  /** A suggested setting: filled in in the "Settings" tab, to be looked at and saved there. */
+  async _suggest({ set, sec }) {
+    this._go("settings");
+    await this.updateComplete;
+    const form = this.renderRoot.querySelector("dp-edit");
+    await form.updateComplete;
+    await form.suggest(set, sec);
+  }
+
   _modbusCard(m, c) {
     const tips = timingTips(c, m);
     const reach = m.reachable === true ? ["mbReachable", "ok"] : m.reachable === false ? ["mbUnreachable", "bad"] : ["mbUnknown", ""];
@@ -878,7 +920,7 @@ export class DetailPage extends Page {
           <div style="display:flex;flex-wrap:wrap;gap:6px">${m.listen.ranges.map((r) => html`<span class="chip mono" title=${fmtAgo(r.heard)}>Unit ${r.unit} · FC0${r.function} · ${r.first}${r.last > r.first ? `–${r.last}` : ""}</span>`)}</div>`
           : html`<div class="note warn">${t("mbListenNone")}</div>`}
         ${m.listen.dropped ? html`<span class="hint">${tn("mbListenDropped", m.listen.dropped, { n: m.listen.dropped.toLocaleString(lang) })}</span>` : ""}</div>` : ""}
-      ${lastErrorNote(c, m)}
+      ${lastErrorNote(c, m, this._fault(c, m))}
       ${tips.length ? html`<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line-2);padding-top:10px">
         <b style="font-weight:500">${t("tipsTitle")}</b>
         ${tips.map(([key, values]) => html`<div class="note ${key === "tipCacheSaves" ? "ok" : "info"}">${t(key, values)}${key === "tipExceptions" && excLog

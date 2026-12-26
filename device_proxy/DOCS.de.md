@@ -346,12 +346,20 @@ geschlossen hat, wird mit der nächsten Anfrage wieder verbunden.
 **Status**: erreichbar, Clients mit ihren Anfragen, Anfragen, beantwortet, Fehlerantworten,
 Timeouts, Fehler, Warteschlange und Antwortzeit (Mittel und Maximum), der letzte Fehler; je
 Unit-ID (jedes Gerät an einem RS485-Bus) Anfragen, Fehlerantworten, unbeantwortete Anfragen und
-Antwortzeit. Nach 50 Anfragen gibt die Karte **Tipps** aus diesen Zahlen: ein längerer Timeout,
-wenn Antworten nahe daran kommen, ein kürzerer, wenn das Gerät immer schnell antwortet (damit ein
-Ausfall früher auffällt), der Zwischenspeicher, wenn mindestens 10 % der Anfragen einen
+Antwortzeit. Nach 50 Anfragen gibt die Karte **Tipps** aus diesen Zahlen: ein kürzerer Timeout,
+wenn das Gerät immer schnell antwortet (damit ein Ausfall früher auffällt), der Zwischenspeicher, wenn mindestens 10 % der Anfragen einen
 Lesezugriff eines anderen Clients aus der Sekunde davor wiederholen (mit diesem Anteil), und was
 eine lange Warteschlange oder viele Fehlerantworten bedeuten. Es sind Vorschläge, keine
 Einstellungen: prüfe sie gegen die Dokumentation des Geräts.
+
+**Details am letzten Fehler**: „Details“ zeigt bei einer fehlgeschlagenen Modbus-Anfrage Unit,
+Funktion und Register, den Client, wie lange der Proxy gewartet hat, ob ein weiterer Versuch
+geholfen hat, und die Anfragen davor (die App merkt sich die letzten 30 bis zum Neustart der
+Verbindung). Darunter steht bei Timeouts, was helfen kann: nichts, wenn sie selten sind und die
+Wiederholung hilft; ab 2 % der Anfragen ein längerer Antwort-Timeout, eine Pause nach dem
+Verbinden oder zwischen Anfragen oder der Zwischenspeicher; oder Unit-ID und Register prüfen,
+wenn nur diese nie antworten. Der Knopf daneben trägt den Wert im Reiter **Einstellungen** ein,
+gespeichert wird erst dort.
 
 **Läuft mit Hinweis**: Eine laufende Verbindung zeigt das statt „Läuft“, wenn ein bekanntes
 1-Wire-Gerät fehlt oder bei Modbus seit dem letzten „Gesehen“ Fehlerantworten oder Timeouts dazugekommen
@@ -359,15 +367,15 @@ sind. Es zählt nicht als Problem; die Seite **Verbindungen** hat dafür den Fil
 
 **Gesehen**: Ist ein Problem vorbei, etwa nach einem kurzen Ausfall des Geräts, markiert „Gesehen“
 neben Timeouts, Fehlerantworten, Fehlern und abgewiesenen Schreibzugriffen diese als gesehen: sie
-zählen wieder ab 0, mit „seit …“, und die Tipps zu Timeouts und Fehlerantworten rechnen ab da
+zählen wieder ab 0, mit „seit …“, und die Vorschläge zu Timeouts und der Tipp zu Fehlerantworten rechnen ab da
 (erst nach 50 neuen Anfragen wieder); „ohne Antwort“ je Unit und je Client bleibt als Summe
 stehen, ist aber erst wieder orange, wenn neue dazukommen. „Gesehen“ am letzten Fehler blendet ihn aus, bis ein
 neuer kommt. Die Markierung hält die App, jeder Browser zeigt also dasselbe; sie gilt, bis die
 Verbindung neu startet. Die Summen in der Statistik und die Karte **Fehlerantworten** behalten
 alles. Ist das Gerät gerade nicht erreichbar, gibt es am letzten Fehler kein „Gesehen“, der
 Fehler ist ja nicht vorbei. Die Zahl der Fehlerantworten und der Tipp dazu springen zur Karte
-**Fehlerantworten** im Reiter **Register**, das Link-Symbol am letzten Fehler zu den letzten
-Ereignissen im Reiter **Übersicht**.
+**Fehlerantworten** im Reiter **Register**, das Link-Symbol am letzten Fehler (wo es keine
+Details gibt) zu den letzten Ereignissen im Reiter **Übersicht**.
 
 Die Live-Ansicht und die Aufzeichnungen zeigen jede Anfrage und Antwort als Hex mit Unit, Funktion,
 Register und Anzahl (z. B. `unit 1 · FC03 read holding registers · @40000 ×4`).

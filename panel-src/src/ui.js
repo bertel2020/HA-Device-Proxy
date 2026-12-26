@@ -346,16 +346,18 @@ export async function markSeen(ev, id, what) {
 export const seenButton = (id, what) => html`<button class="seen" @click=${(ev) => markSeen(ev, id, what)}
   title=${t(what === "counters" ? "seenCounters" : "seenLastError")}>${icon("check", 15)}${t("seen")}</button>`;
 
-/** "Last error: … · 08:36:34" with a link to the recent events on the page and a button to
- * mark it as seen; hidden once seen, until a newer error comes. A device that is down still
+/** "Last error: … · 08:36:34" with its details to fold out ({ open, toggle, body }), without any
+ * a link to the recent events on the page, and a button to mark it as seen; hidden once seen, until a newer error comes. A device that is down still
  * has it: that error is not over. */
-export function lastErrorNote(c, s) {
+export function lastErrorNote(c, s, more = null) {
   if (!s.last_error || (s.seen?.last_error_at != null && (s.last_error_at || 0) <= s.seen.last_error_at)) return "";
   const down = s.reachable === false;
   return html`<div class="note ${down ? "bad" : "warn"} acts">
     <span>${t("mbLastError")}: ${plain(s.last_error)}${s.last_error_at ? ` · ${fmtTime(s.last_error_at, true, true)}` : ""}</span>
-    <button class="seen" @click=${(ev) => jumpTo(ev, "recent")} title=${t("jumpRecent")} aria-label=${t("jumpRecent")}>${icon("link", 15)}</button>
-    ${down ? "" : seenButton(c.id, "last_error")}</div>`;
+    ${more ? html`<button class="seen more" aria-expanded=${more.open ? "true" : "false"} aria-controls="fault" @click=${more.toggle}>${t("faultDetails")}${icon("chevron", 15)}</button>`
+      : html`<button class="seen" @click=${(ev) => jumpTo(ev, "recent")} title=${t("jumpRecent")} aria-label=${t("jumpRecent")}>${icon("link", 15)}</button>`}
+    ${down ? "" : seenButton(c.id, "last_error")}
+    ${more ? html`<div id="fault" class="fault" ?hidden=${!more.open}>${more.open ? more.body() : ""}</div>` : ""}</div>`;
 }
 
 /** A foldable card that remembers in the browser whether it was opened; `sectionId` is the anchor to jump to,

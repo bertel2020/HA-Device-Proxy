@@ -107,6 +107,7 @@ export class EditPage extends Page {
     .sec + .sec { border-top: 1px solid var(--line-2); }
     .sec h3 { margin: 0; font-size: calc(14px * var(--fs, 1)); font-weight: 400; }
     .sec-head { all: unset; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; align-items: center; gap: 2px 16px; width: 100%; min-height: 52px; padding: 8px 0; cursor: pointer; }
+    .sec { scroll-margin-top: 84px; } /* below the page header, which stays in view */
     .sec-head:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
     .sec-head:hover .sec-act { text-decoration: underline; }
     .sec-t { font-weight: 500; }
@@ -453,6 +454,14 @@ export class EditPage extends Page {
     };
     return html`<div class="note bad errlist"><b>${t("errorsTitle")}</b><ul>${shown.map(([k, v]) => html`<li><button type="button" class="tofield"
       @click=${() => this._toField(k)}>${label(k)}</button>: ${fieldError(v)}</li>`)}</ul></div>`;
+  }
+
+  /** Values suggested elsewhere on the page: filled in, not saved, with their section opened. */
+  async suggest(patch, sec) {
+    this._set(patch);
+    this._open(sec);
+    await this.updateComplete;
+    this.renderRoot.querySelector(`[data-sec="${sec}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   /** To a field with an error: opens its section, scrolls to it and focuses it. */

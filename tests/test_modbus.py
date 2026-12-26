@@ -105,6 +105,11 @@ async def _run(link: str) -> None:
     assert (proxy.stats.timed, proxy.stats.lost) == (7, 1)
     assert (proxy.units[1].answered, proxy.units[9].failed) == (7, 1)
     assert faults == [("modbus_timeout", "unit 9: no answer")]
+    (fault,) = proxy.state()["fault_log"]
+    assert (fault["unit"], fault["function"], fault["address"], fault["count"]) == (9, 3, 0, 2)
+    assert (fault["error"], fault["waited_ms"], fault["attempts"]) == ("no answer", 300, 1)
+    assert not fault["answered"] and not fault["fresh"] and not fault["again"]
+    assert fault["client"].startswith("127.0.0.1:") and fault["ts"] <= proxy.stats.last_error_at
     assert events.count("client_connected") == 8
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
@@ -273,6 +278,11 @@ async def test_a_request_answered_by_its_retry_is_not_lost() -> None:
     port = proxy._server.sockets[0].getsockname()[1]
     assert (await _read(port, 1, 1, 5))[2:4] == struct.pack(">H", 50)
     assert (proxy.stats.timeouts, proxy.stats.timed, proxy.stats.lost) == (1, 1, 0)
+    (fault,) = proxy.state()["fault_log"]
+    assert fault["answered"] and fault["fresh"] and fault["attempts"] == 1
+    assert not fault["again"]
+    await _read(port, 2, 1, 5)  # the same request, answered at once
+    assert proxy.state()["fault_log"][0]["again"]
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     device.close()
@@ -1249,6 +1259,17 @@ def test_exception_answers_are_kept_by_request_and_bounded() -> None:
         proxy._log_exception(client, 1, struct.pack(">BHH", 4, address, 1), bytes([0x84, 0x02]))
     log = proxy.state()["exception_log"]
     assert len(log) == modbus.EXCEPTIONS_KEPT and log[-1]["address"] == modbus.EXCEPTIONS_KEPT + 4
+
+
+def test_failed_requests_are_kept_bounded_the_last_one_last() -> None:
+    c = Connection("Inverter", "", 0, kind="modbus", link="tcp", host="127.0.0.1", host_port=1)
+    proxy = ModbusProxy(c, "lan", lambda *a, **k: None, lambda ch: None)
+    client = ClientInfo("192.168.1.5:40000", 0)
+    for address in range(modbus.FAULTS_KEPT + 5):
+        pdu = struct.pack(">BHH", 3, address, 1)
+        proxy._log_fault(client, 1, pdu, "no answer", 3.0, 2, answered=False, fresh=False)
+    log = proxy.state()["fault_log"]
+    assert len(log) == modbus.FAULTS_KEPT and log[-1]["address"] == modbus.FAULTS_KEPT + 4
 
 
 def test_trouble_marked_as_seen_counts_again_from_there() -> None:

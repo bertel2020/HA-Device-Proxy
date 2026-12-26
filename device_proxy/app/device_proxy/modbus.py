@@ -77,6 +77,8 @@ READ_FUNCTIONS = {1, 2, 3, 4}  # answered from the cache when it is on
 WRITES_KEPT = 200  # the clients' last writes, for the log
 WRITES_SHOWN = 30
 EXCEPTIONS_KEPT = 30  # the different exception answers (unit, function, code, registers)
+FRESH = 10.0  # s: the first request within this after connecting counts as right after it
+FAULTS_KEPT = 30  # the last requests with an attempt that failed
 CACHE_SIZE = 2000  # answers kept at most
 SHARED_WINDOW = 1.0  # seconds: the same read by another client this soon, a cache would answer
 BUFFER_MAX = 1 << 16  # bytes from the device kept unread at most
@@ -990,6 +992,7 @@ class _Path:
             gap = getattr(self.link, "frame_gap", 0.0) + c.request_gap_ms / 1000
             self.framer = RtuFramer(self.link, gap)
         self.last_request = 0.0
+        self.fresh_until = 0.0  # loop time until which the first request is right after connecting
 
 
 class ModbusProxy:
@@ -1013,6 +1016,8 @@ class ModbusProxy:
         # the device's exception answers, one entry per unit, function, code and registers;
         # the most recent last
         self.exception_log: dict[tuple[Any, ...], dict[str, Any]] = {}
+        # the last requests with an attempt that failed, for the details of the last error
+        self.fault_log: deque[dict[str, Any]] = deque(maxlen=FAULTS_KEPT)
         # the proxy of another connection, for units routed there (set by the controller)
         self.router: Callable[[str], ModbusProxy | None] = lambda connection_id: None
         # one attempt at a request failed: ("modbus_timeout" or "modbus_error", what)
@@ -1173,6 +1178,7 @@ class ModbusProxy:
 
     async def _connect(self, path: _Path) -> None:
         await path.link.open(self.c.request_timeout_ms / 1000)
+        path.fresh_until = asyncio.get_running_loop().time() + FRESH
         _LOGGER.debug("%s: connected to %s", self.c.name, self.c.upstream)
         if self.c.connect_delay_ms:
             await asyncio.sleep(self.c.connect_delay_ms / 1000)
@@ -1338,7 +1344,8 @@ class ModbusProxy:
             per_unit.failed += 1
             return exception(pdu, EXC_PATH)
         connect_failed = False
-        for _ in range(1 + retries):
+        failed, last_fault, fresh = 0, "", False  # attempts that failed, and the last one's error
+        for attempt in range(1 + retries):
             if not path.link.is_open:
                 try:
                     await self._connect(path)
@@ -1347,6 +1354,8 @@ class ModbusProxy:
                     code, connect_failed = EXC_PATH, True
                     break  # connecting again at once would only make the client wait longer
             started, error = loop.time(), ""
+            fresh = fresh or (attempt == 0 and started < path.fresh_until)
+            path.fresh_until = 0.0
             try:
                 answer = await path.framer.exchange(unit, pdu, timeout, trace, settle)
 
@@ -1371,6 +1380,7 @@ class ModbusProxy:
                     client.busy += path.last_request - started
                 if error and not tool:
                     self._error(error)
+                    failed, last_fault = failed + 1, error
                     kind = "modbus_timeout" if error == "no answer" else "modbus_error"
                     self.on_fault(kind, f"unit {unit}: {error}")
             if answer is None:  # a broadcast: no device answers it, so it tells nothing of one
@@ -1397,10 +1407,20 @@ class ModbusProxy:
                     stats.exceptions += 1
                     per_unit.exceptions += 1
                     self._log_exception(client, unit, pdu, answer)
+            if not tool:
+                self._answered_again(unit, pdu)
+            if failed:
+                self._log_fault(
+                    client, unit, pdu, last_fault, timeout, failed, answered=True, fresh=fresh
+                )
             self._up()
             return answer
         if tool:
             return exception(pdu, code)
+        if failed:
+            self._log_fault(
+                client, unit, pdu, last_fault, timeout, failed, answered=False, fresh=fresh
+            )
         stats.lost += 1
         if not probe:
             stats.failed += 1
@@ -1611,6 +1631,47 @@ class ModbusProxy:
         while len(self.exception_log) > EXCEPTIONS_KEPT:
             del self.exception_log[next(iter(self.exception_log))]
 
+    def _log_fault(
+        self,
+        info: ClientInfo,
+        unit: int,
+        pdu: bytes,
+        error: str,
+        timeout: float,
+        attempts: int,
+        *,
+        answered: bool,
+        fresh: bool,
+    ) -> None:
+        """A request with attempts that failed: what was asked, and whether a further attempt
+        brought the answer. fresh: the first attempt came right after connecting."""
+        span = request_span(pdu)
+        self.fault_log.append(
+            {
+                "ts": self.stats.last_error_at,
+                "client": info.address,
+                "unit": unit,
+                "function": pdu[0] if pdu else 0,
+                "address": span[0] if span else None,
+                "count": span[1] if span else None,
+                "error": error,
+                "waited_ms": round(timeout * 1000),
+                "attempts": attempts,
+                "answered": answered,
+                "fresh": fresh,
+                "again": False,  # the same request was answered later
+            }
+        )
+
+    def _answered_again(self, unit: int, pdu: bytes) -> None:
+        if not self.fault_log:
+            return
+        span = request_span(pdu)
+        key = (unit, pdu[0] if pdu else 0, *(span or (None, None)))
+        for fault in self.fault_log:
+            if (fault["unit"], fault["function"], fault["address"], fault["count"]) == key:
+                fault["again"] = True
+
     # state
 
     def disconnect_clients(self, keep: str | None = None) -> int:
@@ -1671,6 +1732,7 @@ class ModbusProxy:
             "queue_max": s.queue_max,
             "writes": list(self.writes)[-WRITES_SHOWN:],
             "exception_log": list(self.exception_log.values()),
+            "fault_log": [dict(fault) for fault in self.fault_log],
             "entity_values": dict(self.entity_values),
             "last_answer": s.last_answer or None,
             "last_error": s.last_error,
