@@ -342,6 +342,7 @@
     "tplNone": "keine",
     "tplApply": "Übernehmen",
     "tplConfirm": "Die Vorlage überschreibt die dazugehörigen Felder dieser Verbindung, zum Beispiel Baudrate, Modus und Clients. Fortfahren?",
+    "tplConfirmTcp": "Die Vorlage überschreibt die dazugehörigen Felder dieser Verbindung, zum Beispiel Port des Geräts, HTTPS, Aufzeichnung als HTTP oder Bytes, erlaubte Clients und „Nur eine Verbindung“. Fortfahren?",
     "templateSub": "Füllt die Felder passend vor. Alles bleibt änderbar.",
     "tpl_ehz_sml": "eHZ SML",
     "tpl_ehz_d0": "eHZ D0",

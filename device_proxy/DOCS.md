@@ -843,16 +843,16 @@ every network device under **Access → Network access**:
 
 - There is only one connection at a time, from whatever host. **Max. clients** does not apply
   then.
-- A second one waits up to about 3 seconds for the place, so that a restarted program gets
+- A second one waits up to 3 seconds for the place, so that a restarted program gets
   through. Otherwise it is refused and reported as an event. The running connection stays.
 - As soon as one side closes, the place is free.
 - If a program vanishes without a word (a power failure, say), the place is free after about
   90 seconds.
 - Switching it on or off restarts the connection.
 
-The protection applies per connection of the app. A recording shows the raw bytes, not decoded
-Zigbee. Firmware version, temperature and the like come from Home Assistant's SMLIGHT
-integration, not from this app.
+If you set up two connections in the app to the same coordinator, neither protects against the
+other. A recording shows the raw bytes, not decoded Zigbee. Firmware version, temperature and the
+like come from Home Assistant's SMLIGHT integration, not from this app.
 
 ## Maintenance: one computer alone
 

@@ -342,6 +342,7 @@
     "tplNone": "none",
     "tplApply": "Apply",
     "tplConfirm": "The template overwrites the matching fields of this connection, for example baud rate, mode and clients. Continue?",
+    "tplConfirmTcp": "The template overwrites the matching fields of this connection, for example device port, HTTPS, recording as HTTP or bytes, allowed clients and “One connection only”. Continue?",
     "templateSub": "Fills in the fields; everything stays editable.",
     "tpl_ehz_sml": "eHZ SML",
     "tpl_ehz_d0": "eHZ D0",

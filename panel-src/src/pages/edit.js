@@ -35,8 +35,9 @@ const ZWAVE_CLIENTS = "127.0.0.1, 172.30.32.0/23";
 // a TCP forwarder: a device in the network, read as HTTP by default (the usual case)
 const TCP_TEMPLATES = {
   tcp: { host_port: 80, tcp_decode: "http", request_timeout_ms: 10000, max_clients: 10, tls_device: false, tls_app: false, single_connection: false },
-  // a Zigbee coordinator in the network: like a stick, only one program may control it
-  zigbee_tcp: { host_port: 6638, tcp_decode: "", tls_device: false, tls_app: false, single_connection: true, remaddr: ZWAVE_CLIENTS },
+  // a Zigbee coordinator in the network: like a stick, only one program may control it, and it may be
+  // quiet for long, so no idle limit
+  zigbee_tcp: { host_port: 6638, tcp_decode: "", tls_device: false, tls_app: false, single_connection: true, timeout: 0, remaddr: ZWAVE_CLIENTS },
 };
 const TCP = { kind: "tcp", template: "tcp", link: "tcp", ...TCP_TEMPLATES.tcp, mode: "raw",
   keep_open: false, stuck_disconnect: false, silence_minutes: 0, silence_restart: "" };
@@ -796,10 +797,10 @@ export class EditPage extends Page {
   }
 
   /** The template choices; for an existing connection a pick asks first because it overwrites fields. */
-  _tplChoices(title, sub, keys, apply) {
+  _tplChoices(title, sub, keys, apply, ask = "tplConfirm") {
     const d = this.draft, existing = !!d.id;
     const pick = async (k) => {
-      if (existing && !(await confirmDialog(this, t("tplConfirm"), t("tplApply")))) return;
+      if (existing && !(await confirmDialog(this, t(ask), t("tplApply")))) return;
       apply(k);
     };
     // step 2 of a new connection: one line, the fields below stay in view
@@ -828,7 +829,7 @@ export class EditPage extends Page {
   }
 
   _tcpTemplates() {
-    return this._tplChoices(t("template"), t("templateSub"), Object.keys(TCP_TEMPLATES), (k) => this._tcpTemplate(k));
+    return this._tplChoices(t("template"), t("templateSub"), Object.keys(TCP_TEMPLATES), (k) => this._tcpTemplate(k), "tplConfirmTcp");
   }
 
   // ---- EnOcean ----------------------------------------------------------------------------
@@ -1033,7 +1034,7 @@ export class EditPage extends Page {
       ${this._group(t("grpAccess"),
         this._sec("net", t("secNet"), this._netSummary(d), html`<p class="hint">${t("ifNetSub")}</p>
           ${live || !single ? html`<div class="grid2">${live ? this._portField() : ""}${single ? "" : this._maxField()}</div>` : ""}
-          <div class="opts">${switchRow({ label: t("singleConn"), hint: t("singleConnHint"), checked: single, base: false,
+          <div class="opts">${switchRow({ label: t("singleConn"), hint: t("singleConnHint"), checked: single, base: !!TCP_TEMPLATES[d.template]?.single_connection,
             onChange: (v) => this._set({ single_connection: v, ...(v ? this._usable("max_clients", 1, 100) : {}) }) })}</div>
           ${live ? this._remaddrField() : ""}${this._bindField()}${this._followsNote()}`),
         this._clientHandling(d, html`<div class="rows">${this._row("timeout", t("rowIdle"), { unit: "s", on: 300, hint: t("rowIdleHint") })}</div>`))}`;

@@ -895,16 +895,16 @@ gibt es bei jedem Netzwerkgerät unter **Zugriff → Zugriff im Netz**:
 
 - Es gibt nur eine Verbindung zur selben Zeit, egal von welchem Rechner. **Max. Clients** gilt
   dann nicht.
-- Eine zweite wartet bis zu etwa 3 Sekunden auf den Platz. So kommt ein neu gestartetes Programm
+- Eine zweite wartet bis zu 3 Sekunden auf den Platz. So kommt ein neu gestartetes Programm
   durch. Sonst wird sie abgewiesen und als Ereignis gemeldet. Die laufende Verbindung bleibt.
 - Sobald eine Seite schließt, ist der Platz frei.
 - Verschwindet ein Programm, ohne sich abzumelden (etwa bei Stromausfall), wird der Platz nach
   etwa 90 Sekunden frei.
 - Wenn du den Schalter umlegst, startet die Verbindung neu.
 
-Der Schutz gilt je Verbindung der App. Eine Aufzeichnung zeigt die rohen Bytes, nicht das
-entschlüsselte Zigbee. Firmware-Version, Temperatur und Ähnliches liefert die
-SMLIGHT-Integration von Home Assistant, nicht diese App.
+Legst du in der App zwei Verbindungen zum selben Koordinator an, schützt keine vor der anderen.
+Eine Aufzeichnung zeigt die rohen Bytes, nicht das entschlüsselte Zigbee. Firmware-Version,
+Temperatur und Ähnliches liefert die SMLIGHT-Integration von Home Assistant, nicht diese App.
 
 ## Wartung: ein Rechner allein
 
