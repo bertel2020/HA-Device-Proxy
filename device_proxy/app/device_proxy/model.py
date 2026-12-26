@@ -455,6 +455,8 @@ class Connection:
         if values.get("kind") == "tcp":
             values.setdefault("host_port", HTTP_PORT)
             values.setdefault("request_timeout_ms", 10000)
+            if values.get("template") == "zigbee_tcp":  # only one program may control it
+                values.setdefault("single_connection", True)
         if "model" not in data and values.get("kind") == "enocean":
             # saved before there was the field: the model of its template, if it fits
             model = TEMPLATE_MODELS.get(values.get("template", ""), "")

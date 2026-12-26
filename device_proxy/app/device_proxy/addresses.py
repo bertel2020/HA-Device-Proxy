@@ -80,6 +80,8 @@ def addresses(c: Connection, settings: Settings, lan_ip: str | None) -> list[dic
                 urls = {"https": f"https://{shown}:{c.port}/"}
             elif c.tcp_decode == "http":
                 urls = {"http": f"http://{shown}:{c.port}/"}
+            elif c.template == "zigbee_tcp":  # as for a stick: Zigbee2MQTT and ZHA
+                urls = {"tcp": f"tcp://{shown}:{c.port}", "socket": f"socket://{shown}:{c.port}"}
         elif c.kind == "onewire":
             urls = {"owserver": f"{shown}:{c.port}"}
             if c.http_port:

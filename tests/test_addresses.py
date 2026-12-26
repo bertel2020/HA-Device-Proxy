@@ -113,3 +113,17 @@ def test_a_tcp_connection_with_https_to_the_program_gets_an_https_address() -> N
     assert urls(**both) == {"https": "https://192.168.1.10:8443/"}
     assert urls(tcp_decode="http", tls_device=True) == {"http": "http://192.168.1.10:8443/"}
     assert urls(tls_device=True) == {"tcp": "192.168.1.10:8443"}
+
+
+def test_a_zigbee_coordinator_in_the_network_gets_the_addresses_a_stick_has() -> None:
+    def urls(**values: object) -> dict[str, str]:
+        values = {"template": "zigbee_tcp", "host": "192.168.1.20", "host_port": 6638, **values}
+        c = Connection("Zigbee", "", 6638, kind="tcp", **values)
+        return addresses(c, Settings(listen="lan"), "192.168.1.10")[2]["urls"]
+
+    # for Zigbee2MQTT and ZHA, to copy as they are
+    assert urls() == {"tcp": "tcp://192.168.1.10:6638", "socket": "socket://192.168.1.10:6638"}
+    assert urls(tls_device=True) == urls()
+    assert urls(tcp_decode="http") == {"http": "http://192.168.1.10:6638/"}
+    assert urls(tls_device=True, tls_app=True) == {"https": "https://192.168.1.10:6638/"}
+    assert urls(template="tcp") == {"tcp": "192.168.1.10:6638"}
