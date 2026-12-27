@@ -4,6 +4,8 @@
 
 <h1 align="center">Device Proxy</h1>
 
+<p align="center"><a href="https://bertel2020.github.io/en/projects/device-proxy.html">Project page</a> · <a href="https://bertel2020.github.io/en/">All Home Assistant projects</a></p>
+
 <p align="center">
   Share serial, USB, Modbus, EnOcean and 1-Wire devices with several programs: ser2net, a Modbus proxy, an EnOcean proxy and an owserver proxy as a Home Assistant app.
 </p>
