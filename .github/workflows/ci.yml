@@ -151,6 +151,7 @@ jobs:
         run: |
           version=$(sed -n 's/^version: "\(.*\)"/\1/p' device_proxy/config.yaml)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 .github/check_release.py "$version"
           image=ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-device_proxy
           if [ "$GITHUB_REF" = refs/heads/main ]; then
             printf 'tags<<EOF\n%s:%s\n%s:latest\nEOF\n' "$image" "$version" "$image" >> "$GITHUB_OUTPUT"
@@ -230,6 +231,11 @@ jobs:
           fi
           printf '\n' >> release-notes.md
           cat .github/release-footer.md >> release-notes.md
+      - name: Verify bilingual release notes
+        if: steps.notes.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.notes.outputs.version }}
+        run: python3 .github/check_release.py "$VERSION" --notes release-notes.md
       - name: Create release
         if: steps.notes.outputs.skip != 'true'
         env:

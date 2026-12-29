@@ -1,0 +1,28 @@
+name: Check bilingual release notes
+on:
+  pull_request:
+    paths:
+      - "device_proxy/CHANGELOG*.md"
+      - "device_proxy/config.yaml"
+      - ".github/check_release.py"
+      - ".github/workflows/check-release.yml"
+  push:
+    paths:
+      - "device_proxy/CHANGELOG*.md"
+      - "device_proxy/config.yaml"
+      - ".github/check_release.py"
+      - ".github/workflows/check-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the release candidate
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"/\1/p' device_proxy/config.yaml)
+          python3 .github/check_release.py "$version"
