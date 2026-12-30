@@ -63,7 +63,8 @@ TEMPLATES = (
 # shared by ser2net, or by a proxy in the app (kinds.py)
 KINDS = ("serial", "modbus", "enocean", "onewire", "tcp")
 LINKS = {  # how a proxy reaches its device
-    "modbus": ("tcp", "rtu", "rtu_tcp", "rtu_listen"),
+    # "recording": a test connection, its device is a recording (playback.py)
+    "modbus": ("tcp", "rtu", "rtu_tcp", "rtu_listen", "recording"),
     "enocean": ("serial", "tcp"),
     # another owserver in the network, a USB adapter of this host or a serial 1-Wire master
     # (iButtonLink LINK, Link45) on a serial bridge in the network, both with the app's own
@@ -333,6 +334,12 @@ class Connection:
     probe_unit: int = 1
     probe_function: int = 3  # 3 holding or 4 input registers
     probe_address: int = 0
+    # a test connection (link "recording", playback.py): answer as late and as silently as
+    # the device did, the file it was made from (only shown), and whether its register
+    # entities appear in Home Assistant after all
+    replay_faults: bool = True
+    replay_name: str = ""
+    test_entities: bool = False
     # EnOcean gateway (kind "enocean", enocean.py)
     esp_protocol: str = "esp2"
     model: str = ""  # GATEWAY_MODELS; "" leaves it out of the discovery
@@ -380,6 +387,12 @@ class Connection:
         return self.link in SERIAL_LINKS
 
     @property
+    def is_test(self) -> bool:
+        """Its device is a recording: nothing of it goes out to Home Assistant, in
+        notifications or in statistics. The link alone decides it, there is no switch."""
+        return self.kind == "modbus" and self.link == "recording"
+
+    @property
     def onewire_usb(self) -> bool:
         """A 1-Wire bus on a USB adapter of this host: no serial device, no network address."""
         return self.kind == "onewire" and self.link == "usb"
@@ -393,11 +406,13 @@ class Connection:
     def remote(self) -> bool:
         """Reaches its device over the network (host and host_port): a proxy, or a serial
         connection on a serial bridge."""
-        return not self.uses_device and not self.onewire_usb
+        return not (self.uses_device or self.onewire_usb or self.is_test)
 
     @property
     def upstream(self) -> str:
         """Where a proxy's device is, for messages."""
+        if self.is_test:
+            return self.replay_name or "recording"
         if self.uses_device:
             return f"{self.device} {self.serial_format}"
         if self.onewire_usb:
@@ -457,6 +472,9 @@ class Connection:
             values.setdefault("request_timeout_ms", 10000)
             if values.get("template") == "zigbee_tcp":  # only one program may control it
                 values.setdefault("single_connection", True)
+        if values.get("kind") == "modbus" and values.get("link") == "recording":
+            # a retry would take the next recorded answer instead of repeating the silence
+            values.setdefault("retries", 0)
         if "model" not in data and values.get("kind") == "enocean":
             # saved before there was the field: the model of its template, if it fits
             model = TEMPLATE_MODELS.get(values.get("template", ""), "")
@@ -563,6 +581,10 @@ class Connection:
             e["source"] = "device or tcp"
         elif self.source == "tcp":
             self._validate_host(e)
+        if self.is_test:
+            self._validate_test(e)
+        elif self.test_entities:
+            e["test_entities"] = "only for a test connection"
         if self.kind == "modbus":
             self._validate_modbus(e)
         elif self.kind == "enocean":
@@ -593,6 +615,18 @@ class Connection:
                     e[name] = "only for a network device"
         if e:
             raise ValidationError(e)
+
+    def _validate_test(self, e: dict[str, str]) -> None:
+        """What a test connection cannot do: it would use up recorded answers by itself,
+        switch something real, or reach a real device."""
+        if self.probe_seconds:
+            e["probe_seconds"] = "not for a test connection"
+        if self.power_switch:
+            e["power_switch"] = "not for a test connection"
+        if self.device_connections != 1:
+            e["device_connections"] = "1 for a test connection"
+        if self.unit_routes:
+            e["unit_routes"] = "units cannot be routed to or from a test connection"
 
     def _validate_link(self, e: dict[str, str]) -> None:
         links = LINKS.get(self.kind, ())
@@ -1091,6 +1125,8 @@ class AppConfig:
                 key = f"connections.{index}.unit_routes"
                 if other is None or other.kind != "modbus":
                     e[key] = f"{target} is not a Modbus connection of this app"
+                elif other.is_test or c.is_test:
+                    e[key] = "units cannot be routed to or from a test connection"
                 elif other.unit_routes:
                     e[key] = f"{other.name} routes units of its own"
 
@@ -1151,6 +1187,11 @@ class AppConfig:
     def proxied(self) -> tuple[Connection, ...]:
         """The connections of the app's own proxies (Modbus, EnOcean)."""
         return tuple(c for c in self.connections if c.kind != "serial")
+
+    @property
+    def reported(self) -> tuple[Connection, ...]:
+        """The proxies' connections that may be told about outside the app: not the tests."""
+        return tuple(c for c in self.proxied if not c.is_test)
 
     @property
     def modbus(self) -> tuple[Connection, ...]:

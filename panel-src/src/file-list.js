@@ -32,3 +32,11 @@ export function deletionPlan(files, writing, { all = false } = {}) {
   if (!all && special.length === names.length) special = [];
   return { names, kept, special, plain: names.filter((name) => !special.includes(name)) };
 }
+
+/** wanted, or with a number behind it when another connection has it (the app ignores case). */
+export function freeName(wanted, taken) {
+  const used = new Set(taken.map((n) => n.toLowerCase()));
+  let name = wanted;
+  for (let n = 2; used.has(name.toLowerCase()); n += 1) name = `${wanted.slice(0, 63 - String(n).length)} ${n}`;
+  return name;
+}

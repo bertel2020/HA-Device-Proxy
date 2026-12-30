@@ -5,11 +5,12 @@ import { Page } from "../app.js";
 import { clientName, eventText, t } from "../i18n.js";
 import { dirLabel, icon } from "../ui.js";
 import { takeReplayWish } from "./trace-add.js";
+import { freePort } from "./test-connection.js";
 
 const EMPTY = { q: "", kind: "", client: "", unit: "", faults: false };
 
 export class TraceFilePage extends Page {
-  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true }, port: { state: true }, faults: { state: true }, other: { state: true }, diff: { state: true }, tool: { state: true } };
+  static properties = { state: { attribute: false }, connectionId: {}, file: {}, data: { state: true }, filter: { state: true }, failed: { state: true }, port: { state: true }, faults: { state: true }, other: { state: true }, diff: { state: true }, tool: { state: true }, creating: { state: true } };
 
   static styles = [...Page.styles, css`
     :host { display: flex; flex-direction: column; gap: 16px; }
@@ -44,7 +45,6 @@ export class TraceFilePage extends Page {
     this.filter = { ...EMPTY };
     this.data = null;
     this.failed = "";
-    this.port = 1502;
     this.faults = true;
     this.other = "";
     this.diff = null;
@@ -56,7 +56,8 @@ export class TraceFilePage extends Page {
   }
 
   willUpdate(changed) {
-    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this.other = ""; this.diff = null; this.tool = takeReplayWish(this.file) ? "replay" : ""; this._load(); }
+    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this.other = ""; this.diff = null; this.creating = false; this.tool = takeReplayWish(this.file) ? "replay" : ""; this.port = undefined; this._load(); }
+    if (this.port === undefined && this.state) this.port = freePort(this.state.connections);
   }
 
   /** start: the first entry of the page among the matching ones; without it the server picks. */
@@ -104,10 +105,13 @@ export class TraceFilePage extends Page {
       ${r ? html`<div class="row"><div><strong style="overflow-wrap:anywhere">${t("rpRuns", { file: r.file, port: r.port })}</strong>
           <p class="hint" style="margin:4px 0 0">${t("rpStats", { known: r.known, n: r.requests, u: r.unknown, c: r.clients })}</p></div>
         <button class="btn btn-s" @click=${() => this._replay(false)}>${t("rpStop")}</button></div>` : ""}
-      ${r?.file === this.file ? "" : html`<div class="filters">
+      ${r?.file === this.file ? "" : html`<div><b style="font-weight:500">${t("tcQuick")}</b><p class="hint" style="margin:4px 0 0">${t("tcQuickHint")}</p></div>
+      <div class="filters">
         <label class="fld"><span class="lbl">${t("rpPort")}</span><input class="inp" type="number" min="1" max="65535" .value=${String(this.port)} @input=${(e) => { this.port = Number(e.target.value); }}></label>
         <label class="check"><input type="checkbox" .checked=${this.faults} @change=${(e) => { this.faults = e.target.checked; }}> ${t("rpFaults")}</label>
         <button class="btn btn-s" @click=${() => this._replay(true)}>${t("rpStart")}</button></div>`}
+      <div style="border-top:1px solid var(--line-2);padding-top:14px" class="row"><div style="flex:1 1 260px"><b style="font-weight:500">${t("tcCreate")}</b><p class="hint" style="margin:4px 0 0">${t("tcCreateHint")}</p></div>
+        <button class="btn btn-s" @click=${() => { this.creating = true; }}>${t("tcCreate")}</button></div>
     </section>`;
   }
 
@@ -179,6 +183,7 @@ export class TraceFilePage extends Page {
           <button class="btn btn-g" @click=${() => this._load(this.data?.start)}>${t("tfReload")}</button>
           <a class="btn btn-s" href=${url(`api/trace/${encodeURIComponent(this.file)}`)} download>${icon("download", 16)} ${t("download")}</a></div></div>
       ${modbus ? [this.tool === "replay" || playing ? this._replayCard() : "", this.tool === "compare" ? this._compareCard() : ""] : ""}
+      ${this.creating ? html`<dp-test-create .state=${this.state} .file=${this.file} @dp-test-close=${() => { this.creating = false; }}></dp-test-create>` : ""}
       <section class="card"><div class="filters">
         <label class="fld search"><span class="lbl">${t("tfSearch")}</span>
           <input class="inp" type="search" maxlength="100" placeholder=${t("tfSearchHint")} .value=${f.q} @input=${(e) => this._set({ q: e.target.value }, true)}></label>

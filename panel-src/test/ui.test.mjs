@@ -43,3 +43,18 @@ test("a link to the device only where the browser can open one", () => {
   assert.equal(webAddress({ kind: "modbus", link: "rtu", host: "192.168.1.2" }), "");
   assert.equal(webAddress({ kind: "onewire", link: "owserver", host: "192.168.1.2", host_port: 4304 }), "");
 });
+
+test("a test connection names its recording, and says when it is gone", async () => {
+  const { connectionState, proxyTarget } = await import("../src/ui.js");
+  const c = { kind: "modbus", link: "recording", replay_name: "pm.log", host: "", enabled: true, test: true, modbus: { listen_error: "gone" }, recording: { missing: true } };
+  assert.equal(proxyTarget(c), "pm.log");
+  assert.deepEqual(connectionState(c, true), ["tcMissing", "bad"]);
+});
+
+test("with test entities on, the note does not say Home Assistant gets nothing", async () => {
+  const { awayKey, testDeviceName } = await import("../src/ui.js");
+  assert.deepEqual(awayKey({ name: "PM", test_entities: false, register_entities: "1 3 1 int16 none 1 - - a" }), ["tcAway", {}]);
+  assert.deepEqual(awayKey({ name: "PM", test_entities: true, register_entities: "" }), ["tcAway", {}]);
+  assert.deepEqual(awayKey({ name: "PM", test_entities: true, register_entities: "1 3 1 int16 none 1 - - a" }), ["tcAwayEntities", { name: "Test: PM" }]);
+  assert.equal(testDeviceName("Test: PM"), "Test: PM");
+});

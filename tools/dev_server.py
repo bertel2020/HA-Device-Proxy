@@ -36,6 +36,7 @@ from device_proxy import (  # noqa: E402  # noqa: E402
     esp,
     onewire,
     onewire_bus,
+    playback,
     process,
     testcase,
 )
@@ -645,6 +646,31 @@ async def main(port: int, offset: int = 0, replay: Path | None = None) -> None:
                     bind="127.0.0.1",
                 )
             config = config.with_connection(replayed)
+        # test connections: one that answers from a recording, one whose recording is gone
+        playback.RECORDINGS_DIR = data / "test_recordings"
+        recorded = Path(__file__).resolve().parents[1] / "tests" / "data" / "pm3255.log"
+        (data / "trace").mkdir(parents=True, exist_ok=True)
+        shutil.copy(recorded, data / "trace" / "import-pm3255-20261230-141210.log")
+        for name, test_id, at in (
+            ("Test: PM3255", "000075b1", 1502),
+            ("Test: alt", "000075b2", 1503),
+        ):
+            config = config.with_connection(
+                Connection(
+                    name,
+                    "",
+                    at + offset,
+                    id=test_id,
+                    kind="modbus",
+                    link="recording",
+                    replay_name="import-pm3255-20261230-141210.log",
+                    retries=0,
+                    max_clients=10,
+                    bind="127.0.0.1",
+                    register_entities="1 3 2999 float32 none 1 A current Strom",
+                )
+            )
+        playback.keep_copy(recorded, "000075b1")
         store.save(AppConfig(), config, "test")
         trace = TraceHub(record_dir=data / "trace", shm_dir=data / "shm")
         (data / "device_prints.json").write_text(json.dumps({"0000b001": fingerprint(adapter)}))

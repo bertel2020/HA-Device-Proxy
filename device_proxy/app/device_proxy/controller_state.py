@@ -115,6 +115,7 @@ class ControllerState:
     _left_off: dict[str, tuple[Connection, float]]
     _unwritten: bool
     proxies: dict[str, AppProxy]
+    copying: set[str]
     _proxy_tasks: dict[str, asyncio.Task[None]]
     _proxy_failed: dict[str, float]
     health_file: Path
@@ -176,6 +177,9 @@ class ControllerState:
             raise NotImplementedError
 
         async def _proxy_tick(self) -> None:
+            raise NotImplementedError
+
+        def port_problem(self, c: Connection, port: int | None = None) -> str | None:
             raise NotImplementedError
 
         def moved_to(self, c: Connection) -> list[dict[str, object]]:

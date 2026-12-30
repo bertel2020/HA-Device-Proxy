@@ -54,6 +54,9 @@ class Replay:
     def known(self) -> int:
         return len(self._answers)
 
+    def has(self, unit: int, pdu: bytes) -> bool:
+        return (unit, pdu) in self._answers
+
     def answer(self, unit: int, pdu: bytes) -> tuple[bytes | None, float]:
         """(the answer's PDU or None for silence, seconds to wait before it)."""
         self.requests += 1

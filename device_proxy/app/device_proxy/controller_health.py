@@ -33,13 +33,13 @@ class HealthPart(ControllerState):
     def watch_trend(self, now: float) -> None:
         self.trend.prune(now)
         watched = {
-            c.id for c in self.config.proxied if c.kind == "modbus" and c.link != "rtu_listen"
+            c.id for c in self.config.reported if c.kind == "modbus" and c.link != "rtu_listen"
         }
         for connection_id in list(self.degraded):
             judged = self._judged.get(connection_id, now)
             if connection_id not in watched or now - judged > RECENT * 3600:
                 del self.degraded[connection_id]  # nothing left to say it about
-        for c in self.config.proxied:
+        for c in self.config.reported:
             proxy = self.proxies.get(c.id)
             if not isinstance(proxy, ModbusProxy) or c.link == "rtu_listen":
                 continue  # listening asks nothing: no answer times of its own
@@ -107,7 +107,7 @@ class HealthPart(ControllerState):
                     since=clock(float(str(entry.get("first", now)))),
                 )
 
-        for c in self.config.proxied:
+        for c in self.config.reported:
             proxy = self.proxies.get(c.id)
             if proxy is None:
                 continue

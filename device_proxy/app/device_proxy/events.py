@@ -215,6 +215,7 @@ MESSAGES = {
     "replay_started": "Playing back {file} as a device on port {port}",
     "replay_stopped": "Playback of {file} ended: {requests} requests, {unknown} not recorded",
     "listen_failed": "Port {port} cannot be opened: {error}",
+    "recording_missing": "The recording of this test connection is missing: {file}",
     "client_refused": "Client refused, all places taken: {address}",
     "client_refused_network": "Client refused, not from an allowed network: {address}",
     "client_refused_exclusive": "Client refused, maintenance only for {only}: {address}",
@@ -445,8 +446,11 @@ class EventLog:
         """Live events after the given sequence number (for the web interface)."""
         return [e for e in self.live if e.seq > seq]
 
-    def stats(self, days: int, now: float | None = None) -> dict[str, dict[str, Any]]:
-        """Per connection over the last days: drops, time without device, drops per day."""
+    def stats(
+        self, days: int, now: float | None = None, *, skip: Collection[str] = ()
+    ) -> dict[str, dict[str, Any]]:
+        """Per connection over the last days: drops, time without device, drops per day.
+        skip: connections that are not counted (the tests)."""
         now = self.clock() if now is None else now
         start = now - days * 86400
         result: dict[str, dict[str, Any]] = {}
@@ -458,7 +462,7 @@ class EventLog:
                     result[connection]["missing_seconds"] += max(0.0, e.ts - max(began, start))
                 missing_since.clear()
                 continue
-            if e.connection is None:
+            if e.connection is None or e.connection in skip:
                 continue
             entry = result.setdefault(
                 e.connection, {"drops": 0, "missing_seconds": 0.0, "per_day": [0] * days}

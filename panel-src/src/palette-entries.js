@@ -27,7 +27,7 @@ export function paletteEntries({ connections, senders, names, pages, t }) {
     const words = [c.name, t(`kindName_${c.kind}`), c.port, c.device, c.host,
       ...(c.addresses || []).flatMap((a) => Object.values(a.urls || {}))];
     const base = `#/connection/${c.id}`;
-    out.push(entry("connections", c.name, `${t(`kindName_${c.kind}`)} · ${c.port}`, c.kind, { href: base }, ...words));
+    out.push(entry("connections", c.name, `${t(`kindName_${c.kind}`)} · ${c.port}${c.test ? ` · ${t("tcChip")}` : ""}`, c.kind, { href: base }, ...words, c.test ? t("tcGroup") : ""));
     out.push(...devicesOf(c, senders, names, t));
     for (const [tab, key, icon] of [["live", "palLive", "pulse"], ["settings", "palSettings", "gear"]])
       out.push(entry("actions", t(key), c.name, icon, { href: `${base}/${tab}`, onQuery: text(words) }, ...words));

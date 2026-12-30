@@ -11,7 +11,7 @@ import { modeLabel } from "../record.js";
 import { arrange } from "../list.js";
 import { CARDS } from "../styles.js";
 import { searchField, sortHead, tableStyles } from "../table-tools.js";
-import { changeNote, clientLabel, clientLimit, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, webAddress, wholeNumber, withUnit } from "../ui.js";
+import { awayKey, changeNote, clientLabel, clientLimit, confirmDialog, movedNote, foldCard, switchRow, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, webAddress, wholeNumber, withUnit } from "../ui.js";
 import { certificatesCard, offered } from "../tls.js";
 
 const LIVE_MS = 1000;
@@ -341,6 +341,40 @@ ${CARDS(".clients table.cards.wide")}      .clients table.cards.wide tbody tr { 
       this.job = null;
       this.refresh();
     } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
+  }
+
+  // a test connection: where its answers come from, and whether Home Assistant gets its registers
+
+  async _testEntities(c, on) {
+    try {
+      await saveConnection({ ...toConnection(c), test_entities: on });
+      this.refresh();
+    } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
+  }
+
+  async _deleteTest(c) {
+    if (!(await confirmDialog(this, t("deleteConfirm", { n: c.name }), t("delete"), { danger: true }))) return;
+    try {
+      await api(`api/connections/${c.id}`, { method: "DELETE" });
+      this.toast(t("connDeleted", { n: c.name }));
+      this.refresh();
+      location.hash = "#/connections";
+    } catch (err) { this.toast(`${t("error")}: ${err.message}`); }
+  }
+
+  _testNote(c) {
+    const r = c.recording || {};
+    if (r.missing) {
+      return html`<div class="note bad" role="alert"><b>${t("tcMissing")}</b> · ${t("tcMissingHint")}
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn btn-d" @click=${() => this._deleteTest(c)}>${t("delete")}</button>
+          <a class="btn btn-s" href="#/trace">${t("traceTitle")}</a></div></div>`;
+    }
+    const mqtt = this.state.settings.mqtt_enabled && this.state.mqtt.connected;
+    return html`<div class="note info"><b style="overflow-wrap:anywhere">${t("tcSource", { file: c.replay_name })}</b><br>${t(...awayKey(c))} ${t("tcWarn")}</div>
+      ${c.register_entities ? html`<section class="card" aria-label=${t("tcEntities")}><div class="rows">${switchRow({ label: t("tcEntities"),
+        hint: mqtt ? `${t("tcEntitiesHint")} ${t("tcEntitiesUse")}` : t("tcEntitiesNoMqtt"), checked: !!c.test_entities,
+        disabled: !mqtt && !c.test_entities, onChange: (v) => this._testEntities(c, v) })}</div>
+        ${r.not_recorded?.length ? html`<p class="hint" style="margin:0;color:var(--warn)">${t("tcNotRecorded", { lines: r.not_recorded.join(", ") })}</p>` : ""}</section>` : ""}`;
   }
 
   async _useMoved(c, d) {
@@ -1072,11 +1106,12 @@ ${CARDS(".clients table.cards.wide")}      .clients table.cards.wide tbody tr { 
         ${offered(c) ? certificatesCard(this, c, s) : ""}
         <div class="ov">
           <div>${figures}${clientsCard}</div>
-          <div class="ov-side">${offered(c) ? "" : certificatesCard(this, c, s)}${this._addresses(c)}${modbus ? this._haSnippet(c) : ""}</div>
+          <div class="ov-side">${offered(c) ? "" : certificatesCard(this, c, s)}${this._addresses(c)}${modbus && !c.test ? this._haSnippet(c) : ""}</div>
           <div>${recentCard}</div>
         </div>`;
     };
     const toolsTab = () => html`
+      ${c.test ? html`<div class="note warn">${t("tcTools")}</div>` : ""}
       ${modbus ? this._modbusTools(c) : enocean ? html`<dp-enocean-tools .connection=${c} .capture=${s.capture}></dp-enocean-tools>`
         : onewire || tcp || s.source === "custom" ? "" : this._tools(c)}
       ${this._restart(c)}
@@ -1107,6 +1142,7 @@ ${CARDS(".clients table.cards.wide")}      .clients table.cards.wide tbody tr { 
       <div class="head" style="margin-top:12px">
         <div class="row" style="justify-content:flex-start"><h1>${c.name}</h1>
           <span class="chip ${stateClass}"><span class="dot"></span>${t(stateKey)}</span>
+          ${c.test ? html`<span class="chip info">${t("tcChip")}</span>` : ""}
           ${c.kept_open ? html`<span class="chip info">${t("keptOpen")}</span>` : ""}
           <span class="hint" style="font-size: calc(13px * var(--fs, 1))">${tn("clientsLine", clientLimit(c), { n: c.clients.length, m: clientLimit(c) })}</span>
           ${c.trace !== "off" ? html`<a class="chip info" href="#/connection/${c.id}/live" style="text-decoration:none" title=${t("recording", { m: modeLabel(c, c.trace) })}><span class="dot"></span>${t("recordingShort")}</a>` : ""}
@@ -1116,7 +1152,7 @@ ${CARDS(".clients table.cards.wide")}      .clients table.cards.wide tbody tr { 
         </div>
       </div>
       ${this._headAddress(c)}
-      <div class="stack headnotes">${changeNote(this, s, c.id)}${movedNote(c, (d) => this._useMoved(c, d))}${this._exclusiveNote(c)}</div>
+      <div class="stack headnotes">${changeNote(this, s, c.id)}${movedNote(c, (d) => this._useMoved(c, d))}${this._exclusiveNote(c)}${c.test ? this._testNote(c) : ""}</div>
       <div class="tabs" role="tablist" aria-label=${c.name} @keydown=${(e) => this._tabKeys(e, keys)}>
         ${tabs.map(([key, label, mark]) => html`<button type="button" role="tab" id="tab-${key}" data-tab=${key} aria-controls="panel-${key}" aria-selected=${key === active ? "true" : "false"}
           tabindex=${key === active ? "0" : "-1"} @click=${() => this._go(key)}>${label}${mark}</button>`)}

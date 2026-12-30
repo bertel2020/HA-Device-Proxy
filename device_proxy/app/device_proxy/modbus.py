@@ -918,6 +918,8 @@ def restart_key(c: Connection, listen: str) -> Connection:
         silence_restart="",
         power_switch="",
         template="generic",
+        replay_name="",  # shown only
+        test_entities=False,  # read for every round
         low_latency=False,
         remaddr=f"{c.remaddr}|{listen}",
         # read for every request or client: no restart needed
@@ -1014,12 +1016,14 @@ class Scheduler:
 class _Path:
     """One connection to the device, with its framing."""
 
-    def __init__(self, c: Connection) -> None:
-        if c.link in ("rtu", "rtu_listen"):
-            self.link: Link = SerialLink(c.device, c.baud, c.data_bits, c.parity, c.stop_bits)
+    def __init__(self, c: Connection, link: Link | None = None) -> None:
+        if link is not None:  # a test connection's recording (playback.py)
+            self.link: Link = link
+        elif c.link in ("rtu", "rtu_listen"):
+            self.link = SerialLink(c.device, c.baud, c.data_bits, c.parity, c.stop_bits)
         else:
             self.link = TcpLink(c.host, c.host_port)
-        if c.link == "tcp":
+        if c.link in ("tcp", "recording"):
             self.framer: TcpFramer | RtuFramer = TcpFramer(self.link)
         else:
             gap = getattr(self.link, "frame_gap", 0.0) + c.request_gap_ms / 1000
@@ -1154,14 +1158,25 @@ class ModbusProxy:
             await self._queued(self.c.probe_unit, pdu, self._probe)
             self._last_exchange = asyncio.get_running_loop().time()  # also when it failed
 
+    @property
+    def _entity_lines(self) -> str:
+        """The registers to read by itself: a test connection's only while they are entities,
+        as every read uses up a recorded answer."""
+        return "" if self.c.is_test and not self.c.test_entities else self.c.register_entities
+
+    @property
+    def may_route(self) -> bool:
+        """A recording's proxy never passes a request on to another connection."""
+        return not self.c.is_test
+
     async def _entity_loop(self) -> None:
         """Read the registers that are entities in Home Assistant, every entity_seconds."""
         while True:
             await self._entity_round()
-            await asyncio.sleep(self.c.entity_seconds if self.c.register_entities else SERIAL_RETRY)
+            await asyncio.sleep(self.c.entity_seconds if self._entity_lines else SERIAL_RETRY)
 
     async def _entity_round(self) -> None:
-        entities = parse_entities(self.c.register_entities)
+        entities = parse_entities(self._entity_lines)
         values: dict[str, float | int | str | None] = {}
         probed = False
         for entity in entities:
@@ -1404,7 +1419,8 @@ class ModbusProxy:
             except TimeoutError:
                 stats.timeouts += not tool
                 error, code = NO_ANSWER, EXC_TARGET
-                if self.c.link == "tcp" and not tool:
+                # a recording answers in Modbus TCP: a late answer must not stay for the next
+                if self.c.link in ("tcp", "recording") and not tool:
                     await path.link.close()  # start over with a fresh connection
                     path.cut = True
                 continue
@@ -1567,7 +1583,7 @@ class ModbusProxy:
             if routed[0] != self.c.unit_routes:
                 routed = (self.c.unit_routes, parse_routes(self.c.unit_routes))
             write = is_write(pdu)
-            route = routed[1].get(unit)
+            route = routed[1].get(unit) if self.may_route else None
             answer: bytes | None
             if route is not None:
                 answer = await self._routed(route, pdu, info, host, local, write)
@@ -1863,14 +1879,29 @@ def _register_entity(entity: Callable[..., dict[str, Any]], e: RegisterEntity) -
     )
 
 
+def register_configs(
+    prefix: str,
+    c: Connection,
+    entity: Callable[..., dict[str, Any]],
+    *,
+    statistics: bool = True,
+) -> dict[str, dict[str, Any]]:
+    """The register entities. statistics=False: without state_class, so Home Assistant keeps
+    no long-term statistics of them (a test connection's recorded values)."""
+    configs = {}
+    for e in parse_entities(c.register_entities):
+        config = _register_entity(entity, e)
+        if not statistics:
+            config.pop("state_class", None)
+        configs[f"{prefix}/sensor/device_proxy_{c.id}/{e.key}/config"] = config
+    return configs
+
+
 def mqtt_entities(
     prefix: str, c: Connection, entity: Callable[..., dict[str, Any]]
 ) -> dict[str, dict[str, Any]]:
     key = f"device_proxy_{c.id}"
-    registers = {
-        f"{prefix}/sensor/{key}/{e.key}/config": _register_entity(entity, e)
-        for e in parse_entities(c.register_entities)
-    }
+    registers = register_configs(prefix, c, entity)
     return {
         **registers,
         f"{prefix}/binary_sensor/{key}/reachable/config": entity(

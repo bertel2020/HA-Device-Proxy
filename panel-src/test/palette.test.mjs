@@ -89,3 +89,9 @@ test("devices are found by their connection and by an ID written without separat
   assert.equal(find("a1b2c3", "devices")[0].title, "Heizraum Keller");
   assert.equal(find("haus heizraum", "devices").length, 1);
 });
+
+test("a test connection says so, and is found by its group", () => {
+  const entries = paletteEntries({ connections: [{ id: "t1", name: "Zähler alt", kind: "modbus", port: 1502, test: true }], senders: {}, names: { onewire: {} }, pages: [], t: (k) => k });
+  const [found] = searchPalette("tcGroup", entries);
+  assert.equal(found.items[0].sub, "kindName_modbus · 1502 · tcChip");
+});

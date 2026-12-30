@@ -33,6 +33,7 @@ from . import (
     ha_registry,
     http_view,
     pcap,
+    playback,
     traceview,
     uploads,
     zwave,
@@ -277,6 +278,7 @@ class WebServer:
         self._route("GET", r"api/trace/(?P<name>[^/]+)/pcap", self.trace_pcap)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/compare", self.trace_compare)
         self._route("POST", r"api/trace/(?P<name>[^/]+)/replay", self.start_replay)
+        self._route("POST", r"api/trace/(?P<name>[^/]+)/connection", self.create_test)
         self._route("DELETE", r"api/replay", self.stop_replay)
         self._route("GET", r"api/trace/(?P<name>[^/]+)", self.trace_file)
         self._route("DELETE", r"api/trace/(?P<name>[^/]+)", self.delete_trace)
@@ -493,7 +495,8 @@ class WebServer:
 
     async def stats(self, request: Request) -> Response:
         days = min(max(_number(request.query, "days", 30, int), 1), 365)
-        return ok({"days": days, "connections": self.c.events.stats(days)})
+        tests = {c.id for c in self.c.config.connections if c.is_test}
+        return ok({"days": days, "connections": self.c.events.stats(days, skip=tests)})
 
     async def live(self, request: Request) -> Response:
         after = _number(request.query, "after", 0, int)
@@ -531,15 +534,26 @@ class WebServer:
 
     async def create(self, request: Request) -> Response:
         connection = self._connection_from(request.json().get("connection"), new_id())
+        if connection.is_test:  # it needs the copy of a recording (create_test)
+            raise ValidationError({"link": "a test connection is created from a recording"})
         response = await self._save(lambda config: config.with_connection(connection))
         response.body = json.dumps({**json.loads(response.body), "id": connection.id}).encode()
         return response
 
     async def update(self, request: Request) -> Response:
         connection_id = request.params["id"]
-        if self.c.config.connection(connection_id) is None:
+        current = self.c.config.connection(connection_id)
+        if current is None:
             raise HttpError(404, "no such connection")
         connection = self._connection_from(request.json().get("connection"), connection_id)
+        if current.is_test and connection.is_test:  # what it was made from stays
+            connection = replace(connection, replay_name=current.replay_name)
+            if not connection.replay_faults and not await asyncio.to_thread(
+                playback.answers_without_faults, connection_id
+            ):
+                raise ValidationError(
+                    {"replay_faults": "no Modbus request with an answer in this file"}
+                )
         return await self._save(lambda config: config.with_connection(connection))
 
     async def delete(self, request: Request) -> Response:
@@ -671,6 +685,10 @@ class WebServer:
             and (problem := self.c.port_problem(connection, connection.http_port))
         ):
             warnings["http_port"] = problem
+        proxy = self.c.proxies.get(connection_id)
+        if connection.is_test and isinstance(proxy, playback.PlaybackProxy) and not errors:
+            if missing := proxy.not_recorded(connection.register_entities):
+                warnings["register_entities"] = ", ".join(missing)
         # what saving does to the running connections (only a valid change gets saved)
         effects = [] if errors else self.c.effects(others)
         text = ""
@@ -1100,6 +1118,34 @@ class WebServer:
             return ok(await self.c.start_replay(path.name, found, port, faults=faults))
         except ValueError as err:
             raise HttpError(409, str(err)) from None
+
+    async def create_test(self, request: Request) -> Response:
+        """A test connection made from a Modbus recording."""
+        path = self._trace_path(request.params["name"])
+        if ".log" not in path.name:
+            raise HttpError(400, "not a recording")
+        data = request.json()
+        port, faults = data.get("port"), data.get("faults", True)
+        entities, name = data.get("test_entities", False), data.get("name", "")
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise HttpError(400, "port: between 1 and 65535")
+        if not isinstance(faults, bool) or not isinstance(entities, bool):
+            raise HttpError(400, "faults and test_entities: true or false")
+        if not isinstance(name, str):
+            raise HttpError(400, "name: a text")
+        found = await self._exchanges(path)
+        try:
+            return ok(
+                await self.c.create_test(
+                    path, found, name.strip(), port, faults=faults, test_entities=entities
+                )
+            )
+        except (ValidationError, SaveError):
+            raise
+        except ValueError as err:
+            raise HttpError(409, str(err)) from None
+        except OSError as err:
+            return ok({"error": err.strerror or str(err)}, 507)
 
     async def add_trace(self, request: Request) -> Response:
         """A recording added in the panel; the body is the file."""

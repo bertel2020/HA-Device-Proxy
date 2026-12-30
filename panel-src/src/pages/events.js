@@ -125,8 +125,8 @@ export class EventsPage extends Page {
   }
 
   _who(e) {
-    const known = e.connection && this.state.connections.some((c) => c.id === e.connection);
-    return known ? html`<a class="name" href="#/connection/${e.connection}">[${e.name}]</a>` : html`<b class="name">[${e.name}]</b>`;
+    const known = e.connection && this.state.connections.find((c) => c.id === e.connection);
+    return known ? html`<a class="name" href="#/connection/${e.connection}">[${e.name}]</a>${known.test ? html` <span class="chip info">${t("tcChip")}</span>` : ""}` : html`<b class="name">[${e.name}]</b>`;
   }
 
   /** The entries of the period, connection and search; the level is left to the caller. */
@@ -159,7 +159,7 @@ export class EventsPage extends Page {
   _stability() {
     if (!this.stats) return "";
     const days = this.stats.days;
-    const rows = this.state.connections.filter((c) => !this.conn || c.id === this.conn)
+    const rows = this.state.connections.filter((c) => !c.test && (!this.conn || c.id === this.conn))
       .map((c) => [c, this.stats.connections[c.id] || { drops: 0, availability: 1, per_day: Array(days).fill(0) }]);
     if (!rows.length) return "";
     const dropped = rows.filter(([, st]) => st.drops).sort((a, b) => b[1].drops - a[1].drops);

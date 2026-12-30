@@ -15,6 +15,11 @@
 ### New
 
 - **Add a recording:** upload a .log file on the Recordings page, view it and play it back, without Samba.
+- **Test connection:**
+  - A Modbus recording becomes a connection of its own, to try programs and write access without the device.
+  - It adds nothing to Home Assistant, sends no notifications and counts in no statistics.
+  - Test entities on request, on a device of their own, without long-term statistics.
+  - An app backup with a test connection cannot be restored in older versions.
 - **Link to the device:** network devices and gateways open their web interface in a new tab, from the head of the connection, its settings and the list of connections.
 
 ### Changed
