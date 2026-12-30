@@ -168,6 +168,7 @@ export class DeviceProxyApp extends LitElement {
       history.replaceState(null, "", this._target);
     }
     this._hash = location.hash;
+    this.importOpen = false;  // a dialog over the page left goes with it (#/import opens it again)
     this.route = this._parse();
     window.scrollTo(0, 0);
   }

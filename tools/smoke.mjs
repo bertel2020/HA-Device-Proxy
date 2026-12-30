@@ -166,9 +166,18 @@ for (const run of RUNS) {
   }
 
   where = `${label} import dialog`;
-  await evalJs(`location.hash='#/connections'; document.querySelector('device-proxy').dispatchEvent(new CustomEvent('dp-import-open')); 1`);
+  await evalJs(`location.hash='#/connections'; 1`);
   await settle();
+  await evalJs(`document.querySelector('device-proxy').dispatchEvent(new CustomEvent('dp-import-open')); 1`);
+  await settle();
+  const dialog = `!!document.querySelector('device-proxy').shadowRoot.querySelector('dp-import')`;
   if (!(await evalJs(`(() => { const find = (r) => [...r.querySelectorAll('*')].some((e) => e.localName === 'textarea' || (e.shadowRoot && find(e.shadowRoot))); return find(document); })()`))) fail("the dialog did not open");
+  await evalJs(`location.hash='#/events'; 1`);
+  await settle();
+  if (await evalJs(dialog)) fail("the dialog stayed open over another page");
+  await evalJs(`location.hash='#/import'; 1`);
+  await settle();
+  if (!(await evalJs(dialog))) fail("the old address #/import did not open the dialog");
 
   // the panel search, with real key events; it does not open over a dialog
   where = `${label} search`;
