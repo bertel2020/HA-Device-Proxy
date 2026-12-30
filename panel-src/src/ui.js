@@ -44,6 +44,7 @@ const ICONS = {
   eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   copy: "M9 9h12v12H9zM5 15V5a2 2 0 0 1 2-2h10",
+  external: "M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5",
   warn: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   info: "M12 16v-4M12 8h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z",
   file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5",
@@ -234,6 +235,19 @@ export const dirLabel = (direction, kind) => (direction === "rx" || direction ==
 export const usesDevice = (c) => (c.kind === "serial" && c.source !== "tcp") || c.link === "rtu" || c.link === "rtu_listen" || c.link === "serial";
 export const proxyTarget = (c) => usesDevice(c) ? c.device : c.kind === "onewire" && c.link === "usb" ? "USB" : `${c.host.includes(":") ? `[${c.host}]` : c.host}:${c.host_port}`;
 export const modbusTarget = proxyTarget;
+
+/** The device's own web page, or "" where there is none to open: a device at this host, or an
+ * address the browser cannot reach (this host's loopback, Home Assistant's inner network, an app's
+ * name). HTTP(S) devices have it at their port; for other network devices and gateways it is a
+ * guess, port 80 of the same host. */
+export function webAddress(c) {
+  const host = (c.host || "").trim();
+  if (usesDevice(c) || (c.kind === "onewire" && c.link !== "link") || !/^[\w.:-]+$/.test(host)) return "";
+  if (/^(localhost$|127\.|0\.0\.0\.0$|::1?$|172\.30\.3[23]\.|(core|local|[0-9a-f]{8})-)/i.test(host)) return "";
+  const own = c.kind === "tcp" && (c.tls_device || c.tcp_decode === "http");
+  const at = host.includes(":") ? `[${host}]` : host;
+  try { return new URL(own ? `${c.tls_device ? "https" : "http"}://${at}:${c.host_port}/` : `http://${at}/`).href; } catch { return ""; }
+}
 
 export const fmtSerial = (c) => `${c.baud} ${c.data_bits}${c.parity.toUpperCase()}${c.stop_bits}`;
 

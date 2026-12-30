@@ -12,6 +12,10 @@
 
 ## Unreleased
 
+### New
+
+- **Link to the device:** network devices and gateways open their web interface in a new tab, from the head of the connection, its settings and the list of connections.
+
 ### Changed
 
 - **Cosmetics:** less white in the interface: a darker page background, tinted group and table headings, a single notice as one coloured line, and more depth for cards, buttons and the stability tiles.

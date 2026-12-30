@@ -7,7 +7,7 @@ import { PROFILES } from "../modbus.js";
 import { DEFAULTS as ONEWIRE, LINK_PORT, OWSERVER_PORT } from "../onewire.js";
 import { deviceName, uniqueName } from "../names.js";
 import { pickDevice, usbKind } from "../usb.js";
-import { clientLimit, confirmDialog, copyText, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber, withUnit } from "../ui.js";
+import { clientLimit, confirmDialog, copyText, effectsText, icon, navigate, proxyTarget, settingRow, skeleton, switchRow, toggle, wholeNumber, withUnit, webAddress } from "../ui.js";
 
 const DEFAULTS = {
   name: "", device: "", port: 3333, enabled: true, template: "generic", baud: 9600, data_bits: 8, parity: "n", stop_bits: 1,
@@ -113,6 +113,8 @@ export class EditPage extends Page {
     .sec-t { font-weight: 500; }
     .sec-sum { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
     .sec-act { color: var(--accent); font-weight: 500; font-size: calc(13px * var(--fs, 1)); }
+    .sec-web { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin: -10px 0 0 236px; padding-bottom: 10px; overflow-wrap: anywhere; font-size: calc(13px * var(--fs, 1)); }
+    @media (max-width: 700px) { .sec-web { margin-left: 0; } }
     .sec-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 16px; }
     .sec-body[hidden] { display: none; }
     @media (max-width: 700px) {
@@ -588,10 +590,12 @@ export class EditPage extends Page {
   /** One setting area as a row with its summary; its fields open below. They are always in the
    * page (only hidden), so an error finds its field and nothing typed is lost. */
   _sec(key, title, summary, body) {
+    const web = key === "device" ? webAddress(this.draft) : ""; // the section that names the device
     const open = this.opened.has(key);
     return html`<div class="sec" data-sec=${key}>
       <h3><button type="button" class="sec-head" id="h-${key}" aria-expanded=${open ? "true" : "false"} aria-controls="s-${key}" @click=${() => this._open(key, !open)}>
         <span class="sec-t">${title}</span><span class="sec-sum">${summary}</span><span class="sec-act">${open ? t("closeA") : t("changeBtn")}</span></button></h3>
+      ${web ? html`<p class="sec-web"><a href=${web} target="_blank" rel="noopener">${t("webUi")} ${icon("external", 14)}</a> <span class="hint">${web}</span></p>` : ""}
       <div class="sec-body" id="s-${key}" role="group" aria-labelledby="h-${key}" ?hidden=${!open}>${body}</div></div>`;
   }
 

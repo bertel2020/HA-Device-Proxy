@@ -12,6 +12,10 @@
 
 ## Unreleased
 
+### Neu
+
+- **Link zum Gerät:** Netzwerkgeräte und Gateways öffnen ihre Weboberfläche in einem neuen Tab, aus dem Kopf der Verbindung, ihren Einstellungen und der Liste der Verbindungen.
+
 ### Geändert
 
 - **UI-Kosmetik:** weniger Weiß in der Oberfläche: dunklerer Seitenhintergrund, getönte Gruppen- und Tabellenköpfe, ein einzelner Hinweis als farbige Zeile und mehr Tiefe für Karten, Buttons und Stabilitätskacheln.

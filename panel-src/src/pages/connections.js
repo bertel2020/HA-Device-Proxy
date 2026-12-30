@@ -5,7 +5,7 @@ import { linkName, names } from "../onewire.js";
 import { Page } from "../app.js";
 import { acceptButton, offered, offeredShort, offeredText } from "../tls.js";
 import { clientName, has, lang, plain, t, tn } from "../i18n.js";
-import { changeNote, clientLimit, confirmDialog, connectionState, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, fmtTime, icon, markSeen, navigate, proxyTarget, rateHistory, sparkline, toggle, usesDevice } from "../ui.js";
+import { changeNote, clientLimit, confirmDialog, connectionState, mqttNote, fmtAgo, fmtRate, fmtSince, fmtSerial, fmtTime, icon, markSeen, navigate, proxyTarget, rateHistory, sparkline, toggle, usesDevice, webAddress } from "../ui.js";
 
 const KINDS = ["serial", "modbus", "enocean", "onewire", "tcp"];
 const FILTER_KEY = "device_proxy.filter";
@@ -129,6 +129,10 @@ export class ConnectionsPage extends Page {
     .who a:hover { color: var(--accent-hover); text-decoration: underline; }
     .line { display: block; margin-top: 3px; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); overflow-wrap: anywhere; }
     .small { display: block; font-size: max(10.5px, calc(12px * var(--fs, 1))); color: var(--muted); }
+    .linerow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .linerow .line { min-width: 0; }
+    .weblink { flex: none; display: grid; place-items: center; width: 24px; height: 20px; margin-top: 2px; border-radius: 6px; }
+    .weblink:hover { background: var(--accent-soft); }
     .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .quiet { color: var(--warn); }
     .dim { color: var(--muted); }
@@ -484,6 +488,11 @@ export class ConnectionsPage extends Page {
       long: `${cl.address}${clientName(cl.address, c.id) ? ` ${clientName(cl.address, c.id)}` : ""}${cl.since ? ` · ${t("since", { t: fmtSince(cl.since) })}` : ""}` }));
   }
 
+  _webLink(c) {
+    const web = webAddress(c);
+    return web ? html`<a class="weblink" href=${web} target="_blank" rel="noopener" title=${web} aria-label=${t("webUiOf", { n: c.name })}>${icon("external", 14)}</a>` : "";
+  }
+
   _chip(r, label = r.label) {
     return html`<span class="chip state ${r.cls}" title=${label}><span class="dot"></span><span class="txt">${label}</span></span>`;
   }
@@ -494,7 +503,7 @@ export class ConnectionsPage extends Page {
     return html`<tr class="s-${r.cls || "off"} ${c.enabled ? "" : "off"} ${child ? "child" : ""}" @click=${(e) => { if (!e.target.closest("a, button, input, label")) navigate(`#/connection/${c.id}`); }}>
       <th scope="row">${child ? html`<span class="arrow" aria-hidden="true">↳</span>` : ""}
         <span class="who"><a href="#/connection/${c.id}" title=${c.name}>${c.name}</a>${below ? "" : this._chip(r)}<span class="marks">${this._flags(c)}${this._hints(c)}</span></span>
-        ${below ? html`<span class="under">${this._chip(r)}</span>` : html`<span class="line mono" title=${r.sub}>${r.sub}</span>`}</th>
+        ${below ? html`<span class="under">${this._chip(r)}</span>` : html`<span class="linerow"><span class="line mono" title=${r.sub}>${r.sub}</span>${this._webLink(c)}</span>`}</th>
       <td>${c.clients.length}<span class="dim"> / ${clientLimit(c)}</span>${who.length ? html`<span class="small one" title=${who.map((w) => w.long).join("\n")}>${who.map((w) => w.short).join(", ")}</span>` : ""}</td>
       <td>${data ? html`<b class="num">${data.packets}</b><span class="dim"> /min</span><span class="small one">${data.unit}</span>` : html`<span class="dim">–</span>`}</td>
       <td>${data ? html`<span class="data"><b>${data.rate}</b>${data.curve(104, 22)}</span>` : html`<span class="dim">–</span>`}</td>

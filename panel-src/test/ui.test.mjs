@@ -5,7 +5,7 @@ import { test } from "node:test";
 globalThis.__LOCALES__ = { en: {}, de: {} };
 globalThis.location = { href: "http://localhost/" };
 globalThis.navigator ??= { language: "en" };
-const { clearOf, clientLimit, trapTab } = await import("../src/ui.js");
+const { clearOf, clientLimit, trapTab, webAddress } = await import("../src/ui.js");
 
 test("a toast stands above a bar at the bottom of the window", () => {
   assert.equal(clearOf({ top: 638, bottom: 752 }, 812), 186);
@@ -30,4 +30,16 @@ test("Shift+Tab from the dialog itself goes to its last control, not behind it",
   trapTab({ key: "Tab", shiftKey: true, preventDefault: () => { stopped = true; } }, box);
   delete globalThis.document;
   assert.deepEqual([stopped, taken], [true, ["last"]]);
+});
+
+test("a link to the device only where the browser can open one", () => {
+  const tcp = { kind: "tcp", link: "tcp", host: "192.168.79.40", host_port: 443, tls_device: true };
+  assert.equal(webAddress(tcp), "https://192.168.79.40/");
+  assert.equal(webAddress({ ...tcp, tls_device: false, tcp_decode: "http", host_port: 8080 }), "http://192.168.79.40:8080/");
+  assert.equal(webAddress({ kind: "modbus", link: "tcp", host: "192.168.79.17", host_port: 502 }), "http://192.168.79.17/");
+  assert.equal(webAddress({ kind: "enocean", link: "tcp", host: "fd00::5", host_port: 5000 }), "http://[fd00::5]/");
+  for (const host of ["127.0.0.1", "localhost", "::1", "172.30.32.1", "core-zigbee", "a0d7b954-ser2net", "x/y", "me@host", ""]) assert.equal(webAddress({ ...tcp, host }), "", host);
+  assert.equal(webAddress({ kind: "serial", source: "local", host: "192.168.1.2" }), "");
+  assert.equal(webAddress({ kind: "modbus", link: "rtu", host: "192.168.1.2" }), "");
+  assert.equal(webAddress({ kind: "onewire", link: "owserver", host: "192.168.1.2", host_port: 4304 }), "");
 });

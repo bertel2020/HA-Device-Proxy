@@ -11,7 +11,7 @@ import { modeLabel } from "../record.js";
 import { arrange } from "../list.js";
 import { CARDS } from "../styles.js";
 import { searchField, sortHead, tableStyles } from "../table-tools.js";
-import { changeNote, clientLabel, clientLimit, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber, withUnit } from "../ui.js";
+import { changeNote, clientLabel, clientLimit, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, webAddress, wholeNumber, withUnit } from "../ui.js";
 import { certificatesCard, offered } from "../tls.js";
 
 const LIVE_MS = 1000;
@@ -848,10 +848,13 @@ ${CARDS(".clients table.cards.wide")}      .clients table.cards.wide tbody tr { 
   _headAddress(c) {
     const ha = c.addresses.find((a) => a.target === "ha");
     const url = ha?.reachable ? Object.values(ha.urls)[0] : "";
-    if (!url) return "";
-    return html`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:-8px 0 4px">
-      <span class="hint">${t("headAddress")}</span>
-      <span style="display:inline-flex;align-items:center;gap:4px;min-width:0"><span class="mono" style="overflow-wrap:anywhere">${url}</span>${this._copyBtn("head", url)}</span></div>`;
+    const web = webAddress(c);
+    if (!url && !web) return "";
+    const line = (label, value) => html`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px">
+      <span class="hint">${label}</span><span style="display:inline-flex;align-items:center;gap:4px;min-width:0">${value}</span></div>`;
+    return html`<div style="display:flex;flex-direction:column;gap:4px;margin:-8px 0 4px">
+      ${url ? line(t("headAddress"), html`<span class="mono" style="overflow-wrap:anywhere">${url}</span>${this._copyBtn("head", url)}`) : ""}
+      ${web ? line(t("headDevice"), html`<a class="mono" style="overflow-wrap:anywhere" href=${web} target="_blank" rel="noopener">${web} ${icon("external", 14)}</a>`) : ""}</div>`;
   }
 
   _addresses(c) {
