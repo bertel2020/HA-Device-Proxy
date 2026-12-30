@@ -73,7 +73,7 @@ export class ConnectionsPage extends Page {
     /* one entry alone is a single line in its colour, without a heading; a longer list stays a plain card */
     .att.warn { background: var(--warn-soft); border-color: var(--warn-line); --att-line: var(--warn-line); }
     .att.bad { background: var(--bad-soft); border-color: var(--bad-line); --att-line: var(--bad-line); }
-    .att.one { padding-block: 8px; gap: 0; }
+    .att.one { padding-block: 8px; gap: 0; box-shadow: var(--lift-1); }
     .att.one li { padding: 0; }
     .att.one .sign { display: none; }
     .kindof { font-weight: 600; }
@@ -96,6 +96,7 @@ export class ConnectionsPage extends Page {
     .filters { display: flex; flex-wrap: wrap; gap: 6px; }
     .filters button { min-height: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--input-line); background: var(--surface);
       color: var(--text); font: inherit; font-size: calc(13px * var(--fs, 1)); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .filters button { box-shadow: var(--lift-1); }
     .filters button.warn { color: var(--warn); }
     .filters button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
     /* a group per kind: a table where there is room, else a list */
@@ -199,7 +200,7 @@ export class ConnectionsPage extends Page {
       .head > .title-phone { display: block; flex: 1; }
       .page > .head { gap: 4px 8px; }
       /* the filters in one row that scrolls, as the sections of the settings */
-      .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
+      .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px 8px; }
       .filters > * { flex: none; }
       .imp, .add { width: 44px; min-height: 44px; padding: 0; } /* the signs alone, beside the title */
       .imp span, .add span { display: none; }

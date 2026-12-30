@@ -19,7 +19,12 @@ export class EventsPage extends Page {
     .stab { margin-bottom: 20px; gap: 12px; }
     .stab h2 { font-size: calc(14px * var(--fs, 1)); font-weight: 500; margin: 0; }
     .short { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-    .short li { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); min-width: 0; overflow-wrap: anywhere; }
+    .short li { position: relative; display: flex; flex-direction: column; min-width: min(220px, 100%); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
+      background: linear-gradient(light-dark(var(--surface), color-mix(in srgb, var(--head), #fff 5%)), var(--head)); box-shadow: var(--lift-1); overflow-wrap: anywhere;
+      transition: transform .15s, box-shadow .15s; }
+    .short li:hover { transform: translateY(-2px); box-shadow: var(--lift-2); }
+    .short a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+    @media (prefers-reduced-motion: reduce) { .short li { transition: none; } .short li:hover { transform: none; } }
     .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 20px; }
     /* one field like the others: as high, with a label; a dot says the level, the tint that it shows */
     .lvfld .seg { min-height: 42px; flex-wrap: nowrap; }
@@ -31,7 +36,7 @@ export class EventsPage extends Page {
     .lvfld .seg button[aria-pressed="false"] .dot { opacity: .35; }
     .lvfld .seg button[aria-pressed="true"]:focus-visible { outline-color: var(--accent); }
     .log { max-height: max(320px, calc(100vh - 330px)); overflow: auto; }
-    .dayrow { padding: 6px 16px; font-size: max(10.5px, calc(12px * var(--fs, 1))); font-weight: 500; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line-2); position: sticky; top: 0; }
+    .dayrow { padding: 9px 16px; font-size: max(10.5px, calc(12px * var(--fs, 1))); font-weight: 500; color: var(--muted); background: var(--head); border-block: 1px solid var(--line); position: sticky; top: 0; }
     .name { font-weight: 500; color: inherit; text-decoration: none; }
     a.name:hover { text-decoration: underline; }
     .line { display: grid; grid-template-columns: 130px 78px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 16px; border-bottom: 1px solid var(--line-2); }

@@ -33,6 +33,14 @@ export class DetailPage extends Page {
   };
 
   static styles = [...Page.styles, tableStyles, css`
+    .clients > .scroll { margin-inline: -20px; }
+    .clients thead th { background: var(--head); border-top: 1px solid var(--line); padding-block: 11px; }
+    .clients thead tr > :first-child { padding-left: 20px; }
+    .clients thead tr > :last-child { padding-right: 20px; }
+    @container (min-width: 541px) { .clients table:not(.wide) tbody tr > :first-child { padding-left: 20px; } .clients table:not(.wide) tbody tr > :last-child { padding-right: 20px; } }
+    @container (max-width: 540px) { .clients table.cards tbody tr { padding-inline: 20px; } }
+    @container (min-width: 781px) { .clients table.wide tbody tr > :first-child { padding-left: 20px; } .clients table.wide tbody tr > :last-child { padding-right: 20px; } }
+    @container (max-width: 780px) { .clients table.cards.wide tbody tr { padding-inline: 20px; } }
     .quiet { padding: 16px 20px; }
     .quiet .note-s { font-size: calc(13px * var(--fs, 1)); color: var(--muted); line-height: 1.35; padding-top: 4px; }
     .kv { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); gap: 10px 16px; }
@@ -970,7 +978,7 @@ export class DetailPage extends Page {
     const modbus = c.kind === "modbus", m = c.modbus || {}, serial = c.kind === "serial";
     const enocean = c.kind === "enocean", eo = c.enocean || {};
     const onewire = c.kind === "onewire", tcp = c.kind === "tcp", tc = c.tcp || {};
-    const clientsCard =           html`<section class="card" aria-labelledby="t-clients">
+    const clientsCard =           html`<section class="card clients" aria-labelledby="t-clients">
             <div class="row"><h2 id="t-clients">${t("clients")}</h2><span style="display:flex;gap:10px;align-items:center"><span class="hint" style="font-size: calc(13px * var(--fs, 1))">${t("clientsOf", { n: c.clients.length, m: clientLimit(c) })}</span>
               ${c.clients.length ? html`<button class="btn btn-g" style="min-height:32px" @click=${() => this._disconnect(c)}>${t("disconnectClients")}</button>` : ""}</span></div>
             ${c.clients.length && modbus ? html`<div class="scroll"><table class="cards wide"><thead><tr>
