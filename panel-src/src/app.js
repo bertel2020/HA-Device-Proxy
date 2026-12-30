@@ -33,7 +33,7 @@ export class DeviceProxyApp extends LitElement {
 
   static styles = [tokens, base, css`
     :host { display: block; min-height: 100vh; background: var(--bg); }
-    header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(12px);
+    header { box-shadow: var(--lift-1); position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
     .bar { max-width: var(--page-max); margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
     .menubtn { margin-left: -8px; color: var(--text); }

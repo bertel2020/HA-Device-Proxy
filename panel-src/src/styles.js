@@ -25,7 +25,7 @@ export const tokens = css`
     --header-h: 68px;
     /* the shapes of fritzbox-network: cards share one corner, buttons, fields and switches of a group another; chips stay pills */
     --radius: 16px; --control-radius: 10px;
-    --shadow: 0 1px 2px color-mix(in srgb, var(--shadow-c) 45%, transparent), 0 8px 24px -16px var(--shadow-c);
+    --shadow: var(--lift-2);
     color: var(--text); font-family: Roboto, "Noto Sans", system-ui, -apple-system, sans-serif; font-size: calc(14px * var(--fs, 1));
     /* the sizes of figures, the same everywhere: a meter's value, a tile or counter, a small tile, a word in a tile's place */
     --num-xl: 32px; --num-l: 24px; --num-m: 20px; --num-text: 18px;
@@ -61,6 +61,7 @@ export const base = css`
     border-radius: var(--control-radius); font-family: inherit; font-size: calc(14px * var(--fs, 1)); font-weight: 500; text-decoration: none; cursor: pointer;
     border: 1px solid transparent; background: none; color: var(--accent); }
   .btn { transition: background .15s, color .15s, box-shadow .15s; }
+  .btn-p:not([disabled]), .btn-s:not([disabled]) { box-shadow: var(--lift-1); }
   .btn[disabled] { opacity: .55; cursor: default; }
   .btn-p { background: var(--accent); color: var(--on-accent); }
   .btn-p:hover:not([disabled]) { background: var(--accent-hover); color: var(--on-accent); }
