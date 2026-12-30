@@ -278,7 +278,7 @@ export class ConnectionsPage extends Page {
     const move = (ev) => {
       const over = [...this.renderRoot.querySelectorAll(".grp")].find((el) => {
         const r = el.getBoundingClientRect();
-        return el.dataset.kind !== this.moving && ev.clientY >= r.top - 8 && ev.clientY <= r.top + 56;
+        return el.dataset.kind !== this.moving && el.dataset.kind !== "test" && ev.clientY >= r.top - 8 && ev.clientY <= r.top + 56;
       })?.dataset.kind;
       if (over && over !== last && this._move(kind, over)) moved = true;
       last = over || "";
@@ -359,6 +359,7 @@ export class ConnectionsPage extends Page {
     const add = (rank, c, cls, full, short, acts, extra = "") => items.push({ rank, c, cls, full, short, acts, extra });
     const open = (c, label = t("attOpen")) => html`<a class="btn btn-s" href="#/connection/${c.id}" aria-label="${c.name}: ${label}">${label}</a>`;
     for (const c of s.connections) {
+      if (c.test) continue; // a test is nobody's problem
       const [key, cls] = connectionState(c, s.ser2net_running);
       const m = c[c.kind] || {};
       if (key === "stMissing") {
@@ -424,6 +425,7 @@ export class ConnectionsPage extends Page {
 
   /** Where the device is and how it is spoken to, the line under the name. */
   _target(c) {
+    if (c.test) return t("tcSource", { file: c.replay_name });
     if (c.kind === "serial") return `${c.device}${c.tty && c.tty !== c.device ? ` → ${c.tty}` : ""} · ${fmtSerial(c)}${c.mode !== "raw" ? ` · ${c.mode}` : ""}`;
     const target = `${proxyTarget(c)}${usesDevice(c) && c.tty && c.tty !== c.device ? ` → ${c.tty}` : ""}`;
     if (c.kind === "tcp") return `${c.tls_device ? "HTTPS" : c.tcp_decode === "http" ? "HTTP" : "TCP"} · ${target}`;
@@ -438,7 +440,8 @@ export class ConnectionsPage extends Page {
     const errors = c.line_errors ? Object.values(c.line_errors).reduce((a, b) => a + b, 0) : 0;
     const fallback = c.kind === "enocean" && c.fallback ? this.state.connections.find((x) => x.id === c.fallback)?.name : "";
     const active = eo?.fallback?.active === "fallback";
-    return html`${fallback && !active && !eo?.fallback?.ready ? html`<span class="chip bad">${t("fbChipHas", { b: fallback })}</span>` : ""}
+    return html`${c.test ? html`<span class="chip info">${t("tcChip")}</span>` : ""}
+      ${fallback && !active && !eo?.fallback?.ready ? html`<span class="chip bad">${t("fbChipHas", { b: fallback })}</span>` : ""}
       ${c.kept_open ? html`<span class="chip info">${t("keptOpen")}</span>` : ""}
       ${eo && c.clients.some((cl) => cl.replay) ? html`<span class="chip info">${t("eoReplayChip")}</span>` : ""}
       ${eo && eo.duty_cycle.of_limit >= 80 ? html`<span class="chip bad">${t("eoDutyHigh")}</span>` : ""}
@@ -533,14 +536,15 @@ export class ConnectionsPage extends Page {
 
   /** One kind: its heading with the grip, then a table or, where there is little room, a list. */
   _group(kind, list, s, own, shownKinds) {
-    const title = t(`group_${kind}`);
+    const test = kind === "test"; // the tests' own group: always last, not to be moved
+    const title = test ? t("tcGroup") : t(`group_${kind}`);
     // a fallback listed right below the gateway it stands in for is shown as its child
     const under = (a, b) => !!a && !!b && a.kind === "enocean" && a.fallback === b.id;
     const place = (c, i) => ({ child: under(list[i - 1], c), hasFallbackRow: under(c, list[i + 1]) });
     const rowsOwn = kind === "serial" && own; // the app's own proxies work with an own ser2net.yaml too
-    const heading = html`<span class="gtitle">${shownKinds.length > 1 ? html`<span class="grip" role="button" tabindex="0" title=${t("kindMove", { n: title })} aria-label=${t("kindMove", { n: title })}
+    const heading = html`<span class="gtitle">${!test && shownKinds.length > 1 ? html`<span class="grip" role="button" tabindex="0" title=${t("kindMove", { n: title })} aria-label=${t("kindMove", { n: title })}
       @pointerdown=${(e) => this._grab(e, kind)} @keydown=${(e) => this._key(e, kind, shownKinds)}>${GRIP}</span>` : ""}
-      <span class="name" role="heading" aria-level="2">${icon(kind, 22)}${title}</span><span class="n">${list.length}</span></span>`;
+      <span class="name" role="heading" aria-level="2">${icon(test ? "modbus" : kind, 22)}${title}</span><span class="n">${list.length}</span></span>`;
     return html`<div class="grp ${this.moving === kind ? "moving" : ""}" data-kind=${kind}>
       <section class="card wide" aria-label=${title}><table><colgroup><col style="width:40%"><col style="width:12%"><col style="width:12%"><col><col style="width:13%"><col style="width:120px"></colgroup>
         <thead><tr><th scope="col">${heading}</th><th scope="col">${t("tileClients")}</th><th scope="col">${t("ovPackets")}</th><th scope="col">${t("ovData")}</th><th scope="col">${t("tileLast")}</th><th scope="col" style="text-align:right">${t("ovActive")}</th></tr></thead>
@@ -554,14 +558,15 @@ export class ConnectionsPage extends Page {
     const own = s.source === "custom";
     const all = s.connections;
     const kinds = this._kinds(); // in the order set for the panel
-    const counts = Object.fromEntries(KINDS.map((k) => [k, all.filter((c) => c.kind === k).length]));
-    const isBad = (c) => connectionState(c, s.ser2net_running)[1] === "bad";
+    const real = all.filter((c) => !c.test), tests = all.length - real.length;
+    const counts = Object.fromEntries(KINDS.map((k) => [k, real.filter((c) => c.kind === k).length]));
+    const isBad = (c) => !c.test && connectionState(c, s.ser2net_running)[1] === "bad";
     const problems = all.filter(isBad).length;
-    const notes = all.filter((c) => isNote(c, s.ser2net_running)).length;
+    const notes = real.filter((c) => isNote(c, s.ser2net_running)).length;
     const filter = this.filter === "problems" ? (problems ? "problems" : "all") : this.filter === "notes" ? (notes ? "notes" : "all")
-      : this.filter !== "all" && counts[this.filter] ? this.filter : "all";
+      : this.filter === "test" ? (tests ? "test" : "all") : this.filter !== "all" && counts[this.filter] ? this.filter : "all";
     const shown = filter === "all" ? all : filter === "problems" ? all.filter(isBad)
-      : filter === "notes" ? all.filter((c) => isNote(c, s.ser2net_running)) : all.filter((c) => c.kind === filter);
+      : filter === "notes" ? real.filter((c) => isNote(c, s.ser2net_running)) : filter === "test" ? all.filter((c) => c.test) : real.filter((c) => c.kind === filter);
     // a gateway and its fallback (both shown) belong together
     const fallbacks = new Map(all.filter((c) => c.kind === "enocean" && c.fallback).map((c) => [c.fallback, c.id]));
     const paired = new Set(shown.filter((c) => c.fallback && fallbacks.get(c.fallback) === c.id && shown.some((x) => x.id === c.fallback)).map((c) => c.id));
@@ -570,7 +575,8 @@ export class ConnectionsPage extends Page {
     // the fallback right after the gateway it stands in for
     const list = sorted.filter((c) => !fallbacks.has(c.id) || !paired.has(fallbacks.get(c.id)))
       .flatMap((c) => [c, ...sorted.filter((x) => x.id === c.fallback && paired.has(c.id))]);
-    const shownKinds = kinds.filter((k) => list.some((c) => c.kind === k));
+    const shownKinds = kinds.filter((k) => list.some((c) => !c.test && c.kind === k));
+    const shownTests = list.filter((c) => c.test);
     const active = all.filter((c) => c.enabled).length;
     const clients = all.reduce((n, c) => n + c.clients.length, 0);
     const errors = all.reduce((n, c) => n + (c.line_errors ? Object.values(c.line_errors).reduce((a, b) => a + b, 0) : 0), 0);
@@ -594,13 +600,15 @@ export class ConnectionsPage extends Page {
       ${brokenNote}
       ${brokerNote}
       ${this._attentionCard(s)}
-      ${KINDS.filter((k) => counts[k]).length > 1 || problems || notes ? html`<div class="filters" role="group" aria-label=${t("filterLabel")}>
+      ${KINDS.filter((k) => counts[k]).length > 1 || problems || notes || tests ? html`<div class="filters" role="group" aria-label=${t("filterLabel")}>
         ${pill("all", t("filterAll", { n: all.length }))}
         ${problems ? pill("problems", t("filterProblems", { n: problems }), "warn") : ""}
         ${notes ? pill("notes", t("filterNotes", { n: notes }), "warn") : ""}
         ${kinds.filter((k) => counts[k]).map((k) => pill(k, html`${icon(k, 16)}${t(`filter_${k}`, { n: counts[k] })}`))}
+        ${tests ? pill("test", t("tcFilter", { n: tests })) : ""}
       </div>` : ""}
-      ${list.length ? shownKinds.map((k) => this._group(k, list.filter((c) => c.kind === k), s, own, shownKinds)) : html`
+      ${list.length ? [...shownKinds.map((k) => this._group(k, list.filter((c) => !c.test && c.kind === k), s, own, shownKinds)),
+        shownTests.length ? this._group("test", shownTests, s, own, shownKinds) : ""] : html`
         <section class="card empty"><h2>${t("emptyTitle")}</h2><p class="hint" style="font-size: calc(14px * var(--fs, 1))">${t("emptyText")}</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
             <button class="btn btn-s" @click=${this._openImport}>${icon("upload")}${t("emptyImport")}</button>

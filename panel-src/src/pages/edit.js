@@ -19,7 +19,7 @@ const DEFAULTS = {
   link: "tcp", host: "", host_port: 502, request_timeout_ms: 3000, connect_delay_ms: 0, retries: 1, request_gap_ms: 0,
   write_access: "all", write_clients: "", write_registers: "", write_rules: "", listen_max_age_s: 60, cache_ms: 0, register_entities: "", entity_seconds: 30, unit_map: "", unit_routes: "", device_connections: 1, probe_seconds: 0, probe_unit: 1, probe_function: 3, probe_address: 0,
   esp_protocol: "esp2", model: "", send_gap_ms: 10, replay_size: 1000, replay_max_age_s: 900, replay_persist: false,
-  fallback: "", fallback_trigger: "probe", fallback_return: "auto", fallback_listen: false, fallback_probe_s: 10, fallback_misses: 3, fallback_stable_s: 60,
+  replay_faults: true, replay_name: "", test_entities: false, fallback: "", fallback_trigger: "probe", fallback_return: "auto", fallback_listen: false, fallback_probe_s: 10, fallback_misses: 3, fallback_stable_s: 60,
   owserver_cache_s: 15, link_protocol: "link", http_port: 0, tcp_decode: "", single_connection: false,
   tls_device: false, tls_verify: "pin", tls_app: false, tls_cert: "own", tls_ssl_cert: "fullchain.pem", tls_ssl_key: "privkey.pem",
 };
@@ -485,7 +485,8 @@ export class EditPage extends Page {
     const e = this._shown();
     if (e[key]) return html`<span class="err" id="e-${key}">${fieldError(e[key])}</span>`;
     const w = (this.warnings || {})[key];
-    return w ? html`<span class="hint" id="e-${key}" style="color:var(--warn)">${t("portWarn", { w: fieldError(w) })}</span>` : "";
+    const said = w && (key === "register_entities" ? t("tcNotRecorded", { lines: w }) : t("portWarn", { w: fieldError(w) }));
+    return w ? html`<span class="hint" id="e-${key}" style="color:var(--warn)">${said}</span>` : "";
   }
 
   _input(key, label, { type = "text", hint = "", mono = false, number = false, disabled = false, unit = "" } = {}) {
@@ -516,7 +517,7 @@ export class EditPage extends Page {
 
   /** Units that live on other Modbus connections: one port for several devices. */
   _routes(d) {
-    const others = this.state.connections.filter((c) => c.kind === "modbus" && c.id !== d.id && !c.unit_routes);
+    const others = this.state.connections.filter((c) => c.kind === "modbus" && c.id !== d.id && !c.unit_routes && !c.test);
     const rows = (d.unit_routes || "").split(/[\s,;]+/).filter(Boolean).map((item) => {
       const m = item.match(/^(\d+)=([0-9a-f]{8})(?::(\d+))?$/) || [];
       return { unit: m[1] || "", target: m[2] || "", targetUnit: m[3] || m[1] || "" };
@@ -679,6 +680,7 @@ export class EditPage extends Page {
 
   _watchGroup(chosen) {
     const d = this.draft;
+    if (d.link === "recording") return ""; // no notifications, no power switch: it records on its tab
     const serial = d.kind === "serial";
     const alerts = [["notify_missing", "o_notify_missing"], ["notify_no_client", "o_notify_no_client"], ...(serial ? [["stuck_disconnect", "o_stuck_disconnect"]] : [])]
       .filter(([k]) => d[k]).map(([, label]) => t(label));
@@ -726,23 +728,25 @@ export class EditPage extends Page {
     const pace = [d.link === "rtu_listen" ? `${t("mbListenAge")} ${d.listen_max_age_s} s` : t("mbConf2", { s: Math.round(d.request_timeout_ms / 100) / 10, r: retriesText(d.retries) }),
       d.request_gap_ms ? t("mbGapShort", { ms: d.request_gap_ms }) : "", d.connect_delay_ms ? `${t("rowConnectDelay")} ${d.connect_delay_ms} ms` : "",
       d.device_connections > 1 ? `${t("mbLinks")} ${d.device_connections}` : ""].filter(Boolean).join(" · ");
-    const listen = d.link === "rtu_listen";
+    const listen = d.link === "rtu_listen", test = d.link === "recording";
+    const mqtt = this.state.settings.mqtt_enabled && this.state.mqtt.connected;
     const units = [d.unit_map ? `${t("mbUnitMapShort")} ${d.unit_map}` : "", d.unit_routes ? `${t("mbRoutes")} ${d.unit_routes.split(/[,;\s]+/).filter(Boolean).length}` : ""].filter(Boolean).join(" · ");
     const entities = (d.register_entities || "").split("\n").filter((l) => l.trim()).length;
     return html`
       ${this._group(t("grpDevice"),
-        live ? this._nameSection(t("secNameProfile"), this._mbProfiles()) : "",
-        this._sec("device", t("mbDevice"), `${t(`link_${d.link}`)}${live ? ` · ${target}` : ""}`, html`
-          ${live ? this._mbTarget(chosen) : ""}
+        live ? this._nameSection(t(test ? "secName" : "secNameProfile"), test ? "" : this._mbProfiles()) : "",
+        this._sec("device", t("mbDevice"), `${t(`link_${d.link}`)}${live ? ` · ${test ? d.replay_name : target}` : ""}`, html`
+          ${test ? html`<p class="hint" style="overflow-wrap:anywhere">${t("tcSource", { file: d.replay_name })}. ${t("linksub_recording")}</p>
+            <div class="rows">${this._switchRow("replay_faults", t("rpFaults"))}</div>` : live ? this._mbTarget(chosen) : ""}
           ${onBus(d) && c?.tty ? this._fact(t("resolved"), c.tty) : ""}`),
         this._sec("pace", t("secPace"), pace, html`
           ${listen ? html`<div class="grid2">${this._input("listen_max_age_s", t("mbListenAge"), { number: true, unit: "s", hint: t("mbListenAgeHint") })}</div>` : html`<div class="grid2">
             ${this._input("request_timeout_ms", t("mbTimeout"), { number: true, unit: "ms", hint: t("mbTimeoutHint") })}
             ${this._input("retries", t("mbRetries"), { number: true, hint: t("mbRetriesHint") })}</div>`}
           <div class="rows">
-            ${this._row("connect_delay_ms", t("rowConnectDelay"), { unit: "ms", hint: onBus(d) ? "" : t("mbConnectDelayHint") })}
+            ${test ? "" : this._row("connect_delay_ms", t("rowConnectDelay"), { unit: "ms", hint: onBus(d) ? "" : t("mbConnectDelayHint") })}
             ${this._row("request_gap_ms", t("rowGap"), { unit: "ms", hint: t("rowGapHint") })}
-            ${onBus(d) ? "" : this._row("device_connections", t("mbLinks"), { hint: t("mbLinksHint") })}
+            ${onBus(d) || test ? "" : this._row("device_connections", t("mbLinks"), { hint: t("mbLinksHint") })}
             ${onBus(d) && (chosen && chosen.ftdi || d.low_latency) ? this._switchRow("low_latency", t("rowLowLatency"), t("rowLowLatencyHint")) : ""}
           </div>
           ${c?.device_connections > 1 ? this._fact(t("mbLinksShort"), t("mbLinksVal", { o: c.modbus?.links_open ?? 0, n: c.device_connections })) : ""}`),
@@ -769,14 +773,16 @@ export class EditPage extends Page {
       ${this._group(t("grpData"),
         this._sec("units", t("grpUnits"), units || t("secUnitsSame"), html`
           ${this._input("unit_map", t("mbUnitMap"), { mono: true, hint: t("mbUnitMapHint") })}
-          ${this._routes(d)}`),
+          ${test ? "" : this._routes(d)}`),
         this._sec("entities", t("mbEntities"), entities ? tn("secEntitiesN", entities, { n: entities }) : t("secNone"), html`
           <p class="hint">${t("mbEntitiesSub")}</p>
           <label class="fld"><span class="lbl">${t("mbEntitiesField")}</span>
             <textarea class="inp mono" rows="4" spellcheck="false" aria-invalid=${this._shown().register_entities ? "true" : "false"} placeholder="1 3 40083 int16 none 0.1 W power AC" .value=${d.register_entities || ""} @input=${(e) => this._set({ register_entities: e.target.value })}></textarea>
             ${this._err("register_entities")}<span class="hint">${t("mbEntitiesHint")}</span></label>
-          <div class="rows">${this._row("entity_seconds", t("rowEntitySeconds"), { unit: "s", hint: t("mbEntitySecondsHint") })}</div>`),
-        this._sec("probe", t("mbProbe"), d.probe_seconds ? t("mbProbeVal", { s: d.probe_seconds, u: d.probe_unit, f: d.probe_function, a: d.probe_address }) : t("off"), html`
+          <div class="rows">${this._row("entity_seconds", t("rowEntitySeconds"), { unit: "s", hint: t("mbEntitySecondsHint") })}
+            ${test ? switchRow({ label: t("tcEntities"), hint: mqtt ? `${t("tcEntitiesHint")} ${t("tcEntitiesUse")}` : t("tcEntitiesNoMqtt"),
+              checked: !!d.test_entities, disabled: !mqtt && !d.test_entities, onChange: (v) => this._set({ test_entities: v }) }) : ""}</div>`),
+        test ? "" : this._sec("probe", t("mbProbe"), d.probe_seconds ? t("mbProbeVal", { s: d.probe_seconds, u: d.probe_unit, f: d.probe_function, a: d.probe_address }) : t("off"), html`
           <div class="rows">${this._row("probe_seconds", t("rowProbe"), { unit: "s", on: 60, hint: t("mbProbeSub") })}</div>
           <div class="grid2">${d.probe_seconds ? html`${this._input("probe_unit", t("mbUnit"), { number: true })}
             <label class="fld"><span class="lbl">${t("mbFunction")}</span><select class="inp" @change=${(e) => this._set({ probe_function: Number(e.target.value) })}>
@@ -1130,7 +1136,7 @@ export class EditPage extends Page {
     } else if (d.kind === "modbus") {
       const target = onBus(d) ? `${d.device || "–"} · ${d.baud} ${d.data_bits}${d.parity.toUpperCase()}${d.stop_bits}` : `${d.host || "–"}:${d.host_port}`;
       body = html`<p class="hint">${t("mbPreviewSub")}</p>${this._flow([[...clients, `Modbus TCP → ${t("port")} ${d.port}`],
-        [t("mbFlowQueue"), t("mbFlowQueueSub", { ms: d.request_timeout_ms, r: retriesText(d.retries) })], [t(`link_${d.link}`), target, true]])}
+        [t("mbFlowQueue"), t("mbFlowQueueSub", { ms: d.request_timeout_ms, r: retriesText(d.retries) })], [t(`link_${d.link}`), d.link === "recording" ? d.replay_name : target, true]])}
         ${this._follows(d) ? html`<div class="note info">${this._follows(d)}</div>` : ""}`;
     } else if (d.kind === "enocean") {
       const target = d.link === "serial" ? `${d.device || "–"} · ${d.baud}` : `${d.host || "–"}:${d.host_port}`;

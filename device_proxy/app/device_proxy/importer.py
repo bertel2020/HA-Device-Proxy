@@ -520,8 +520,9 @@ def merge(
                 for x in connections
                 if x.port == c.port or same_device(x, c) or x.name.casefold() == c.name.casefold()
             ]
-            if gone:
-                c = replace(c, id=gone[0].id)
+            # only an id of its own sort: a test connection never becomes a real one
+            if same := [x for x in gone if x.is_test == c.is_test]:
+                c = replace(c, id=same[0].id)
             connections = [x for x in connections if x not in gone]
         names = {x.name.casefold() for x in connections}
         name, number = c.name, 2

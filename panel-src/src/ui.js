@@ -233,7 +233,14 @@ export const hexLines = (items, sep) => {
 export const dirLabel = (direction, kind) => (direction === "rx" || direction === "tx" ? t(`${kind === "modbus" || kind === "onewire" ? "dirmb" : "dir"}_${direction}`) : direction.toUpperCase());
 
 export const usesDevice = (c) => (c.kind === "serial" && c.source !== "tcp") || c.link === "rtu" || c.link === "rtu_listen" || c.link === "serial";
-export const proxyTarget = (c) => usesDevice(c) ? c.device : c.kind === "onewire" && c.link === "usb" ? "USB" : `${c.host.includes(":") ? `[${c.host}]` : c.host}:${c.host_port}`;
+/** A test connection's device in Home Assistant: its name always starts with "Test: ". */
+export const testDeviceName = (name) => (name.startsWith("Test: ") ? name : `Test: ${name}`);
+
+/** What Home Assistant gets from a test connection, as a text key with its values. */
+export const awayKey = (c) => (c.test_entities && (c.register_entities || "").trim()
+  ? ["tcAwayEntities", { name: testDeviceName(c.name) }] : ["tcAway", {}]);
+
+export const proxyTarget = (c) => c.link === "recording" ? c.replay_name : usesDevice(c) ? c.device : c.kind === "onewire" && c.link === "usb" ? "USB" : `${c.host.includes(":") ? `[${c.host}]` : c.host}:${c.host_port}`;
 export const modbusTarget = proxyTarget;
 
 /** The device's own web page, or "" where there is none to open: a device at this host, or an
@@ -325,6 +332,7 @@ export function connectionState(c, ser2netRunning) {
   if (c.present === false) return ["stMissing", "bad"];
   if (c.kind !== "serial") {
     const m = c[c.kind] || {};
+    if (c.recording?.missing) return ["tcMissing", "bad"];
     if (m.listen_error) return ["stPortBusy", "bad"];
     if (m.serves) return !m.connected ? ["stConnecting", "warn"] : ["stFbStandby", "info"];
     if (m.fallback?.active === "fallback") return ["stOnFallback", "warn"];

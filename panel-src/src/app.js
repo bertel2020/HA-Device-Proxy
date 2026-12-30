@@ -365,7 +365,7 @@ export class DeviceProxyApp extends LitElement {
     // the line says "Running"; only a stopped ser2net that serial connections need (or the own
     // ser2net.yaml) is named, problems of single connections count at the tab
     const serial = s && (s.source === "custom" || s.connections.some((c) => c.kind === "serial"));
-    const problems = s ? s.connections.filter((c) => connectionState(c, running)[1] === "bad").length : 0;
+    const problems = s ? s.connections.filter((c) => !c.test && connectionState(c, running)[1] === "bad").length : 0;
     return html`
       <header><div class="bar">
         <div class="brand"><div class="ident">${this.haMenu ? html`<button class="iconbtn menubtn" aria-label=${t("haMenu")} title=${t("haMenu")} @click=${this._haMenuToggle}>${icon("menu", 22)}</button>` : ""}${logo()}<div class="name"><b>${t("appTitle")}</b>

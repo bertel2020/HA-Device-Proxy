@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrangeFiles, deletionPlan, forDeletion, isSpecial, nextSort } from "../src/file-list.js";
+import { arrangeFiles, deletionPlan, forDeletion, isSpecial, nextSort, freeName } from "../src/file-list.js";
 
 const names = { a: "Zähler", b: "Heizung" };
 const name = (id) => names[id];
@@ -48,4 +48,10 @@ test("saved files of a list only go when ticked; a selection of them alone goes 
   assert.deepEqual(deletionPlan([plainOne, saved], writing).plain, ["a.log"]);
   assert.deepEqual(deletionPlan([saved, eo], writing).special, []);
   assert.deepEqual(deletionPlan([saved, eo], writing, { all: true }).plain, []);
+});
+
+test("a new connection gets a name no other has", () => {
+  assert.equal(freeName("Test: a", []), "Test: a");
+  assert.equal(freeName("Test: a", ["test: A", "Test: a 2"]), "Test: a 3");
+  assert.equal(freeName("x".repeat(64), ["x".repeat(64)]), `${"x".repeat(62)} 2`);
 });

@@ -15,6 +15,11 @@
 ### Neu
 
 - **Aufzeichnung hinzufügen:** Eine .log-Datei lässt sich auf der Seite „Aufzeichnungen“ hochladen, ansehen und abspielen, ohne Samba.
+- **Testverbindung:**
+  - Aus einer Modbus-Aufzeichnung wird eine eigene Verbindung, um Programme und Schreibzugriff ohne das Gerät auszuprobieren.
+  - Sie legt in Home Assistant nichts an, meldet nichts und zählt in keiner Statistik.
+  - Auf Wunsch Test-Entitäten auf einem eigenen Gerät, ohne Langzeitstatistik.
+  - Eine App-Sicherung mit Testverbindung lässt sich in älteren Versionen nicht zurückspielen.
 - **Link zum Gerät:** Netzwerkgeräte und Gateways öffnen ihre Weboberfläche in einem neuen Tab, aus dem Kopf der Verbindung, ihren Einstellungen und der Liste der Verbindungen.
 
 ### Geändert

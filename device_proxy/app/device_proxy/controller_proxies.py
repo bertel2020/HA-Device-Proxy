@@ -242,6 +242,8 @@ class ProxiesPart(ControllerState):
         port another program holds from the start stays taken after a restart of the app."""
         down = []
         for connection_id, proxy in self.proxies.items():
+            if proxy.c.is_test:  # a test's port must not restart the app
+                continue
             if isinstance(proxy, EnOceanProxy):
                 if not proxy.listening and not proxy.serves:
                     down.append(proxy.c.name)

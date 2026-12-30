@@ -211,6 +211,22 @@ class Store:
             for r in rows
         ]
 
+    def test_ids(self) -> set[str] | None:
+        """The test connections a kept version names: going back to it needs their copies.
+        None when the versions cannot be read, so nobody deletes on a guess."""
+        if self.db is None:
+            return None
+        found: set[str] = set()
+        try:
+            for entry in self.versions():
+                config = self.version(entry["id"])
+                if config is not None:
+                    found.update(c.id for c in config.connections if c.is_test)
+        except Exception as err:  # a damaged database or version
+            _LOGGER.warning("Saved versions not readable (%s)", err)
+            return None
+        return found
+
     def version(self, version_id: int) -> AppConfig | None:
         if self.db is None:
             return None

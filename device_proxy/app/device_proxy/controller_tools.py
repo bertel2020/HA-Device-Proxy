@@ -7,9 +7,10 @@ import struct
 import time
 from collections.abc import Coroutine
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
-from . import esp, model, testcase
+from . import esp, model, playback, testcase, uploads
 from .admin import AdminError
 from .controller_state import _LOGGER, ApplyResult, ControllerState
 from .detect import detect
@@ -39,10 +40,18 @@ from .model import (
 )
 from .onewire import OneWireProxy
 from .replay import Replay
+from .trace import recording_stem
 
 ANALYZE_SECONDS = 30  # of trace the meter check looks at
 JOBS_KEPT = 20  # finished tool runs kept for the web interface
 IDENTIFY_MAX = 16  # units the scan asks who they are
+
+
+def _timeout_for(found: list[Exchange]) -> int:
+    """The request timeout for a test connection without an owner: the app's usual one, or
+    the longest answer of the recording and a second on top."""
+    longest = max((int(e.ms or 0) for e in found if e.answer is not None), default=0)
+    return min(max(Connection.request_timeout_ms, longest + 1000), 60000)
 
 
 class ToolsPart(ControllerState):
@@ -244,6 +253,63 @@ class ToolsPart(ControllerState):
         )
         return result
 
+    # a connection that answers from a recording
+
+    async def create_test(
+        self,
+        source: Path,
+        found: list[Exchange],
+        name: str,
+        port: int,
+        *,
+        faults: bool,
+        test_entities: bool,
+    ) -> dict[str, Any]:
+        """A test connection with its own copy of the recording. ValueError: why it cannot."""
+        owner_id = self.trace_connection(source.name)
+        owner = self.config.connection(owner_id) if owner_id else None
+        replay = Replay(found, faults=faults)
+        if not replay.known:
+            raise ValueError("no Modbus request with an answer in this file")
+        if not name:
+            stem = recording_stem(source.name).removeprefix(uploads.PREFIX)
+            name = f"Test: {owner.name if owner else stem}"[: model.NAME_MAX]
+        connection = Connection.from_dict(
+            {
+                "id": new_id(),
+                "name": name,
+                "port": port,
+                "kind": "modbus",
+                "link": "recording",
+                "replay_name": source.name,
+                "replay_faults": faults,
+                "max_clients": 10,
+                "request_timeout_ms": owner.request_timeout_ms if owner else _timeout_for(found),
+                "test_entities": test_entities,
+                "unit_map": owner.unit_map if owner else "",
+                "register_entities": owner.register_entities if owner else "",
+            }
+        )
+
+        def build(config: AppConfig) -> AppConfig:
+            config = config.with_connection(connection)
+            config.validate()
+            return config
+
+        build(self.config)  # a wrong name or port: nothing is copied
+        if problem := self.port_problem(connection):
+            raise model.ValidationError({"port": f"port {port} cannot be opened: {problem}"})
+        self.copying.add(connection.id)  # not yet named: housekeeping leaves it alone
+        try:
+            await asyncio.to_thread(playback.keep_copy, source, connection.id)
+            await self.apply(build, "ui")
+        finally:
+            self.copying.discard(connection.id)
+            if self.config.connection(connection.id) is None:  # not saved
+                playback.drop({connection.id})
+        missing = playback.not_recorded(replay, connection.register_entities)
+        return {"id": connection.id, "not_recorded": missing}
+
     # a recording played back as a device
 
     async def start_replay(
@@ -349,9 +415,10 @@ class ToolsPart(ControllerState):
         )
 
     def _modbus_proxy(self, connection_id: str) -> ModbusProxy | None:
-        """The running proxy of a Modbus connection, for units routed to it."""
+        """The running proxy of a Modbus connection, for units routed to it; never a test
+        connection's, whose values are recorded ones."""
         proxy = self.proxies.get(connection_id)
-        return proxy if isinstance(proxy, ModbusProxy) else None
+        return proxy if isinstance(proxy, ModbusProxy) and not proxy.c.is_test else None
 
     def _modbus(self, connection_id: str) -> ModbusProxy:
         proxy = self.proxies.get(connection_id)

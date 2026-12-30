@@ -32,7 +32,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import certs, custom, health, model
+from . import certs, custom, health, model, playback
 from .addresses import host_lan
 from .admin import AdminClient, AdminError, PortStatus
 from .clients import (
@@ -204,6 +204,7 @@ class Controller(
         self._left_off: dict[str, tuple[Connection, float]] = {}
         self._unwritten = False  # ser2net's file is older than the configuration
         self.proxies: dict[str, AppProxy] = {}  # connection id → running proxy
+        self.copying: set[str] = set()  # test connections whose recording is being copied
         self._proxy_tasks: dict[str, asyncio.Task[None]] = {}
         self._proxy_failed: dict[str, float] = {}  # connection id → when its proxy ended
         self.health_file = health.HEALTH_FILE
@@ -356,10 +357,14 @@ class Controller(
             self._file_names()  # noted before one of them may go
             if callable(new):
                 new = new(old)
-            working = [c.id for c in old.connections if self.working(c)]
+            self._refuse_flips(old, new)
+            working = [c.id for c in old.connections if not c.is_test and self.working(c)]
             version = self.store.latest_id()
             items = self.store.save(old, new, source)
-            if items and not quiet(items):
+            tests_only = old.settings == new.settings and [
+                c for c in old.connections if not c.is_test
+            ] == [c for c in new.connections if not c.is_test]
+            if items and not quiet(items) and not tests_only:
                 # the configuration before, while it is the last change: what to go back to
                 # when a connection that worked stops working (the panel offers it)
                 self.last_change = (
@@ -401,6 +406,7 @@ class Controller(
                     kept = {c.id for c in new.connections}
                     if {c.id for c in old.connections} - kept:
                         certs.Pins().prune(kept)
+                    self._drop_recordings(old, new, source)
                     await self.enocean_ha.update()
                 finally:
                     if items:
@@ -413,6 +419,27 @@ class Controller(
             )
             names += sorted(restarted)
             return ApplyResult(items, names, disconnected)
+
+    @staticmethod
+    def _refuse_flips(old: AppConfig, new: AppConfig) -> None:
+        """A connection stays what it is, a test or a real one, however the change comes
+        (the form, a backup, an earlier version): clients, history and entities know it."""
+        for index, c in enumerate(new.connections):
+            previous = old.connection(c.id)
+            if previous is not None and previous.is_test != c.is_test:
+                key = f"connections.{index}.link"
+                raise ValidationError(
+                    {key: "a connection cannot become a test connection or stop being one"}
+                )
+
+    def _drop_recordings(self, old: AppConfig, new: AppConfig, source: str) -> None:
+        """The copies go with their connections. Going back to an earlier state keeps those
+        a kept version still names, to come forward again."""
+        gone = {c.id for c in old.connections if c.is_test} - {c.id for c in new.connections}
+        if gone and source == "restore":
+            named = self.store.test_ids()
+            gone = set() if named is None else gone - named
+        playback.drop(gone)
 
     def effects(self, new: AppConfig) -> list[dict[str, object]]:
         """What saving new would do to the running connections, decided as apply() decides
@@ -918,6 +945,15 @@ class Controller(
         self.sessions.prune(days)
         if removed := self.events.prune(days):
             _LOGGER.info("History: %s entries older than %s days removed", removed, days)
+        self._drop_orphan_recordings()
+
+    def _drop_orphan_recordings(self) -> None:
+        """Copies neither the configuration nor a kept version names (e.g. after a version
+        aged out, or a crash while one was made)."""
+        if (named := self.store.test_ids()) is None:
+            return
+        named |= {c.id for c in self.config.connections if c.is_test} | self.copying
+        playback.drop_others(named)
 
     @staticmethod
     async def _loop(

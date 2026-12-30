@@ -26,6 +26,7 @@ from .kinds import PROXIED
 from .model import (
     Connection,
 )
+from .playback import PlaybackProxy
 from .store import PASSWORD_KEPT, hidden
 
 
@@ -194,8 +195,14 @@ class SnapshotPart(ControllerState):
         present = self.present.get(c.id) if c.uses_device else None
         device = device_for(c.device, self.devices) if present else None
         state = proxy.state() if proxy else None
+        test: dict[str, object] = {}
+        if c.is_test:
+            test["test"] = True
+            if isinstance(proxy, PlaybackProxy):
+                test["recording"] = proxy.recording()
         return {
             **c.to_dict(),
+            **test,
             "alias": c.alias,
             "present": present,
             "tty": device.tty if device else None,

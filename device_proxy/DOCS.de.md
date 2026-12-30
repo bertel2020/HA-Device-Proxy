@@ -1053,6 +1053,30 @@ weiterläuft. An ein Gerät geht dabei nichts.
 - Verbinden darf, wer nach den Einstellungen verbinden darf. Es läuft immer nur eines, und
   nach einer Stunde endet es von selbst.
 
+### Testverbindung
+
+**Testverbindung anlegen** (in derselben Karte) macht aus einer Modbus-Aufzeichnung eine eigene,
+dauerhafte Verbindung: Ihr Gerät ist die Aufzeichnung. So lassen sich Programme und auch der
+Schreibzugriff ausprobieren, mit Clients, Schreibschutz und Live-Ansicht wie bei einer echten
+Verbindung. Die App kopiert die Aufzeichnung dafür (höchstens die letzten 8 MB), das Original darf
+also rotieren oder gelöscht werden. Unit-Zuordnung und Registerzeilen kommen von der Verbindung,
+zu der die Datei gehört.
+
+- Nach außen geht davon nichts: keine Entitäten, keine Benachrichtigungen, keine Statistik zur
+  Verfügbarkeit, und die Units lassen sich nicht zwischen Test- und echten Verbindungen
+  weiterleiten. In der Liste stehen Testverbindungen in einer eigenen Gruppe und zählen nicht als
+  Problem. Programme, die du selbst mit ihrem Port verbindest, erhalten aufgezeichnete Werte.
+- Wiederholungen stehen auf 0: Eine Wiederholung nähme sonst die nächste aufgezeichnete Antwort,
+  statt das Schweigen des Geräts zu wiederholen.
+- Eine Testverbindung bleibt eine Testverbindung, eine echte wird keine.
+- **Test-Entitäten in Home Assistant anlegen** (braucht MQTT, anfangs aus): Die Registerentitäten
+  erscheinen auf einem eigenen Gerät „Test: …“, ohne Langzeitstatistik; den normalen Verlauf
+  schreibt Home Assistant trotzdem mit. Jede Abfrage verbraucht den nächsten aufgezeichneten Wert.
+  Beim Ausschalten oder Löschen verschwinden Gerät und Entitäten.
+- App-Sicherungen enthalten die Kopien nicht. Nach dem Zurückspielen meldet die Verbindung „Die
+  Aufzeichnung fehlt“: löschen und neu anlegen. Eine Sicherung mit Testverbindung lässt sich in
+  älteren Versionen nicht zurückspielen.
+
 ### Zwei Aufzeichnungen vergleichen
 
 „Gestern ging es, heute nicht“: In der Ansicht einer Modbus-Aufzeichnung unter **Vergleichen**

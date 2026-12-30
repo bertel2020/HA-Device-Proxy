@@ -24,7 +24,7 @@ import urllib.request
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from . import i18n
+from . import i18n, modbus
 from .events import Event
 from .kinds import PROXIED
 from .meter import ENTITIES, entity_values
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 NAMES = i18n.section("entities")
+TEST = "Test: "  # a test connection's device in Home Assistant always starts with it
 BROKER_RETRY = 60.0  # s between asking the Supervisor for a broker while it names none
 
 
@@ -228,6 +229,10 @@ class HaBridge:
         await self.client.subscribe(f"{self.base}/+/+/press")
         # what an earlier run left behind (retained) comes back here and is cleared if stale
         await self.client.subscribe(f"{self.c.config.settings.mqtt_prefix}/+/+/+/config")
+        # a test's values left behind: the switch may have gone off while the broker was away
+        for c in self.c.config.proxied:
+            if c.is_test and not c.test_entities:
+                await self.client.publish(f"{self.base}/{c.id}/state", b"", retain=True)
         await self.announce()
         await self.publish_states(force=True)
 
@@ -314,6 +319,12 @@ class HaBridge:
                     **extra,
                 }
 
+            if c.is_test:  # only its registers, and only when asked for
+                if c.test_entities:
+                    name = c.name if c.name.startswith(TEST) else f"{TEST}{c.name}"
+                    device.update(name=name, model="Device Proxy · Test")
+                    result.update(modbus.register_configs(prefix, c, entity, statistics=False))
+                continue
             result[f"{prefix}/switch/device_proxy_{c.id}/enabled/config"] = entity(
                 "enabled",
                 value_template="{{ 'ON' if value_json.enabled else 'OFF' }}",
@@ -399,7 +410,7 @@ class HaBridge:
             return
         if event.connection is None:
             allowed, topic = APP_EVENT_TYPES, f"{self.base}/app/event"
-        elif (c := self.c.config.connection(event.connection)) is not None:
+        elif (c := self.c.config.connection(event.connection)) is not None and not c.is_test:
             allowed, topic = EVENT_TYPES[c.kind], f"{self.base}/{c.id}/event"
         else:
             return
@@ -438,7 +449,17 @@ class HaBridge:
             await self.client.publish(f"{self.base}/app/state", app, retain=True)
             self._last["app"] = app
         connections: list[dict[str, Any]] = snapshot["connections"]  # type: ignore[assignment]
+        sent: set[str] = set()
         for c in connections:
+            own = self.c.config.connection(c["id"])
+            # its register values and nothing else; the snapshot says so too, as the
+            # connection may have been deleted while this waited for the broker
+            if c.get("test") or (own is not None and own.is_test):
+                if own is not None and own.test_entities:
+                    values = (c.get("modbus") or {}).get("entity_values", {})
+                    await self._publish_state(c["id"], values, force)
+                    sent.add(f"state:{c['id']}")
+                continue
             last = c["last_data"]
             state = {
                 "present": bool(c["present"]),
@@ -456,24 +477,32 @@ class HaBridge:
             kind = PROXIED.get(c["kind"])
             if kind and c.get(c["kind"]) is not None:
                 state.update(kind.mqtt_state(c[c["kind"]]))
-            text = json.dumps(state)
-            key = f"state:{c['id']}"
-            if force or self._last.get(key) != text:
-                await self.client.publish(f"{self.base}/{c['id']}/state", text, retain=True)
-                self._last[key] = text
-        ids = {f"state:{c['id']}" for c in connections}
-        for key in [k for k in self._last if k.startswith("state:") and k not in ids]:
+            await self._publish_state(c["id"], state, force)
+            sent.add(f"state:{c['id']}")
+        for key in [k for k in self._last if k.startswith("state:") and k not in sent]:
             await self.client.publish(f"{self.base}/{key[6:]}/state", b"", retain=True)  # gone
             self._last.pop(key)
 
+    async def _publish_state(self, connection_id: str, state: dict[str, Any], force: bool) -> None:
+        text = json.dumps(state)
+        key = f"state:{connection_id}"
+        if force or self._last.get(key) != text:
+            await self.client.publish(f"{self.base}/{connection_id}/state", text, retain=True)
+            self._last[key] = text
+
     async def clear(self, keep: set[str]) -> None:
         """Before this bridge stops for good (other prefix, MQTT off): the discovery configs it
-        announced that the next one will not, so their entities do not stay as unavailable."""
+        announced that the next one will not, so their entities do not stay as unavailable,
+        and the retained states of the connections none of the next one's configs is for."""
         if not self.client.connected.is_set():
             return
         for topic in [t for t in self._last if t.endswith("/config") and t not in keep]:
             await self.client.publish(topic, b"", retain=True)
             self._last.pop(topic)
+        for key in [k for k in self._last if k.startswith("state:")]:
+            if not any(f"/device_proxy_{key[6:]}/" in topic for topic in keep):
+                await self.client.publish(f"{self.base}/{key[6:]}/state", b"", retain=True)
+                self._last.pop(key)
 
     async def _stale_config(self, topic: str, payload: bytes) -> None:
         """A retained discovery config of this app for an entity that no longer exists."""
@@ -493,6 +522,15 @@ class HaBridge:
         if topic not in self.configs():
             await self.client.publish(topic, b"", retain=True)
             self._last.pop(topic, None)
+            # a register of a connection deleted, or of a test without the switch (which has
+            # nothing but registers): its retained state is left over too
+            connection_id = parts[1].removeprefix("device_proxy_")
+            if not parts[2].startswith("reg_") or not re.fullmatch("[0-9a-f]{8}", connection_id):
+                return
+            c = self.c.config.connection(connection_id)
+            if c is None or (c.is_test and not c.test_entities):
+                await self.client.publish(f"{self.base}/{connection_id}/state", b"", retain=True)
+                self._last.pop(f"state:{connection_id}", None)
 
     async def _press(self, connection_id: str, action: str) -> None:
         _LOGGER.info("MQTT: button %s of %s", action, connection_id)
@@ -519,13 +557,16 @@ class HaBridge:
         head = f"{self.base}/"
         parts = topic.removeprefix(head).split("/") if topic.startswith(head) else []
         if len(parts) == 3 and parts[2] == "press":
+            pressed = self.c.config.connection(parts[0])
+            if pressed is not None and pressed.is_test:  # it has no buttons
+                return
             self.c.in_turn(self._press(parts[0], parts[1]))
             return
         if len(parts) != 3 or parts[1:] != ["enabled", "set"]:
             return
         connection_id = parts[0]
         current = self.c.config.connection(connection_id)
-        if current is None or (self.c.uses_custom and current.kind == "serial"):
+        if current is None or current.is_test or (self.c.uses_custom and current.kind == "serial"):
             return
         enabled = payload.strip().upper() in (b"ON", b"1", b"TRUE")
         if enabled == current.enabled:

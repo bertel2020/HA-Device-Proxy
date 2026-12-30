@@ -989,6 +989,29 @@ hardware, or try a program while the real device runs on. Nothing reaches a devi
 - Who may connect is who may connect by the settings. Only one playback runs at a time, and it
   ends by itself after an hour.
 
+### Test connection
+
+**Create test connection** (in the same card) turns a Modbus recording into a connection of its
+own that stays: its device is the recording. Programs and write access can be tried against it,
+with clients, write protection and live view as on a real connection. The app keeps a copy of the
+recording (at most its last 8 MB), so the original may be rotated away or deleted. The unit map
+and the register lines come from the connection the file belongs to.
+
+- Nothing of it goes out: no entities, no notifications, no availability statistics, and units
+  cannot be routed between test and real connections. In the list, test connections form a group
+  of their own and do not count as problems. Programs you connect to their port yourself get
+  recorded values.
+- Retries are 0: a retry would take the next recorded answer instead of repeating the device's
+  silence.
+- A test connection stays one, and a real one never becomes one.
+- **Add test entities to Home Assistant** (needs MQTT, off at first): the register entities appear
+  on a device of their own, "Test: …", without long-term statistics; Home Assistant still records
+  its normal history. Each poll uses up the next recorded value. Switching it off or deleting the
+  connection removes the device and its entities.
+- App backups do not hold the copies. After restoring one, the connection says that the recording
+  is missing: delete it and create it again. A backup with a test connection cannot be restored in
+  older versions.
+
 ### Comparing two recordings
 
 "It worked yesterday": in the view of a Modbus recording, choose another file under
