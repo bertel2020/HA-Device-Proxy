@@ -35,7 +35,7 @@ export class DetailPage extends Page {
 
   static styles = [...Page.styles, tableStyles, css`
     .clients > .scroll { margin-inline: -20px; }
-    .clients thead th { background: var(--head); border-top: 1px solid var(--line); padding-block: 11px; }
+    .clients thead th { border-top: 1px solid var(--line); border-radius: 0; padding-block: 11px; }
     .clients thead tr > :first-child { padding-left: 20px; }
     .clients thead tr > :last-child { padding-right: 20px; }
     /* edge to edge the box is 40 px wider than elsewhere: cards from 580 and 880 px (the Modbus table needs about 880) */

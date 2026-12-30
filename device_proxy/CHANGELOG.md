@@ -10,7 +10,7 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
-## Unreleased
+## 1.23.0 - 2026-12-30
 
 ### New
 
@@ -18,8 +18,8 @@
 
 ### Changed
 
-- **Cosmetics:** less white in the interface: a darker page background, tinted group and table headings, a single notice as one coloured line, and more depth for cards, buttons and the stability tiles.
 - **gensio 3.0.6** ([#26](https://github.com/bertel2020/HA-Device-Proxy/issues/26)): fixes a large number of security and other defects; upstream strongly recommends the update.
+- **Cosmetics:** less white in the interface: a darker page background, tinted group and table headings, a single notice as one coloured line, and more depth for cards, buttons and the stability tiles.
 
 ### Fixed
 

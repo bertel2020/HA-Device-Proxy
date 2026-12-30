@@ -127,6 +127,10 @@ export const base = css`
   table { width: 100%; border-collapse: collapse; }
   th { font-weight: 500; font-size: calc(13px * var(--fs, 1)); color: var(--muted); text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
   td { padding: 10px 8px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+  /* every table's heading row on the light tint; edge to edge (below) without the rounding */
+  thead th { background: var(--head); }
+  thead th:first-child { border-radius: 8px 0 0 8px; }
+  thead th:last-child { border-radius: 0 8px 8px 0; }
   .scroll { overflow-x: auto; position: relative; } /* relative: else an absolute .sr in a wide table escapes and widens the page */
   /* table.cards: where its .scroll box is narrow (a phone, a tablet for the wide ones) each row
      is a small card, the first cell its title, the others "label (data-l) … value" lines;
