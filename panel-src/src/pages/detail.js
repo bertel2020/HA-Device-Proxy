@@ -9,6 +9,7 @@ import { DEVICE_CLASSES, TYPES, entityLine, fmtValue, identity, profileTiming, r
 import { clientName, eventText, has, lang, t, tn, plain, fmtNum, spanAgo } from "../i18n.js";
 import { modeLabel } from "../record.js";
 import { arrange } from "../list.js";
+import { CARDS } from "../styles.js";
 import { searchField, sortHead, tableStyles } from "../table-tools.js";
 import { changeNote, clientLabel, clientLimit, confirmDialog, movedNote, foldCard, toolsCard, connectionState, copyText, dirLabel, fmtAgo, fmtBytes, fmtRate, fmtTime, flashRow, icon, jumpTo, lastErrorNote, hexLines, seenButton, toggle, wholeNumber, withUnit } from "../ui.js";
 import { certificatesCard, offered } from "../tls.js";
@@ -37,10 +38,15 @@ export class DetailPage extends Page {
     .clients thead th { background: var(--head); border-top: 1px solid var(--line); padding-block: 11px; }
     .clients thead tr > :first-child { padding-left: 20px; }
     .clients thead tr > :last-child { padding-right: 20px; }
-    @container (min-width: 541px) { .clients table:not(.wide) tbody tr > :first-child { padding-left: 20px; } .clients table:not(.wide) tbody tr > :last-child { padding-right: 20px; } }
-    @container (max-width: 540px) { .clients table.cards tbody tr { padding-inline: 20px; } }
-    @container (min-width: 781px) { .clients table.wide tbody tr > :first-child { padding-left: 20px; } .clients table.wide tbody tr > :last-child { padding-right: 20px; } }
-    @container (max-width: 780px) { .clients table.cards.wide tbody tr { padding-inline: 20px; } }
+    /* edge to edge the box is 40 px wider than elsewhere: cards from 580 and 880 px (the Modbus table needs about 880) */
+    @container (max-width: 580px) {
+${CARDS(".clients table.cards")}      .clients table.cards tbody tr { padding-inline: 20px; }
+    }
+    @container (max-width: 880px) {
+${CARDS(".clients table.cards.wide")}      .clients table.cards.wide tbody tr { padding-inline: 20px; }
+    }
+    @container (min-width: 581px) { .clients table:not(.wide) tbody tr > :first-child { padding-left: 20px; } .clients table:not(.wide) tbody tr > :last-child { padding-right: 20px; } }
+    @container (min-width: 881px) { .clients table.wide tbody tr > :first-child { padding-left: 20px; } .clients table.wide tbody tr > :last-child { padding-right: 20px; } }
     .quiet { padding: 16px 20px; }
     .quiet .note-s { font-size: calc(13px * var(--fs, 1)); color: var(--muted); line-height: 1.35; padding-top: 4px; }
     .kv { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); gap: 10px 16px; }
