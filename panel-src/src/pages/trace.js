@@ -54,7 +54,7 @@ export class TracePage extends Page {
     .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 12px 16px; background: var(--surface-2); }
     .foot .mono { overflow-wrap: anywhere; }
     .foot .btn { margin-left: auto; } /* at the right, also when it wraps to a line of its own */
-    @media (max-width: 600px) { .filters .conn, .filters .stfld { flex: 1 1 100%; } .stfld .seg { align-self: stretch; } .stfld .seg button, .stop, .picked .btn, .foot .btn { min-height: 44px; } }
+    @media (max-width: 600px) { .head > .btn { width: 100%; min-height: 44px; } .filters .conn, .filters .stfld { flex: 1 1 100%; } .stfld .seg { align-self: stretch; } .stfld .seg button, .stop, .picked .btn, .foot .btn { min-height: 44px; } }
   `];
 
   constructor() {
@@ -150,7 +150,7 @@ export class TracePage extends Page {
     const locked = this.state.capture?.file !== f.name && this.state.source === "custom" && c?.kind === "serial";
     return html`<tr class=${on ? "on" : ""} data-name=${f.name}><td class="mono fname"><label class="tick"><input type="checkbox" aria-label="${t("recPick")} ${f.name}" .checked=${on} @change=${(e) => this._pick([f.name], e.target.checked)}></label><span
         class="rec ${live ? "live" : ""}" role=${live ? "img" : nothing} aria-label=${live ? t("recordingShort") : nothing} title=${live ? t("recordingShort") : nothing}></span>${f.name}${this.connectionId ? fileChips(f, new Set()) : ""}</td>
-      ${this.connectionId ? "" : html`<td data-l=${t("connTh")}>${c ? html`<a href="#/connection/${f.connection}/live">${c.name}</a>` : html`<span class="hint">${t("noConnection")}</span>`}${fileChips(f, new Set())}</td>`}
+      ${this.connectionId ? "" : html`<td data-l=${t("connTh")}>${c ? html`<a href="#/connection/${f.connection}/live">${c.name}</a>` : html`<span class="hint">${t(f.uploaded ? "taUploaded" : "noConnection")}</span>`}${fileChips(f, new Set())}</td>`}
       <td data-l=${t("changedTh")}>${fmtTime(f.modified)}</td><td data-l=${t("sizeTh")} style="text-align:right">${fmtBytes(f.size)}</td>
       <td><div class="end">${live ? html`<button type="button" class="btn btn-s stop" ?disabled=${locked} title=${locked ? t("recLocked") : nothing} aria-label="${f.name} ${t("recStop")}" @click=${() => this._stop(f)}><i></i>${t("recStop")}</button>` : ""}
         ${fileActions(this, f, { keep: live ? t("recStopFirst") : "" })}</div></td></tr>`;
@@ -162,10 +162,11 @@ export class TracePage extends Page {
     const all = id ? s.trace_files.filter((f) => f.connection === id) : s.trace_files;
     const writing = writingFiles(s);
     const known = s.connections.filter((c) => all.some((f) => f.connection === c.id));
-    const orphans = all.some((f) => !this.connection(f.connection));
+    const orphan = (f) => !this.connection(f.connection) && !f.uploaded;
+    const orphans = all.some(orphan), uploaded = all.some((f) => f.uploaded);
     // a connection or its last file can go while it is chosen: then all again
-    const only = known.some((c) => c.id === this.only) || (this.only === "-" && orphans) ? this.only : "";
-    const chosen = only ? all.filter((f) => (only === "-" ? !this.connection(f.connection) : f.connection === only)) : all;
+    const only = known.some((c) => c.id === this.only) || (this.only === "-" && orphans) || (this.only === "+" && uploaded) ? this.only : "";
+    const chosen = only ? all.filter((f) => (only === "-" ? orphan(f) : only === "+" ? f.uploaded : f.connection === only)) : all;
     const found = arrangeFiles(chosen, { query: this.query, ...this.sort }, (id) => this.connection(id)?.name);
     const count = { all: found.length, run: found.filter((f) => writing.has(f.name)).length };
     count.done = count.all - count.run;
@@ -181,7 +182,8 @@ export class TracePage extends Page {
     // a filter or a search narrows the list: the button below then deletes what is shown, and says so
     const narrowed = files.length < all.length;
     return html`
-      ${id ? "" : html`<div class="head"><div><h1>${t("traceTitle")}</h1><p class="sub">${t("traceSub")}</p></div></div>`}
+      ${id ? "" : html`<div class="head"><div><h1>${t("traceTitle")}</h1><p class="sub">${t("traceSub")}</p></div>
+        <button type="button" class="btn btn-s" @click=${() => this.dispatchEvent(new CustomEvent("dp-trace-add-open", { bubbles: true, composed: true }))}>${icon("upload", 16)}${t("taTitle")}</button></div>`}
       <section class="card box listbox" aria-label=${t(id ? "recFilesOwn" : "traceTitle")}>
         ${id ? html`<div class="row own"><h2>${t("recFilesOwn")}</h2><a href="#/trace">${t("recFilesAll")}</a></div>` : ""}
         <div class="filters">
@@ -191,6 +193,7 @@ export class TracePage extends Page {
             <select class="inp" @change=${(e) => { this.only = e.target.value; }}>
               <option value="" .selected=${!only}>${t("recAllConns")}</option>
               ${known.map((c) => html`<option value=${c.id} .selected=${only === c.id}>${c.name}</option>`)}
+              ${uploaded ? html`<option value="+" .selected=${only === "+"}>${t("taUploaded")}</option>` : ""}
               ${orphans ? html`<option value="-" .selected=${only === "-"}>${t("noConnection")}</option>` : ""}</select></label>`}
           <div class="fld stfld"><span class="lbl">${t("recState")}</span><div class="seg" role="group" aria-label=${t("recState")}>${STATES.map(([key, label]) => html`<button type="button"
             aria-pressed=${this.shows === key ? "true" : "false"} @click=${() => { this.shows = key; }}>${t(label)} ${count[key]}</button>`)}</div></div>

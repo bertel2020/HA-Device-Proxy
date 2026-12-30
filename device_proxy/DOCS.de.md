@@ -1026,6 +1026,15 @@ er nicht geöffnet werden kann.
 - **FTDI-Latenz**: FTDI-Adapter warten 16 ms, bevor sie Daten weitergeben; „niedrige Latenz“
   setzt 1 ms (besser für Z-Wave). Lässt das System die App das nicht ändern, sagt die App das.
 
+### Eine Aufzeichnung hinzufügen
+
+**Aufzeichnungen → Aufzeichnung hinzufügen** (auch in der Suche) nimmt eine `.log`-Datei dieser
+App, zum Beispiel aus einem Issue. Die App prüft sie und speichert sie unter einem Namen, der mit
+`import-` beginnt; sie gehört zu keiner Verbindung und wird nicht wegrotiert. Höchstens 8 MB.
+Eine Modbus-Aufzeichnung lässt sich gleich abspielen. Eine Datei, die bei **Verbindungen
+importieren** landet, wird erkannt und weitergereicht. Testfälle (`.json`) lassen sich nicht
+hinzufügen.
+
 ### Eine Aufzeichnung als Gerät abspielen
 
 In der Ansicht einer Modbus-Aufzeichnung startet **Als Gerät abspielen** auf einem freien Port

@@ -26,7 +26,7 @@ export class DeviceProxyApp extends LitElement {
     route: { state: true },
     offline: { state: true },
     toast: { state: true },
-    importOpen: { state: true },
+    importOpen: { state: true }, traceAdd: { state: true },
     searchOpen: { state: true },
     haMenu: { state: true }, // narrow inside Home Assistant: its bar is hidden, the menu button is ours
   };
@@ -185,6 +185,8 @@ export class DeviceProxyApp extends LitElement {
     this.addEventListener("dp-focus-page", () => this.renderRoot.querySelector("main").focus({ preventScroll: true }));
     this.addEventListener("dp-import-open", () => { this.importOpen = true; });
     this.addEventListener("dp-import-close", () => { this.importOpen = false; });
+    this.addEventListener("dp-trace-add-open", (e) => { this.traceAdd = { file: e.detail?.file }; });
+    this.addEventListener("dp-trace-add-close", () => { this.traceAdd = null; });
     this.addEventListener("dp-palette-close", () => { this.searchOpen = false; });
     this.addEventListener("dp-lang", (e) => { setLang(e.detail); document.documentElement.lang = e.detail; this.requestUpdate(); this._relayLang(); });
     document.documentElement.lang = lang;
@@ -384,6 +386,7 @@ export class DeviceProxyApp extends LitElement {
       ${this.offline ? html`<div class="offline"><div class="note warn" role="status">${t("connectionLost")}</div></div>` : ""}
       <main tabindex="-1">${this._page()}</main>
       ${this.importOpen && s ? html`<dp-import .state=${s}></dp-import>` : ""}
+      ${this.traceAdd && s ? html`<dp-trace-add .state=${s} .start=${this.traceAdd.file}></dp-trace-add>` : ""}
       ${this.searchOpen && s ? html`<dp-palette .state=${s}></dp-palette>` : ""}
       ${this.toast ? html`<div class="toast" role="status">${this.toast}</div>` : ""}`;
   }

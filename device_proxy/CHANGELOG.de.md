@@ -14,6 +14,7 @@
 
 ### Neu
 
+- **Aufzeichnung hinzufügen:** Eine .log-Datei lässt sich auf der Seite „Aufzeichnungen“ hochladen, ansehen und abspielen, ohne Samba.
 - **Link zum Gerät:** Netzwerkgeräte und Gateways öffnen ihre Weboberfläche in einem neuen Tab, aus dem Kopf der Verbindung, ihren Einstellungen und der Liste der Verbindungen.
 
 ### Geändert

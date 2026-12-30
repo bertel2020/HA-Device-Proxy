@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from .modbus import answers, crc16
 from .traceview import Entry, seconds
 
-UNIT = re.compile(r"\bunit (\d+)\b")
+UNIT = re.compile(r"\bunit (\d{1,5})\b")
 # which of several connections to the device a frame went over
 LINK = re.compile(r" · link (\d+)(?= · |$)")
 
@@ -48,6 +48,7 @@ def modbus(entries: list[Entry]) -> list[Exchange]:
     """In the order of the requests. Only lines that name a unit: those of a Modbus
     connection, not the bytes of a serial one."""
     found: list[Exchange] = []
+    untold: set[int] = set()  # id() of those whose answer cannot be told: left out at the end
     # the request waiting on each connection to the device, by its tid and unit (which also
     # tells concurrent ones apart in recordings that do not name the connection)
     open_: dict[tuple[str, int | None, int], tuple[Exchange, float]] = {}
@@ -64,7 +65,7 @@ def modbus(entries: list[Entry]) -> list[Exchange]:
             # over TCP a retry has a new tid: the same one, still open and on no named
             # connection, is another connection's, and whose answer is whose cannot be told
             if frame.tid is not None and not link and key in open_:
-                found.remove(open_.pop(key)[0])
+                untold.add(id(open_.pop(key)[0]))
                 continue
             exchange = Exchange(e.stamp, frame.unit, frame.pdu)
             found.append(exchange)
@@ -79,4 +80,4 @@ def modbus(entries: list[Entry]) -> list[Exchange]:
         del open_[key]
         exchange.answer = frame.pdu
         exchange.ms = max(0.0, (seconds(e.stamp) - sent) * 1000)
-    return found
+    return [x for x in found if id(x) not in untold]

@@ -34,6 +34,7 @@ from . import (
     http_view,
     pcap,
     traceview,
+    uploads,
     zwave,
 )
 from .clients import (
@@ -82,6 +83,8 @@ FILE_BLOCK = 1 << 16  # a downloaded file goes out in blocks this large
 # and so is one whose body does not come in time: neither holds a connection for good
 IDLE_SECONDS = 60
 BODY_SECONDS = 30
+UPLOAD_SECONDS = 120  # 8 MB from a phone
+UPLOAD_PATH = "api/traces/add"
 STATIC = {
     "": ("index.html", "text/html; charset=utf-8"),
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -268,6 +271,7 @@ class WebServer:
         self._route("GET", r"api/versions/(?P<id>\d{1,15})/effects", self.restore_effects)
         self._route("POST", r"api/connections/(?P<id>[0-9a-f]{8})/incident", self.incident)
         self._route("POST", r"api/traces/zip", self.trace_zip)
+        self._route("POST", UPLOAD_PATH, self.add_trace)
         self._route("POST", r"api/traces/delete", self.delete_traces)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/view", self.trace_view)
         self._route("GET", r"api/trace/(?P<name>[^/]+)/pcap", self.trace_pcap)
@@ -395,17 +399,18 @@ class WebServer:
             raise HttpError(400, "bad Content-Length") from None
         if length < 0:
             raise HttpError(400, "bad Content-Length")
-        if length > MAX_BODY:
+        url = urlsplit(target)
+        path = unquote(url.path).lstrip("/")
+        upload = method.upper() == "POST" and path == UPLOAD_PATH
+        if length > (uploads.UPLOAD_MAX if upload else MAX_BODY):
             raise HttpError(413, "body too large")
+        seconds = UPLOAD_SECONDS if upload else BODY_SECONDS
         try:
-            body = (
-                await asyncio.wait_for(reader.readexactly(length), BODY_SECONDS) if length else b""
-            )
+            body = await asyncio.wait_for(reader.readexactly(length), seconds) if length else b""
         except TimeoutError:
             return None
-        url = urlsplit(target)
         query = {k: v[-1] for k, v in parse_qs(url.query).items()}
-        return Request(method.upper(), unquote(url.path).lstrip("/"), query, body)
+        return Request(method.upper(), path, query, body)
 
     async def _dispatch(self, request: Request) -> Response:
         if request.method == "GET" and request.path in STATIC:
@@ -1095,6 +1100,31 @@ class WebServer:
             return ok(await self.c.start_replay(path.name, found, port, faults=faults))
         except ValueError as err:
             raise HttpError(409, str(err)) from None
+
+    async def add_trace(self, request: Request) -> Response:
+        """A recording added in the panel; the body is the file."""
+        original = request.query.get("name", "")
+        folder = self.c.trace.record_dir
+        try:
+            async with self._viewing:  # one large file at a time
+                path, found = await asyncio.to_thread(
+                    uploads.save, folder, original, request.body, time.time()
+                )
+        except uploads.UploadError as err:
+            details = {"reason": err.reason, "line": err.line}
+            raise HttpError(400, "not a recording", details) from None
+        except OSError as err:
+            return ok({"error": err.strerror or str(err)}, 507)
+        return ok(
+            {
+                "name": path.name,
+                "kind": found.kind,
+                "entries": found.entries,
+                "from": found.first,
+                "to": found.last,
+                "modbus": found.modbus,
+            }
+        )
 
     async def stop_replay(self, request: Request) -> Response:
         await self.c.stop_replay()

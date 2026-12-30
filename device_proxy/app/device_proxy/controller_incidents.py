@@ -8,6 +8,7 @@ import os
 import time
 from collections import deque
 
+from . import uploads
 from .config import readable_alias
 from .controller_state import _LOGGER, ControllerState
 from .events import Event
@@ -73,10 +74,14 @@ class IncidentsPart(ControllerState):
     def _trace_files(self) -> list[dict[str, object]]:
         """The recordings, each with the connection it belongs to (if it still exists)."""
         owner = {name: connection_id for connection_id, name in self._file_names().items()}
-        return [
-            {**f, "connection": owner.get(recording_stem(str(f["name"])))}
-            for f in self.trace.files()
-        ]
+        files = []
+        for f in self.trace.files():
+            name = str(f["name"])
+            entry = {**f, "connection": owner.get(recording_stem(name))}
+            if name.startswith(uploads.PREFIX):
+                entry["uploaded"] = True
+            files.append(entry)
+        return files
 
     def trace_connection(self, file_name: str) -> str | None:
         """The id of the connection a recorded file belongs to."""

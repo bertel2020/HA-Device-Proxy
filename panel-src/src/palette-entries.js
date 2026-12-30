@@ -35,6 +35,7 @@ export function paletteEntries({ connections, senders, names, pages, t }) {
   for (const p of pages) out.push(entry("pages", p.title, "", "file", { href: p.href }));
   out.push(entry("actions", t("addConnection"), "", "plus", { href: "#/edit/new" }));
   out.push(entry("actions", t("importTitle"), "", "upload", { act: "import" }));
+  out.push(entry("actions", t("taTitle"), "", "upload", { act: "add-trace" }, t("taWords")));
   return out;
 }
 

@@ -21,7 +21,7 @@ READ_MAX = 8 << 20  # never more of one file: its end, when it is larger (a smal
 
 ENTRY = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) (RX|TX|OPEN|CLOSE|EVENT)(?: (.*))?$")
 TRIGGER = re.compile(r"^# trigger at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}): ([a-z0-9_]+)$")
-UNIT = re.compile(r"\b(?:unit|node) (\d+)\b")  # Modbus units, Z-Wave nodes
+UNIT = re.compile(r"\b(?:unit|node) (\d{1,5})\b")  # Modbus units, Z-Wave nodes
 # a client's address with its port, IPv4 or bracketed IPv6
 CLIENT = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:.%\w]+\]):\d{1,5}\b")
 # ser2net names a client of a serial connection as "(ipv4,192.168.1.7,40000)"

@@ -9,6 +9,7 @@ import { DetailPage } from "./pages/detail.js";
 import { EditPage } from "./pages/edit.js";
 import { EventsPage } from "./pages/events.js";
 import { ImportDialog } from "./pages/import.js";
+import { TraceAddDialog } from "./pages/trace-add.js";
 import { SettingsPage } from "./pages/settings.js";
 import { TracePage } from "./pages/trace.js";
 import { TraceFilePage } from "./pages/tracefile.js";
@@ -30,6 +31,7 @@ const elements = {
   "dp-palette": PanelSearch,
   "dp-settings": SettingsPage,
   "dp-trace": TracePage,
+  "dp-trace-add": TraceAddDialog,
   "dp-tracefile": TraceFilePage,
 };
 for (const [name, element] of Object.entries(elements)) {

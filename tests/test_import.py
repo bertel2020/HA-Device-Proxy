@@ -388,3 +388,9 @@ def test_a_name_made_unique_stays_within_64_characters() -> None:
     name = merged.connections[1].name
     assert len(name) <= 64 and name.endswith(" (2)")
     merged.connections[1].validate()
+
+
+def test_a_recording_is_recognised() -> None:
+    text = "2026-12-30 12:00:00.000 TX 00 01 | unit 1\n"
+    result = read(text)
+    assert not result.items and result.notes == [{"code": "recording"}]
