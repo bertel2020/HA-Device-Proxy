@@ -125,6 +125,10 @@ var Na=Object.defineProperty;var La=(o,t,e)=>t in o?Na(o,t,{enumerable:!0,config
   table { width: 100%; border-collapse: collapse; }
   th { font-weight: 500; font-size: calc(13px * var(--fs, 1)); color: var(--muted); text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
   td { padding: 10px 8px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+  /* every table's heading row on the light tint; edge to edge (below) without the rounding */
+  thead th { background: var(--head); }
+  thead th:first-child { border-radius: 8px 0 0 8px; }
+  thead th:last-child { border-radius: 0 8px 8px 0; }
   .scroll { overflow-x: auto; position: relative; } /* relative: else an absolute .sr in a wide table escapes and widens the page */
   /* table.cards: where its .scroll box is narrow (a phone, a tablet for the wide ones) each row
      is a small card, the first cell its title, the others "label (data-l) … value" lines;
@@ -1244,7 +1248,8 @@ ${this._lookChoice("lookScheme","scheme",Ks)}
         <span class="marks">${this._chip(l,l.key==="stRunningNote"?s("stNoteShort"):l.label)}${this._flags(t)}${this._hints(t)}</span>
         <span class="line ${l.quiet?"quiet":""}">${d}</span></a>
       <div class="side">${it(t.enabled,s("switchLabel",{name:t.name}),h=>this._enable(t,h),i||this.busy===t.id)}
-        ${c?a`${c.curve(56,18)}<span>${c.rate}</span><span title=${c.unit}>${c.packets} /min</span>`:""}</div>
+        ${c?a`${c.curve(56,18)}<span>${c.rate}</span><span title=${c.unit}>${c.packets} /min</span>`:""}
+        ${this._webLink(t)}</div>
     </li>`}_group(t,e,i,n,r){let l=s(`group_${t}`),c=(u,f)=>!!u&&!!f&&u.kind==="enocean"&&u.fallback===f.id,p=(u,f)=>({child:c(e[f-1],u),hasFallbackRow:c(u,e[f+1])}),d=t==="serial"&&n,h=a`<span class="gtitle">${r.length>1?a`<span class="grip" role="button" tabindex="0" title=${s("kindMove",{n:l})} aria-label=${s("kindMove",{n:l})}
       @pointerdown=${u=>this._grab(u,t)} @keydown=${u=>this._key(u,t,r)}>${Io}</span>`:""}
       <span class="name" role="heading" aria-level="2">${x(t,22)}${l}</span><span class="n">${e.length}</span></span>`;return a`<div class="grp ${this.moving===t?"moving":""}" data-kind=${t}>
@@ -1325,7 +1330,7 @@ ${this._lookChoice("lookScheme","scheme",Ks)}
     .grp.moving { opacity: .6; }
     /* the heading of a group and its columns on a light tint, edge to edge */
     .wide { padding: 0; overflow: hidden; }
-    .wide thead th { background: var(--head); padding-block: 14px; }
+    .wide thead th { padding-block: 14px; border-radius: 0; }
     .wide tr > :first-child { padding-left: 12px; }
     .wide tr > :last-child { padding-right: 16px; }
     .wide table { table-layout: fixed; }
@@ -1414,6 +1419,7 @@ ${this._lookChoice("lookScheme","scheme",Ks)}
     @media (max-width: 600px), (pointer: coarse) {
       .filters button { min-height: 44px; border-radius: 22px; }
       .iconbtn { width: 44px; height: 44px; }
+      .side .weblink { width: 44px; height: 44px; margin: 0; }
       .grip { width: 44px; height: 44px; }
       .acts .btn { min-height: 44px; }
     }
@@ -1757,7 +1763,7 @@ ${h}`:h})),this.toast(s("mbEntityAdded")),this.mbEntity={name:"",uom:"",deviceCl
       </div>
       ${rt(Ss,([b])=>b,([b,,,nt])=>a`<div class="panel stack" role="tabpanel" id="panel-${b}" aria-labelledby="tab-${b}" ?hidden=${b!==Be}>${this._visited.has(b)?nt():""}</div>`)}`}};S(be,"properties",{state:{attribute:!1},events:{attribute:!1},connectionId:{},tab:{attribute:!1},sub:{attribute:!1},chunks:{state:!0},regQuery:{state:!0},regSort:{state:!0},paused:{state:!0},ascii:{state:!0},copied:{state:!0},meter:{state:!0},job:{state:!0},search:{state:!0},dir:{state:!0},mbForm:{state:!0},mbResult:{state:!0},acForm:{state:!0},acResult:{state:!0},wrForm:{state:!0},wrResult:{state:!0},scan:{state:!0},scanForm:{state:!0},mbDecode:{state:!0},mbEntity:{state:!0},maint:{state:!0},faultOpen:{state:!0},restarting:{state:!0}}),S(be,"styles",[...D.styles,wt,M`
     .clients > .scroll { margin-inline: -20px; }
-    .clients thead th { background: var(--head); border-top: 1px solid var(--line); padding-block: 11px; }
+    .clients thead th { border-top: 1px solid var(--line); border-radius: 0; padding-block: 11px; }
     .clients thead tr > :first-child { padding-left: 20px; }
     .clients thead tr > :last-child { padding-right: 20px; }
     /* edge to edge the box is 40 px wider than elsewhere: cards from 580 and 880 px (the Modbus table needs about 880) */

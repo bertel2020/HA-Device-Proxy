@@ -104,7 +104,7 @@ export class ConnectionsPage extends Page {
     .grp.moving { opacity: .6; }
     /* the heading of a group and its columns on a light tint, edge to edge */
     .wide { padding: 0; overflow: hidden; }
-    .wide thead th { background: var(--head); padding-block: 14px; }
+    .wide thead th { padding-block: 14px; border-radius: 0; }
     .wide tr > :first-child { padding-left: 12px; }
     .wide tr > :last-child { padding-right: 16px; }
     .wide table { table-layout: fixed; }
@@ -193,6 +193,7 @@ export class ConnectionsPage extends Page {
     @media (max-width: 600px), (pointer: coarse) {
       .filters button { min-height: 44px; border-radius: 22px; }
       .iconbtn { width: 44px; height: 44px; }
+      .side .weblink { width: 44px; height: 44px; margin: 0; }
       .grip { width: 44px; height: 44px; }
       .acts .btn { min-height: 44px; }
     }
@@ -525,7 +526,8 @@ export class ConnectionsPage extends Page {
         <span class="marks">${this._chip(r, r.key === "stRunningNote" ? t("stNoteShort") : r.label)}${this._flags(c)}${this._hints(c)}</span>
         <span class="line ${r.quiet ? "quiet" : ""}">${facts}</span></a>
       <div class="side">${toggle(c.enabled, t("switchLabel", { name: c.name }), (v) => this._enable(c, v), own || this.busy === c.id)}
-        ${data ? html`${data.curve(56, 18)}<span>${data.rate}</span><span title=${data.unit}>${data.packets} /min</span>` : ""}</div>
+        ${data ? html`${data.curve(56, 18)}<span>${data.rate}</span><span title=${data.unit}>${data.packets} /min</span>` : ""}
+        ${this._webLink(c)}</div>
     </li>`;
   }
 
