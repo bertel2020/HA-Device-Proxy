@@ -3,8 +3,8 @@ ARG BUILD_FROM
 # gensio and ser2net from their release tarballs: Alpine ships gensio 2.8, and remaddr with
 # networks (e.g. 192.168.0.0/16) needs gensio 3.0.3 or later
 FROM ${BUILD_FROM} AS build
-ARG GENSIO_VERSION=3.0.5
-ARG GENSIO_SHA256=8e25f62e7fe3873daad8f81dd9a3e2a73dc6fb5337e17716b57f3bc3323d999e
+ARG GENSIO_VERSION=3.0.6
+ARG GENSIO_SHA256=1a7db1e1182ccef44dd04fe0cc9ef333bedcdb64256262b245d7337dfe1a1a67
 ARG SER2NET_VERSION=4.6.11
 ARG SER2NET_SHA256=0d941b70b1f52e51f0bf32c346acb211feb4bdbee9bf55001371779a16266539
 # owserver for a 1-Wire USB adapter (DS9490R, DS1490F) on this host: Alpine's owfs is built

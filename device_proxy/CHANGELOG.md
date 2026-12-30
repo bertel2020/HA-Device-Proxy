@@ -10,6 +10,12 @@
 >
 > 🇩🇪 [Änderungen auf Deutsch](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.de.md)
 
+## Unreleased
+
+### Changed
+
+- **gensio 3.0.6** ([#26](https://github.com/bertel2020/HA-Device-Proxy/issues/26)): fixes a large number of security and other defects; upstream strongly recommends the update.
+
 ## 1.22.0 - 2026-12-26
 
 ### New
