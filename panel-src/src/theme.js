@@ -32,8 +32,8 @@ html { --fs: 1;
   --ok: light-dark(#1e6b34, #7fd49a); --ok-soft: light-dark(#e6f4ea, #173a24); --warn: light-dark(#8a4b00, #f2c27a); --warn-soft: light-dark(#fff1de, #3a2a12);
   --warn-line: light-dark(#f3d19e, #6b4a1c); --bad: light-dark(#a1261b, #f2a29a); --bad-soft: light-dark(#fdecea, #3d1c19); --bad-line: light-dark(#f2b8b5, #6e2f2a); --on-bad: light-dark(#fff, #2a0d0a);
   --code-bg: light-dark(#14181d, #0b0e11); --code-text: #d7dee6; --focus: light-dark(#1a7fbf, #7db8e0); --shadow-c: light-dark(rgba(16, 24, 40, .06), rgba(0, 0, 0, .4));
-  --lift-1: 0 1px 2px light-dark(rgba(16, 24, 40, .1), rgba(0, 0, 0, .5)), 0 3px 8px -4px light-dark(rgba(16, 24, 40, .18), rgba(0, 0, 0, .6));
-  --lift-2: 0 1px 3px light-dark(rgba(16, 24, 40, .08), rgba(0, 0, 0, .5)), 0 14px 30px -14px light-dark(rgba(16, 24, 40, .3), rgba(0, 0, 0, .85)); }
+  --lift-1: 0 1px 2px light-dark(rgba(16, 24, 40, .08), rgba(0, 0, 0, .45)), 0 2px 6px -4px light-dark(rgba(16, 24, 40, .13), rgba(0, 0, 0, .45));
+  --lift-2: 0 1px 2px light-dark(rgba(16, 24, 40, .07), rgba(0, 0, 0, .45)), 0 8px 20px -12px light-dark(rgba(16, 24, 40, .2), rgba(0, 0, 0, .65)); }
 html, body { background: var(--bg); }`;
 }
 

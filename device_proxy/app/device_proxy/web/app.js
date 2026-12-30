@@ -241,8 +241,8 @@ html { --fs: 1;
   --ok: light-dark(#1e6b34, #7fd49a); --ok-soft: light-dark(#e6f4ea, #173a24); --warn: light-dark(#8a4b00, #f2c27a); --warn-soft: light-dark(#fff1de, #3a2a12);
   --warn-line: light-dark(#f3d19e, #6b4a1c); --bad: light-dark(#a1261b, #f2a29a); --bad-soft: light-dark(#fdecea, #3d1c19); --bad-line: light-dark(#f2b8b5, #6e2f2a); --on-bad: light-dark(#fff, #2a0d0a);
   --code-bg: light-dark(#14181d, #0b0e11); --code-text: #d7dee6; --focus: light-dark(#1a7fbf, #7db8e0); --shadow-c: light-dark(rgba(16, 24, 40, .06), rgba(0, 0, 0, .4));
-  --lift-1: 0 1px 2px light-dark(rgba(16, 24, 40, .1), rgba(0, 0, 0, .5)), 0 3px 8px -4px light-dark(rgba(16, 24, 40, .18), rgba(0, 0, 0, .6));
-  --lift-2: 0 1px 3px light-dark(rgba(16, 24, 40, .08), rgba(0, 0, 0, .5)), 0 14px 30px -14px light-dark(rgba(16, 24, 40, .3), rgba(0, 0, 0, .85)); }
+  --lift-1: 0 1px 2px light-dark(rgba(16, 24, 40, .08), rgba(0, 0, 0, .45)), 0 2px 6px -4px light-dark(rgba(16, 24, 40, .13), rgba(0, 0, 0, .45));
+  --lift-2: 0 1px 2px light-dark(rgba(16, 24, 40, .07), rgba(0, 0, 0, .45)), 0 8px 20px -12px light-dark(rgba(16, 24, 40, .2), rgba(0, 0, 0, .65)); }
 html, body { background: var(--bg); }`}function Ot(){let o={};try{o=JSON.parse(localStorage.getItem(Xi))||{}}catch{}return{scheme:Js.includes(o.scheme)?o.scheme:"ozean",mode:Ys.includes(o.mode)?o.mode:"auto",size:o.size in Oe?o.size:"normal"}}function Zi(o){try{localStorage.setItem(Xi,JSON.stringify({...Ot(),...o}))}catch{}qe()}function lo(o){let t=document.createElement("span");t.style.color=o,document.body.append(t);let e=getComputedStyle(t).color.match(/\d+(\.\d+)?/g);if(t.remove(),!e||e.length<3)return null;let[i,n,r]=e.slice(0,3).map(Number);return(.2126*i+.7152*n+.0722*r)/255}function co(){try{if(!window.parent||window.parent===window)return null;let o=window.parent.document.documentElement,t=window.parent.getComputedStyle(o).getPropertyValue("--primary-background-color").trim(),e=t?lo(t):null;return e===null?null:e<.5}catch{return null}}function qe(){if(!document.getElementById("dp-look")){let r=document.createElement("style");r.id="dp-look",r.textContent=ro(),document.head.append(r)}let{scheme:o,mode:t,size:e}=Ot(),i=document.documentElement;i.dataset.scheme=o,i.style.setProperty("--fs",String(Oe[e]/Oe.normal));let n=t==="auto"?co():t==="dark";i.style.colorScheme=n===null?"light dark":n?"dark":"light"}var en=()=>at`<rect width="128" height="128" rx="28" fill="#0A6AA8"></rect>
   <path fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"
     d="M18.6 49Q18 45 22 45H66Q70 45 69.4 49L65.1 79Q64.5 83 60.5 83H27.5Q23.5 83 22.9 79ZM67.3 64H103M79 64L98 36M79 64L98 92"></path>
@@ -2286,7 +2286,7 @@ ${Me(".clients table.cards.wide")}      .clients table.cards.wide tbody tr { pad
     .short li { position: relative; display: flex; flex-direction: column; min-width: min(220px, 100%); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
       background: linear-gradient(light-dark(var(--surface), color-mix(in srgb, var(--head), #fff 5%)), var(--head)); box-shadow: var(--lift-1); overflow-wrap: anywhere;
       transition: transform .15s, box-shadow .15s; }
-    .short li:hover { transform: translateY(-2px); box-shadow: var(--lift-2); }
+    .short li:hover { transform: translateY(-1px); box-shadow: var(--lift-2); }
     .short a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
     @media (prefers-reduced-motion: reduce) { .short li { transition: none; } .short li:hover { transform: none; } }
     .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 20px; }
