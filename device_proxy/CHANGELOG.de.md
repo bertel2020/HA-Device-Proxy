@@ -10,7 +10,7 @@
 >
 > 🇬🇧 [English version](https://github.com/bertel2020/HA-Device-Proxy/blob/main/device_proxy/CHANGELOG.md)
 
-## Unreleased
+## 1.23.0 - 2026-12-30
 
 ### Neu
 
@@ -18,8 +18,8 @@
 
 ### Geändert
 
-- **UI-Kosmetik:** weniger Weiß in der Oberfläche: dunklerer Seitenhintergrund, getönte Gruppen- und Tabellenköpfe, ein einzelner Hinweis als farbige Zeile und mehr Tiefe für Karten, Buttons und Stabilitätskacheln.
 - **gensio 3.0.6** ([#26](https://github.com/bertel2020/HA-Device-Proxy/issues/26)): behebt viele Sicherheitslücken und andere Fehler; die Entwickler empfehlen das Update dringend.
+- **UI-Kosmetik:** weniger Weiß in der Oberfläche: dunklerer Seitenhintergrund, getönte Gruppen- und Tabellenköpfe, ein einzelner Hinweis als farbige Zeile und mehr Tiefe für Karten, Buttons und Stabilitätskacheln.
 
 ### Behoben
 
