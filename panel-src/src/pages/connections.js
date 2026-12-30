@@ -70,8 +70,16 @@ export class ConnectionsPage extends Page {
     .badge.soft { background: var(--line); color: var(--neutral); }
     /* what needs attention: one line each, with the next step */
     .att { gap: 6px; }
+    /* one entry alone is a single line in its colour, without a heading; a longer list stays a plain card */
+    .att.warn { background: var(--warn-soft); border-color: var(--warn-line); --att-line: var(--warn-line); }
+    .att.bad { background: var(--bad-soft); border-color: var(--bad-line); --att-line: var(--bad-line); }
+    .att.one { padding-block: 8px; gap: 0; }
+    .att.one li { padding: 0; }
+    .att.one .sign { display: none; }
+    .kindof { font-weight: 600; }
+    .att.warn .kindof { color: var(--warn); } .att.bad .kindof { color: var(--bad); }
     .att ul { list-style: none; margin: 0; padding: 0; }
-    .att li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+    .att li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-bottom: 1px solid var(--att-line, var(--line-2)); }
     .att li:last-child { border-bottom: 0; }
     .sign { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--control-radius); flex: none; background: var(--accent-soft); color: var(--accent-hover); }
     .sign.bad { background: var(--bad-soft); color: var(--bad); } .sign.warn { background: var(--warn-soft); color: var(--warn); }
@@ -93,7 +101,11 @@ export class ConnectionsPage extends Page {
     /* a group per kind: a table where there is room, else a list */
     .grp { transition: opacity .15s; }
     .grp.moving { opacity: .6; }
-    .wide { padding: 12px; }
+    /* the heading of a group and its columns on a light tint, edge to edge */
+    .wide { padding: 0; overflow: hidden; }
+    .wide thead th { background: var(--head); padding-block: 14px; }
+    .wide tr > :first-child { padding-left: 12px; }
+    .wide tr > :last-child { padding-right: 16px; }
     .wide table { table-layout: fixed; }
     .wide th, .wide td { vertical-align: middle; }
     .num { font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -132,7 +144,8 @@ export class ConnectionsPage extends Page {
     .list .top { display: flex; min-width: 0; }
     .list .top b { font-weight: 500; font-size: calc(15px * var(--fs, 1)); min-width: 0; }
     .list .line { margin: 0; font-size: calc(13px * var(--fs, 1)); }
-    .off, .list li.off { background: var(--surface-2); }
+    /* switched off: the name and the figures step back; the chip and the switch say why */
+    .wide tr.off td, .wide tr.off .who a, .list li.off .top b { color: var(--muted); }
     /* the state as a bar at the left of each row, in the colour of its chip, which keeps the words */
     .list li, .wide tbody th { position: relative; }
     :where(.list li, .wide tbody th) { --state: var(--input-line); } /* :where, so that the state wins */
@@ -140,9 +153,9 @@ export class ConnectionsPage extends Page {
     .s-bad, .s-bad th { --state: var(--bad); } .s-info, .s-info th { --state: var(--accent); }
     .list li::before, .wide tbody th::before { content: ""; position: absolute; top: 8px; bottom: 8px; width: 5px; border-radius: 3px; background: var(--state); }
     .list li::before { left: 6px; }
-    .wide tbody th::before { left: 0; }
+    .wide tbody th::before { left: 12px; }
     .list .row-link { padding-left: 20px; }
-    .wide tr > th:first-child { padding-left: 15px; }
+    .wide tr > th:first-child { padding-left: 27px; }
     /* one height for every row: nothing in it wraps, long texts end in an ellipsis */
     .wide tbody tr { height: 64px; }
     .wide tbody th, .wide tbody td { padding-top: 4px; padding-bottom: 4px; }
@@ -161,7 +174,8 @@ export class ConnectionsPage extends Page {
     .data { display: flex; flex-direction: column; align-items: flex-start; }
     .data b { font-weight: 500; }
     .data svg { max-width: 100%; height: auto; } /* a narrow column: the curve shrinks, not into the next one */
-    .wide tbody tr.child th { padding-left: 40px; }
+    .wide tbody tr.child th:first-child { padding-left: 52px; }
+    .wide .child .arrow { left: 32px; }
     .list li.child .row-link { padding-left: 44px; }
     .child .arrow { position: absolute; left: 20px; top: 50%; transform: translateY(-60%); color: var(--muted); font-size: calc(18px * var(--fs, 1)); }
     .list li .row-link { min-height: 84px; }
@@ -384,14 +398,17 @@ export class ConnectionsPage extends Page {
     // problems are what the tab and the filter count; new computers are named on their own, the rest are notes
     const problems = items.filter((x) => x.rank === 0).length, computers = items.filter((x) => x.client).length;
     const notes = items.length - problems - computers;
-    return html`<section class="card att ${this.allAttention ? "all" : ""}" aria-labelledby="t-att">
-      <div class="row"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><h2 id="t-att">${t("attTitle")}</h2>${problems ? html`<span class="badge">${tn("attProblems", problems, { n: problems })}</span>` : ""}${notes ? html`<span class="badge soft">${tn("attNotes", notes, { n: notes })}</span>` : ""}${computers ? html`<span class="badge soft">${tn("attComputers", computers, { n: computers })}</span>` : ""}</div>
-        <span class="hint att-sub">${t("attSub")}</span></div>
+    const one = items.length === 1;
+    const tone = !one ? "" : items[0].cls;
+    const kindOf = problems ? tn("attProblems", 1, { n: 1 }) : computers ? tn("attComputers", 1, { n: 1 }) : tn("attNotes", 1, { n: 1 });
+    return html`<section class="card att ${tone} ${one ? "one" : ""} ${this.allAttention ? "all" : ""}" aria-labelledby="t-att">
+      ${one ? html`<h2 id="t-att" class="sr">${t("attTitle")}</h2>` : html`<div class="row"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><h2 id="t-att">${t("attTitle")}</h2>${problems ? html`<span class="badge">${tn("attProblems", problems, { n: problems })}</span>` : ""}${notes ? html`<span class="badge soft">${tn("attNotes", notes, { n: notes })}</span>` : ""}${computers ? html`<span class="badge soft">${tn("attComputers", computers, { n: computers })}</span>` : ""}</div>
+        <span class="hint att-sub">${t("attSub")}</span></div>`}
       <ul>${items.map((x, i) => {
         const name = x.name || x.c.name;
         return html`<li class="${x.client ? "client" : ""} ${i >= ATTENTION_PHONE ? "later" : ""}">
           <span class="sign ${x.cls}">${icon(x.client ? "plug" : x.c.kind)}</span>
-          <div class="what"><b>${name}</b><span class="sep"> · </span><span class="full ${x.cls ? "" : "rest"}">${x.full}</span><span class="short">${x.short}</span></div>
+          <div class="what" title=${one ? t("attSub") : ""}>${one ? html`<span class="kindof">${kindOf}<span class="sep"> · </span></span>` : ""}<b>${name}</b><span class="sep"> · </span><span class="full ${x.cls ? "" : "rest"}">${x.full}</span><span class="short">${x.short}</span></div>
           ${x.acts ? html`<div class="acts">${x.acts}</div>` : ""}
           ${x.client ? "" : html`<a class="iconbtn go" href="#/connection/${x.c.id}" aria-label=${t("attOpenOf", { n: name })}>${icon("chevron")}</a>`}</li>`;
       })}</ul>
