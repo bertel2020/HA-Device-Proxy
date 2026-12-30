@@ -491,6 +491,8 @@ async def test_a_capture_with_a_lock_does_not_make_a_switch_over(
         assert pair.a.active == "main"
         assert "enocean_failover" not in pair.kinds()
 
+        # B counts as silent after a few reads of 50 ms: a busy machine can do that
+        await _until(lambda: pair.a.fallback_ready)
         pair.a.switch("fallback")  # B stands in by hand: the locked program stays on A
         await _until(lambda: pair.a.active == "fallback")
         pair.gateway_a.received.clear()

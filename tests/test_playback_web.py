@@ -55,6 +55,15 @@ class App:
         [found] = [c for c in state["connections"] if c["id"] == connection_id]
         return dict(found)
 
+    async def loaded(self, connection_id: str) -> dict[str, Any]:
+        """The connection once its copy is read (in a thread): listening, or found missing."""
+        async with asyncio.timeout(5):
+            while True:
+                shown = await self.connection(connection_id)
+                if shown["running"] or shown["recording"]["missing"]:
+                    return shown
+                await asyncio.sleep(0.01)
+
 
 def copies() -> list[str]:
     folder = playback.RECORDINGS_DIR
@@ -89,8 +98,7 @@ async def test_create_from_a_recording(app: App) -> None:
     assert (c.unit_map, c.register_entities) == ("5=1", LINE)
     assert c.replay_name == "quelle-20261230-120000.log"
     assert copies() == [f"{c.id}.log"]
-    await asyncio.sleep(0.1)
-    shown = await app.connection(c.id)
+    shown = await app.loaded(c.id)
     assert shown["test"] is True
     assert shown["recording"]["missing"] is False and shown["recording"]["known"] == 4
 
@@ -100,8 +108,7 @@ async def test_entity_not_recorded_is_warned(app: App) -> None:
     shutil.copy(FIXTURE, app.controller.trace.record_dir / "quelle-20261230-120000.log")
     status, made = await app.create("quelle-20261230-120000.log")
     assert status == 200 and made["not_recorded"] == ["Fehlt"]
-    await asyncio.sleep(0.1)
-    shown = await app.connection(made["id"])
+    shown = await app.loaded(made["id"])
     assert shown["recording"]["not_recorded"] == ["Fehlt"]
     edited = {**shown, "register_entities": "1 3 4001 int16 none 1 - - Neu"}
     status, preview = await app.ask("POST", "api/preview", {"connection": edited})
@@ -217,8 +224,7 @@ async def test_source_may_be_deleted(app: App) -> None:
         "POST", f"api/connections/{made['id']}/restart", {"usb": False, "power": False}
     )
     assert status == 200
-    await asyncio.sleep(0.1)
-    shown = await app.connection(made["id"])
+    shown = await app.loaded(made["id"])
     assert shown["recording"]["missing"] is False and shown["running"]
 
 
@@ -230,8 +236,7 @@ async def test_restore_without_the_copy(app: App) -> None:
     assert copies() == []
     status, restored = await app.ask("POST", "api/restore", {"text": json.dumps(backup)})
     assert status == 200, restored
-    await asyncio.sleep(0.1)
-    shown = await app.connection(made["id"])
+    shown = await app.loaded(made["id"])
     assert shown["recording"]["missing"] is True and not shown["running"]
     assert [c.name for c in app.controller.config.reported] == ["Quelle"]
 
