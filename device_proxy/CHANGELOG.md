@@ -14,6 +14,7 @@
 
 ### New
 
+- **Add a recording:** upload a .log file on the Recordings page, view it and play it back, without Samba.
 - **Link to the device:** network devices and gateways open their web interface in a new tab, from the head of the connection, its settings and the list of connections.
 
 ### Changed

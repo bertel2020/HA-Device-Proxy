@@ -31,12 +31,13 @@ export class ApiError extends Error {
 
 export async function api(path, { method = "GET", body, timeout } = {}) {
   let response;
+  const file = typeof Blob === "function" && body instanceof Blob;  // sent as it is
   try {
     response = await fetch(url(path), {
       method,
       credentials: "same-origin",
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? {} : { "Content-Type": file ? "text/plain" : "application/json" },
+      body: body === undefined || file ? body : JSON.stringify(body),
       signal: timeout ? AbortSignal.timeout(timeout) : undefined,  // an app that hangs counts as gone
     });
   } catch {

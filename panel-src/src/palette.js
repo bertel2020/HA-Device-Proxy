@@ -105,6 +105,7 @@ export class PanelSearch extends LitElement {
   _open(e) {
     // while still in the page, so that the frame gets the event
     if (e.act === "import") this.dispatchEvent(new CustomEvent("dp-import-open", { bubbles: true, composed: true }));
+    if (e.act === "add-trace") this.dispatchEvent(new CustomEvent("dp-trace-add-open", { bubbles: true, composed: true }));
     this._close();
     if (e.href) location.hash = e.href; // the frame asks first when a form has unsaved changes
   }

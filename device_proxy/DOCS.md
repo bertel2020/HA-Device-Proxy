@@ -965,6 +965,14 @@ free it; the connection says that it cannot be opened.
 - **FTDI latency**: FTDI adapters wait 16 ms before passing data on; "low latency" sets 1 ms
   (better for Z-Wave). If the system does not let the app change it, the app says so.
 
+### Adding a recording
+
+**Recordings → Add a recording** (also in the search) takes a `.log` file of this app, for
+example one from an issue. The app checks it and keeps it under a name that starts with
+`import-`; it belongs to no connection and is not rotated away. 8 MB at most. A Modbus
+recording can be played back right away. A file dropped on **Import connections** is
+recognised and passed on. Test cases (`.json`) cannot be added.
+
 ### Playing a recording back as a device
 
 In the view of a Modbus recording, **Play back as a device** starts a Modbus TCP server on a

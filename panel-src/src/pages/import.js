@@ -4,6 +4,8 @@ import { Page } from "../app.js";
 import { noteText, t, tn } from "../i18n.js";
 import { clientLimit, confirmDialog, effectsOf, fmtSerial, focused, icon, modbusTarget, radioKeys, radioTab, trapTab, withEffects } from "../ui.js";
 
+const RECORDED = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} (RX|TX) /m; // a line of a recording
+
 /** A missing device that also has an unstable name is one note, not two. */
 const joinNotes = (notes) => notes.flatMap((n) => {
   if (n.code === "device_unstable" && notes.some((m) => m.code === "device_missing" && m.device === n.device)) return [];
@@ -15,7 +17,7 @@ const joinNotes = (notes) => notes.flatMap((n) => {
 export class ImportDialog extends Page {
   static properties = {
     state: { attribute: false }, text: { state: true }, preview: { state: true }, replaceAll: { state: true },
-    take: { state: true }, choice: { state: true }, done: { state: true }, error: { state: true }, busy: { state: true },
+    take: { state: true }, choice: { state: true }, done: { state: true }, recording: { state: true }, error: { state: true }, busy: { state: true },
   };
 
   static styles = [...Page.styles, css`
@@ -77,8 +79,25 @@ export class ImportDialog extends Page {
 
   async _file(file) {
     if (!file) return;
+    this.recording = null;
+    this.error = "";
+    // the preview takes 1 MB: a larger recording is told by its beginning
+    // a little less: in the request every line end takes two bytes
+    if (file.size > 900_000 && RECORDED.test(await file.slice(0, 65536).text())) {
+      this.text = "";
+      this._chosen = null;
+      this.recording = file;
+      return;
+    }
+    this._chosen = file;
     this.text = await file.text();
     this._preview();
+  }
+
+  _toRecordings() {
+    const file = this.recording;
+    this._close();
+    this.dispatchEvent(new CustomEvent("dp-trace-add-open", { bubbles: true, composed: true, detail: { file } }));
   }
 
   async _preview() {
@@ -86,6 +105,10 @@ export class ImportDialog extends Page {
     try {
       const preview = await api("api/import/preview", { method: "POST", body: { text: this.text } });
       if (!preview.items.length) {
+        if (preview.notes.some((n) => n.code === "recording")) {
+          this.recording = this._chosen ?? new File([this.text], "recording.log");
+          return;
+        }
         this.error = [t("importNone"), ...preview.notes.filter((n) => n.code !== "no_connections").map(noteText)].join(" ");
         return;
       }
@@ -161,8 +184,10 @@ export class ImportDialog extends Page {
       </div>
       <details class="formats fold"><summary>${t("formatsMore")}</summary><p class="hint">${t("importFormats")}</p></details>
       <label class="fld"><span class="lbl">${t("pasteHere")}</span>
-        <textarea class="inp mono" rows="6" .value=${this.text} @input=${(e) => { this.text = e.target.value; }}></textarea></label>
+        <textarea class="inp mono" rows="6" .value=${this.text} @input=${(e) => { this.text = e.target.value; this.recording = this._chosen = null; }}></textarea></label>
       ${this.error ? html`<div class="note bad" role="alert">${this.error}</div>` : ""}
+      ${this.recording ? html`<div class="note warn" role="status">${t("importIsRecording")}
+        <div style="margin-top:8px"><button class="btn btn-s" @click=${this._toRecordings}>${t("importToTraces")}</button></div></div>` : ""}
       <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn btn-g" @click=${this._close}>${t("cancel")}</button>
         <button class="btn btn-p" ?disabled=${!this.text.trim()} @click=${this._preview}>${t("readPreview")}</button></div>
     </section>`;

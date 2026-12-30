@@ -70,7 +70,7 @@ test("a 1-Wire device is found by its chip and shows its connection", () => {
 });
 test("actions open a place, those of a connection need a query that fits it", () => {
   const general = searchPalette("", entries).find((g) => g.group === "actions").items;
-  assert.deepEqual(general.map((e) => [e.href, e.act]), [["#/edit/new", undefined], [undefined, "import"]]);
+  assert.deepEqual(general.map((e) => [e.href, e.act]), [["#/edit/new", undefined], [undefined, "import"], [undefined, "add-trace"]]);
   assert.deepEqual(find("haus", "actions").map((e) => e.href), ["#/connection/a/live", "#/connection/a/settings"]);
   assert.deepEqual(find("haus pallive", "actions").map((e) => e.href), ["#/connection/a/live"]);
   assert.deepEqual(find("pallive", "actions"), []);

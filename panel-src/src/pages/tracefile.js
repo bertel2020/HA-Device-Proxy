@@ -4,6 +4,7 @@ import { api, url } from "../api.js";
 import { Page } from "../app.js";
 import { clientName, eventText, t } from "../i18n.js";
 import { dirLabel, icon } from "../ui.js";
+import { takeReplayWish } from "./trace-add.js";
 
 const EMPTY = { q: "", kind: "", client: "", unit: "", faults: false };
 
@@ -55,7 +56,7 @@ export class TraceFilePage extends Page {
   }
 
   willUpdate(changed) {
-    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this.other = ""; this.diff = null; this.tool = ""; this._load(); }
+    if (changed.has("file")) { this.filter = { ...EMPTY }; this.data = null; this.other = ""; this.diff = null; this.tool = takeReplayWish(this.file) ? "replay" : ""; this._load(); }
   }
 
   /** start: the first entry of the page among the matching ones; without it the server picks. */
@@ -170,7 +171,7 @@ export class TraceFilePage extends Page {
       <select class="inp" @change=${(e) => this._set({ [key]: e.target.value })}>${options.map(([v, l]) => html`<option value=${v} .selected=${f[key] === v}>${l}</option>`)}</select></label>`;
     return html`
       <p class="crumb"><a href="#/trace">${t("traceTitle")}</a> ›
-        ${connection ? html`<a href="#/connection/${connection.id}/live">${connection.name}</a>` : html`${t("noConnection")}`}</p>
+        ${connection ? html`<a href="#/connection/${connection.id}/live">${connection.name}</a>` : html`${t(this.state.trace_files.find((f) => f.name === this.file)?.uploaded ? "taUploaded" : "noConnection")}`}</p>
       <div class="head" style="margin-top:12px"><div style="min-width:0"><h1>${connection ? t("tfTitleOf", { n: connection.name }) : t("tfTitle")}</h1><p class="sub mono" style="overflow-wrap:anywhere">${this.file}</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${modbus ? html`${tool("replay", `${t("rpTitle")} …`)}${tool("compare", `${t("cmTitle")} …`)}` : ""}

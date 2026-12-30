@@ -537,3 +537,50 @@ async def test_line_errors_marked_as_seen_count_from_there(
     await controller._read_line_errors(c)
     assert c.id not in controller.line_seen
     await web.stop()
+
+
+async def upload(port: int, path: str, data: bytes, length: int = 0) -> tuple[int, dict]:
+    """length: only announce a body of this size, as the app refuses it unread."""
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    head = f"POST /{path} HTTP/1.1\r\nHost: x\r\nContent-Length: {length or len(data)}\r\n\r\n"
+    writer.write(head.encode() + data)
+    answer = await reader.readuntil(b"\r\n\r\n")
+    size = int(answer.lower().split(b"content-length:")[1].split(b"\r\n")[0])
+    payload = await reader.readexactly(size)
+    writer.close()
+    return int(answer.split(b" ")[1]), json.loads(payload)
+
+
+async def test_upload_of_a_recording(tmp_path: Path) -> None:
+    db = Database(tmp_path / "history.db")
+    controller = Controller(
+        Store(db, tmp_path / "config.json"),
+        EventLog(db),
+        tmp_path / "ser2net.yaml",
+        custom_file=tmp_path / "own.yaml",
+        trace=TraceHub(tmp_path / "trace", tmp_path / "shm"),
+    )
+    web = WebServer(controller, port=0, hosts=("127.0.0.1",), peers=None)
+    await web.start()
+    assert web._server is not None
+    port = web._server.sockets[0].getsockname()[1]
+    frames = (Path(__file__).parent / "data" / "pm3255.log").read_bytes()
+
+    status, added = await upload(port, "api/traces/add?name=pm3255.log", frames)
+    assert status == 200 and added["name"].startswith("import-pm3255-")
+    assert added["modbus"] == {"requests": 7, "silent": 1, "units": [1]}
+    [listed] = controller._trace_files()
+    assert listed["uploaded"] is True and listed["connection"] is None
+
+    large = frames + b"# x\n" * 700_000  # nearly 3 MB
+    status, _ = await upload(port, "api/traces/add?name=big.log", large)
+    assert status == 200
+    too_large = 8 * 1024 * 1024 + 1
+    status, _ = await upload(port, "api/traces/add?name=huge.log", b"", too_large)
+    assert status == 413
+    status, _ = await upload(port, "api/import/preview", b"", len(large))
+    assert status == 413  # every other path keeps its limit
+    status, refused = await upload(port, "api/traces/add?name=x.log", b"nothing here")
+    assert status == 400 and refused["details"] == {"reason": "no_frames", "line": 0}
+    assert len(controller._trace_files()) == 2
+    await web.stop()
