@@ -1,7 +1,7 @@
 import { css, unsafeCSS } from "lit";
 
 /** The rules that turn table rows into cards, for the tables that sel picks. */
-const CARDS = (sel) => unsafeCSS(`
+export const CARDS = (sel) => unsafeCSS(`
     ${sel}, ${sel} tbody, ${sel} tr, ${sel} td { display: block; }
     ${sel} { min-width: 0 !important; }
     ${sel} thead { display: none; }
