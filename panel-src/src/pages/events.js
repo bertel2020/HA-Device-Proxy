@@ -22,7 +22,7 @@ export class EventsPage extends Page {
     .short li { position: relative; display: flex; flex-direction: column; min-width: min(220px, 100%); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
       background: linear-gradient(light-dark(var(--surface), color-mix(in srgb, var(--head), #fff 5%)), var(--head)); box-shadow: var(--lift-1); overflow-wrap: anywhere;
       transition: transform .15s, box-shadow .15s; }
-    .short li:hover { transform: translateY(-2px); box-shadow: var(--lift-2); }
+    .short li:hover { transform: translateY(-1px); box-shadow: var(--lift-2); }
     .short a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
     @media (prefers-reduced-motion: reduce) { .short li { transition: none; } .short li:hover { transform: none; } }
     .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 20px; }
